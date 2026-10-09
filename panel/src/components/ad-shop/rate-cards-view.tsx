@@ -220,11 +220,10 @@ function Fillers({ count: n }: { count: number }) {
     <>
       {[0, 1].map((i) =>
         i < md || i < xl ? (
-          <div
-            key={i}
-            aria-hidden
-            className={cn("hidden bg-background bg-hatch", i < md ? "md:block" : "", i < xl ? "2xl:block" : "2xl:hidden", "order-last")}
-          />
+          // Not through cn(): tailwind-merge would take bg-hatch for a colour and drop bg-background.
+          <div key={i} aria-hidden className={`order-last hidden bg-background ${i < md ? "md:block" : ""} ${i < xl ? "2xl:block" : "2xl:hidden"}`}>
+            <div className="h-full bg-hatch" />
+          </div>
         ) : null,
       )}
     </>
@@ -389,7 +388,7 @@ export function RateCardsView() {
             <div className="relative grid grid-cols-1 gap-px border border-border bg-border md:grid-cols-2 2xl:grid-cols-3">
               <Corners />
               {cards.map((card, i) => (
-                <Reveal key={card.id} delay={Math.min(i, 5) * 0.05} className="h-full">
+                <Reveal key={card.id} delay={Math.min(i, 5) * 0.05} className="h-full bg-background">
                   <PriceCard
                     card={card}
                     canManage={canManage}

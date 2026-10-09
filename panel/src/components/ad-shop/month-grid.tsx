@@ -121,9 +121,9 @@ export function MonthGrid({
               data-cell={index}
               className={cn(
                 "group relative flex min-h-[92px] flex-col gap-1 bg-background p-1.5 transition-colors sm:min-h-[128px] sm:p-2",
-                !inMonth && "bg-muted/35",
+                !inMonth && "bg-muted",
                 whole && roseHatch,
-                canManage && !past && "cursor-pointer hover:bg-muted/40",
+                canManage && !past && "cursor-pointer hover:bg-muted",
                 selected && "bg-blue-soft hover:bg-blue-soft",
               )}
             >

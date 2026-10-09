@@ -12,7 +12,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 2     | Bots (tokens, intake, queues, fake Telegram)      | Done, tested live        | `9bd8ce1` |
 | —     | Live-test fixes: no tokens in logs, warm sends    | Done                     | `d19801f`, `f56ddcc`, `fb68abe` |
 | 3     | Content (uploads, links, delivery, timed views)   | Done, **not tested live** | `fd4a358` |
-| 4     | Channels and the forced-join gate                 | Done, **not tested live** | see `git log` |
+| 4     | Channels and the forced-join gate                 | Done, **not tested live** | `99e4914` |
 | 5     | Sponsor campaigns                                 | **Next**                 |           |
 | 6–12  | Ad shop ×3, statistics, users and broadcasts, team and security, scale and ship | To do | |
 

@@ -13,7 +13,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 1     | Foundation and the design system                                         | Done  | `702758c` |
 | 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  | `9bd8ce1` |
 | 3     | Content: upload through Telegram, deep links, delivery, timed views      | Done  | `fd4a358` |
-| 4     | Channels and the forced-join gate                                        | Done  |           |
+| 4     | Channels and the forced-join gate                                        | Done  | `99e4914` |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Next  |           |
 | 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |

@@ -231,8 +231,8 @@ function ChannelsCell({ detail }: { detail: BotDetail }) {
     <Cell title="Channels and groups">
       {detail.chats.length === 0 ? (
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Add @{detail.bot.username} as an admin to a channel and it shows up here. Phase 4 picks sponsor and post channels
-          from this list.
+          Channels and groups @{detail.bot.username} joins from now on show up here, with its rights. Telegram doesn’t
+          report earlier ones, so phase 4 adds those by @username.
         </p>
       ) : (
         <ul className="divide-y divide-border">

@@ -273,8 +273,21 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 
   The panel was checked in headless Chrome at 1440 px light and dark and at 390 px, by connecting two demo bots
   through the dialog and watching visitors arrive.
-- **Not done yet: a live test with a real token.** This laptop can't reach Telegram. It happens as soon as there is a
-  server outside Iran or a proxy, and at the latest in phase 12.
+- **Live test, 2026-10-09**, with Ramin's two test bots and the channel @upfork_sponsor, through a VPN:
+  - both bots connected over the real Bot API with long polling;
+  - each `/start` was recorded (name, username, language) and answered with the welcome;
+  - updates were handled in 22–142 ms.
+
+  It found two problems, both fixed and covered by tests:
+  - **Bot tokens were being logged.** HttpClient's default logging writes every request URL, and the Bot API puts the
+    token in it. The Telegram client now has no HTTP loggers (`d19801f`). A test fails if a token appears in any log
+    line at any level.
+  - **First replies took 3–6 s.** A cold TLS connection to Telegram costs ~2.5 s on that route. Senders now open
+    their connection as they start, and connections stay open for 15 minutes of quiet (`f56ddcc`). A test holds
+    update-to-reply under 0.9 s.
+
+  Telegram doesn't report channels a bot was made admin of before it was connected, so phase 4 adds channels by
+  @username with a live `getChatMember` check.
 
 ### Phase 3: Content
 

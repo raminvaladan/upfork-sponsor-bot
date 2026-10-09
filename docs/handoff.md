@@ -153,6 +153,9 @@ repo's `.claude/launch.json` (feat/next).
 - **Phones and nested grids:** a CSS grid without explicit columns sizes to its content, so one wide segmented control
   or badge pushes a dialog past a 390 px screen. Give dialog grids `grid-cols-[minmax(0,1fr)]` and let wide segmented
   controls scroll sideways.
+- **Hairline grids (`gap-px bg-border`) show grey through anything see-through**: give cells solid colours (`bg-muted`,
+  not `bg-muted/35`), and finish uneven last rows with filler cells. And `cn()` (tailwind-merge) takes `bg-hatch` for a
+  colour: `cn("bg-background bg-hatch")` drops the background, so put the hatch on an inner element.
 - **Buttons centre their content vertically**: a tall absolutely positioned `<button>` (a block on the week grid) needs
   `flex flex-col justify-start` to put its label at the top.
 - **Headless drag tests** have to happen inside the visible part of a scrolling grid (scroll it into view first), and

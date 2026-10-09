@@ -21,6 +21,7 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
     public async Task RunAsync(Guid botId, CancellationToken ct)
     {
         var limiter = new SendLimiter();
+        await WarmUpAsync(botId, ct);
         while (!ct.IsCancellationRequested)
         {
             var bot = await directory.GetAsync(botId, ct);
@@ -68,6 +69,28 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
                     await FailAsync(message, e.Description, retryAt: null, ct);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Opens the connection to Telegram before anyone is waiting on it, so the first reply doesn't pay for the TLS
+    /// handshake (seconds on slow routes). A refused token is noticed here too, before anything is queued.
+    /// </summary>
+    private async Task WarmUpAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await directory.GetAsync(botId, ct);
+        if (bot is null) return;
+        try
+        {
+            await api.GetMeAsync(bot.Token, ct);
+        }
+        catch (TelegramException e) when (e.IsUnauthorized)
+        {
+            await health.MarkTokenInvalidAsync(botId, e.Description, ct);
+        }
+        catch (TelegramException)
+        {
+            // Unreachable for the moment: sending retries on its own.
         }
     }
 

@@ -98,7 +98,12 @@ builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.Infin
     .ConfigurePrimaryHttpMessageHandler(services =>
     {
         if (telegram.UseFake) return services.GetRequiredService<FakeTelegram>();
-        var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+        // Opening a TLS connection to Telegram can cost seconds on slow routes: keep them open while a bot is quiet.
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(30),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(15),
+        };
         if (!string.IsNullOrWhiteSpace(telegram.Proxy))
         {
             handler.Proxy = new WebProxy(telegram.Proxy);

@@ -268,6 +268,30 @@ public class BotsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_reply_goes_out_quickly_because_workers_are_woken_not_polling()
+    {
+        var (id, token) = await ConnectAsync("webhook");
+        var secret = _api.Telegram.Bot(token).WebhookSecret!;
+        // Let the runner start the bot's sender, then let everything fall idle.
+        await ApiFactory.Eventually(async () =>
+            (await _owner.GetFromJsonAsync<JsonElement>($"/api/bots/{id}/health")).GetProperty("sender").ValueKind == JsonValueKind.Object,
+            "the sender to start");
+        await Task.Delay(2500);
+
+        // Three round trips in a row: without LISTEN/NOTIFY the inbox (1 s) and outbox (2 s) fallback timers would make
+        // at least one of them slow, so a broken wake-up can't pass by luck.
+        for (var i = 1; i <= 3; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await PostWebhookAsync(id, Updates.Start(40 + i, "Yasmin"), secret);
+            await ApiFactory.Eventually(() => Task.FromResult(_api.Telegram.Bot(token).Sent.Count >= i), $"welcome {i}");
+            watch.Stop();
+            watch.Elapsed.ShouldBeLessThan(TimeSpan.FromMilliseconds(900), $"round trip {i}");
+            await Task.Delay(700);
+        }
+    }
+
+    [Fact]
     public async Task Tokens_never_reach_the_logs_even_at_trace_level()
     {
         var (id, token) = await ConnectAsync("polling", withPhoto: true);

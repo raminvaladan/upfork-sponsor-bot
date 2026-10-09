@@ -11,7 +11,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | ----- | ------------------------------------------------------------------------ | ----- | --------- |
 | 0     | Repo, README, this plan                                                  | Done  | `df7ed49` |
 | 1     | Foundation and the design system                                         | Done  | `702758c` |
-| 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  |           |
+| 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  | `9bd8ce1` |
 | 3     | Content: upload through Telegram, deep links, delivery, timed views      | Next  |           |
 | 4     | Channels and the forced-join gate                                        |       |           |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          |       |           |

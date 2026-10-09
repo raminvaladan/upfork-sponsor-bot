@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using SponsorBot.Data;
@@ -31,6 +33,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public const string PublicUrl = "https://panel.test";
 
+    /// <summary>Every log line the host writes, at every level, for checks such as "no secret is ever logged".</summary>
+    public ConcurrentQueue<string> Logs { get; } = new();
+
     private string Connection => new NpgsqlConnectionStringBuilder(AdminConnection) { Database = _database }.ToString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -39,6 +44,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Postgres", Connection);
         builder.UseSetting("RateLimits:SignInPerMinute", "1000");
         builder.UseSetting("PublicUrl", PublicUrl);
+        builder.ConfigureLogging(logging =>
+        {
+            logging.SetMinimumLevel(LogLevel.Trace);
+            logging.AddFilter<SinkLoggerProvider>(null, LogLevel.Trace); // the sink sees everything, whatever appsettings says
+            logging.AddProvider(new SinkLoggerProvider(Logs));
+        });
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -106,4 +117,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<HttpResponseMessage> SignInAsync(HttpClient client, string password = OwnerPassword,
         string email = OwnerEmail) =>
         await client.PostAsJsonAsync("/api/auth/sign-in", new { email, password, remember = true });
+}
+
+/// <summary>Collects formatted log lines (with exceptions) into a queue.</summary>
+public sealed class SinkLoggerProvider(ConcurrentQueue<string> sink) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new SinkLogger(categoryName, sink);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class SinkLogger(string category, ConcurrentQueue<string> sink) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            sink.Enqueue($"{logLevel} {category}: {formatter(state, exception)} {exception}");
+    }
 }

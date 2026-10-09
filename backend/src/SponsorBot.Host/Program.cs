@@ -93,6 +93,8 @@ if (telegram.UseFake && builder.Environment.IsProduction())
 builder.Services.AddSingleton(telegram);
 builder.Services.AddSingleton(_ => new FakeTelegram { AcceptAnyToken = true, SimulateTraffic = telegram.FakeTraffic });
 builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.InfiniteTimeSpan)
+    // The Bot API carries the token in the URL, and HttpClient's default logging writes every URL: never log here.
+    .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(services =>
     {
         if (telegram.UseFake) return services.GetRequiredService<FakeTelegram>();

@@ -31,7 +31,9 @@ Telegram is blocked from Iran, so `appsettings.Development.json` points the host
 `Telegram:FakeTraffic` invents visitors who start each polling bot every few seconds. The connect dialog offers
 "Use a demo token" while it's on. Production refuses to start with it.
 
-To use the real Telegram from here, switch the fake off and send the calls through a proxy:
+To use the real Telegram from here, start the host with the `live` launch profile (`sponsorbot-api-live` in the
+UpFork repo's launch.json), which switches the fake off. With a system-wide VPN on, that's all. With a local proxy
+instead, set it too:
 
 ```powershell
 $env:Telegram__UseFake = "false"

@@ -268,6 +268,20 @@ public class BotsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tokens_never_reach_the_logs_even_at_trace_level()
+    {
+        var (id, token) = await ConnectAsync("polling", withPhoto: true);
+        _api.Telegram.QueueUpdate(token, Updates.Start(31, "Kian", payload: "dune-2"));
+        await ApiFactory.Eventually(async () => await UserAsync(id, 31) is not null, "a polled update");
+        await ApiFactory.Eventually(() => Task.FromResult(_api.Telegram.Bot(token).Sent.Any()), "a sent message");
+        await _owner.GetAsync($"/api/bots/{id}/health");
+
+        _api.Logs.ShouldNotBeEmpty();
+        var secret = token.Split(':')[1];
+        _api.Logs.Where(line => line.Contains(secret)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Viewers_of_other_roles_cannot_connect_bots_without_signing_in()
     {
         var anonymous = _api.CreateClient();

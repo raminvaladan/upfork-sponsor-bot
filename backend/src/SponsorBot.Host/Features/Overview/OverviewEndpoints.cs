@@ -1,16 +1,22 @@
 using Microsoft.EntityFrameworkCore;
+using SponsorBot.Core.AdShop;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Workspace;
 
 namespace SponsorBot.Host.Features.Overview;
 
 public sealed record DayCount(DateOnly Day, int Count);
 
+/// <summary>One of today's ad slots on the Overview's day track: how full it is, and what its bookings are waiting for.</summary>
+public sealed record AdSlotToday(DateTimeOffset StartsAt, int Capacity, int Taken, BookingState[] States, bool Blocked);
+
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
     int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, int CampaignsRunning, int CampaignsAttention,
-    IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay);
+    IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay, IReadOnlyList<AdSlotToday> AdToday,
+    int RateCards, int OpenPlaces);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -46,6 +52,7 @@ public static class OverviewEndpoints
                                                                  (c.CampaignId == null || running.Contains(c.CampaignId)));
             var joins = db.ChannelJoins.AsNoTracking();
             var campaigns = db.Campaigns.AsNoTracking();
+            var rateCards = db.RateCards.AsNoTracking();
             if (bot is { } b)
             {
                 deliveries = deliveries.Where(d => d.BotId == b);
@@ -53,6 +60,7 @@ public static class OverviewEndpoints
                 channels = channels.Where(c => c.BotId == b);
                 joins = joins.Where(j => j.BotId == b);
                 campaigns = campaigns.Where(k => k.BotIds.Contains(b));
+                rateCards = rateCards.Where(c => c.BotIds.Contains(b));
             }
 
             var newPerDay = bot is { } id
@@ -86,8 +94,48 @@ public static class OverviewEndpoints
                 await campaigns.CountAsync(k => k.Status == CampaignStatus.Running, ct),
                 await campaigns.CountAsync(k => k.Status == CampaignStatus.Paused && k.PausedFor == PauseReason.LostRights, ct),
                 FillDays(newPerDay, zone, now),
-                FillDays(deliveredPerDay, zone, now)));
+                FillDays(deliveredPerDay, zone, now),
+                await AdTodayAsync(db, bot, today, WorkspaceClock.StartOfDay(zone, now, -1), ct),
+                await rateCards.CountAsync(c => c.Active, ct),
+                await OpenPlacesAsync(db, bot, now, ct)));
         });
+    }
+
+    /// <summary>Today's ad slots (for one bot: the ones its cards sell), with the states of their bookings.</summary>
+    private static async Task<List<AdSlotToday>> AdTodayAsync(SponsorBotDbContext db, Guid? bot, DateTimeOffset from,
+        DateTimeOffset to, CancellationToken ct)
+    {
+        var slots = await db.AdSlots.AsNoTracking().Where(s => !s.Removed && s.StartsAt >= from && s.StartsAt < to)
+            .OrderBy(s => s.StartsAt).ToListAsync(ct);
+        if (bot is { } only)
+        {
+            var cards = await db.RateCards.Where(c => c.BotIds.Contains(only)).Select(c => c.Id).ToListAsync(ct);
+            slots = slots.Where(s => s.RateCardIds.Intersect(cards).Any()).ToList();
+        }
+        var ids = slots.Select(s => s.Id).ToList();
+        var states = (await db.AdBookings.AsNoTracking().Where(b => ids.Contains(b.SlotId) && b.ReleasedAt == null)
+            .Select(b => new { b.SlotId, b.State }).ToListAsync(ct)).ToLookup(b => b.SlotId, b => b.State);
+        var blocks = await db.AdBlocks.AsNoTracking().Where(b => b.EndsAt > from && b.StartsAt < to).ToListAsync(ct);
+        return slots.Select(s => new AdSlotToday(s.StartsAt, s.Capacity, s.Taken, states[s.Id].ToArray(),
+            blocks.Any(b => b.Covers(s.StartsAt)))).ToList();
+    }
+
+    /// <summary>Places advertisers can still book in the next 30 days, for the active cards (of one bot, or all).</summary>
+    private static async Task<int> OpenPlacesAsync(SponsorBotDbContext db, Guid? bot, DateTimeOffset now, CancellationToken ct)
+    {
+        var settings = await AdShopStore.GetAsync(db, ct);
+        var lead = AdShopRules.LeadEnd(settings, now);
+        var horizon = AdShopRules.HorizonEnd(settings, now);
+        var end = horizon < now.AddDays(30) ? horizon : now.AddDays(30);
+        var cards = await db.RateCards.Where(c => c.Active && (bot == null || c.BotIds.Contains(bot.Value)))
+            .Select(c => c.Id).ToListAsync(ct);
+        if (cards.Count == 0) return 0;
+        var slots = await db.AdSlots.AsNoTracking()
+            .Where(s => !s.Removed && s.StartsAt >= lead && s.StartsAt <= end && s.Taken < s.Capacity)
+            .Select(s => new { s.StartsAt, s.Capacity, s.Taken, s.RateCardIds }).ToListAsync(ct);
+        var blocks = await db.AdBlocks.AsNoTracking().Where(b => b.EndsAt > lead && b.StartsAt <= end).ToListAsync(ct);
+        return slots.Where(s => s.RateCardIds.Intersect(cards).Any() && !blocks.Any(b => b.Covers(s.StartsAt)))
+            .Sum(s => s.Capacity - s.Taken);
     }
 
     /// <summary>The last <see cref="Days"/> days, oldest first, with zero for days that had nothing.</summary>

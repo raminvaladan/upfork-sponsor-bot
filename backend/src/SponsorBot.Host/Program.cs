@@ -12,6 +12,7 @@ using Npgsql;
 using SponsorBot.Core.Accounts;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Account;
+using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Auth;
 using SponsorBot.Host.Features.Bots;
 using SponsorBot.Host.Features.Campaigns;
@@ -137,6 +138,9 @@ builder.Services.AddScoped<ChannelService>();
 builder.Services.AddScoped<ChannelClaims>();
 builder.Services.AddScoped<CampaignService>();
 builder.Services.AddSingleton<CampaignClock>();
+builder.Services.AddScoped<AdCalendar>();
+builder.Services.AddScoped<RateCardService>();
+builder.Services.AddSingleton<AdShopClock>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -150,6 +154,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService<DeletionSweeper>();
     builder.Services.AddHostedService<ChannelWatch>();
     builder.Services.AddHostedService(services => services.GetRequiredService<CampaignClock>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<AdShopClock>());
 }
 
 var app = builder.Build();
@@ -202,6 +207,7 @@ if (role.ServesApi())
     api.MapLibrary();
     api.MapGate();
     api.MapCampaigns();
+    api.MapAdShop();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

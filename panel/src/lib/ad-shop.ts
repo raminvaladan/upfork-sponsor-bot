@@ -1,0 +1,324 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./api";
+
+export type AdKind = "channelPost" | "gateSponsorship" | "broadcast";
+export type Need = "none" | "optional" | "required";
+export type BookingState = "review" | "payment" | "paid" | "reserved";
+
+export interface AdQuestion {
+  id: string;
+  label: string;
+  required: boolean;
+  long: boolean;
+}
+
+export interface RateCard {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  kind: AdKind;
+  bots: string[];
+  channelId: string | null;
+  chatId: number | null;
+  chatTitle: string | null;
+  chatUsername: string | null;
+  /** The bot that posts in the channel. */
+  postedBy: string | null;
+  channelHasPhoto: boolean;
+  staysHours: number | null;
+  pinHours: number | null;
+  days: number | null;
+  joins: number | null;
+  textNeed: Need;
+  textLimit: number;
+  mediaNeed: Need;
+  allowPhoto: boolean;
+  allowVideo: boolean;
+  linkNeed: Need;
+  questions: AdQuestion[];
+  active: boolean;
+  position: number;
+  /** Slots it can be booked in, from now to the horizon. */
+  slotsAhead: number;
+  /** Places advertisers can still book (after the lead time, not blocked). */
+  freeAhead: number;
+  booked: number;
+  /** What keeps it from running as sold: a lost channel, a missing right, no running bot. */
+  problem: string | null;
+  createdAt: string;
+}
+
+/** One of the owner's own channels, as one bot's row: where a post can go, and whether that bot can run it. */
+export interface PostChannel {
+  channelId: string;
+  botId: string;
+  botUsername: string;
+  chatId: number;
+  title: string;
+  username: string | null;
+  hasPhoto: boolean;
+  memberCount: number | null;
+  canPost: boolean;
+  canDelete: boolean;
+  problem: string | null;
+}
+
+export interface ShopSettings {
+  horizonDays: number;
+  leadHours: number;
+  /** Null: an order may take every free slot. */
+  maxSlotsPerOrder: number | null;
+}
+
+export interface RateCardList {
+  cards: RateCard[];
+  channels: PostChannel[];
+  settings: ShopSettings;
+}
+
+export interface RateCardInput {
+  name: string;
+  description: string | null;
+  price: number | null;
+  kind: AdKind;
+  bots: string[];
+  channelId: string | null;
+  staysHours: number | null;
+  pinHours: number | null;
+  days: number | null;
+  joins: number | null;
+  textNeed: Need;
+  textLimit: number;
+  mediaNeed: Need;
+  allowPhoto: boolean;
+  allowVideo: boolean;
+  linkNeed: Need;
+  questions: AdQuestion[];
+  active: boolean;
+}
+
+export interface BookingRow {
+  id: string;
+  rateCardId: string;
+  state: BookingState;
+  holdUntil: string | null;
+  orderId: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface SlotRow {
+  id: string;
+  patternId: string | null;
+  startsAt: string;
+  capacity: number;
+  taken: number;
+  cards: string[];
+  edited: boolean;
+  removed: boolean;
+  blocked: boolean;
+  bookings: BookingRow[];
+}
+
+export interface BlockRow {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  note: string | null;
+}
+
+export interface CalendarRange {
+  slots: SlotRow[];
+  blocks: BlockRow[];
+  now: string;
+  leadEnd: string;
+  horizonEnd: string;
+}
+
+export interface PatternRow {
+  id: string;
+  weekdays: number[];
+  times: number[];
+  capacity: number;
+  cards: string[];
+  startsOn: string;
+  endsOn: string | null;
+  slotsAhead: number;
+  booked: number;
+  createdAt: string;
+}
+
+export interface PatternInput {
+  weekdays: number[];
+  times: number[];
+  capacity: number;
+  cards: string[];
+  startsOn?: string;
+  endsOn: string | null;
+}
+
+export interface UpcomingBooking {
+  id: string;
+  slotId: string;
+  startsAt: string;
+  rateCardId: string;
+  state: BookingState;
+  holdUntil: string | null;
+  note: string | null;
+}
+
+export interface CardRef {
+  id: string;
+  name: string;
+  kind: AdKind;
+  active: boolean;
+  price: number;
+  bots: string[];
+}
+
+export interface Schedule {
+  settings: ShopSettings;
+  next30: { slots: number; capacity: number; booked: number; open: number; byState: { state: BookingState; count: number }[] };
+  patterns: PatternRow[];
+  blocks: BlockRow[];
+  upcoming: UpcomingBooking[];
+  cards: CardRef[];
+  horizonEnd: string;
+}
+
+export const adShopKey = ["ad-shop"] as const;
+
+export function useRateCards() {
+  return useQuery({
+    queryKey: [...adShopKey, "cards"],
+    queryFn: ({ signal }) => api<RateCardList>("/ad-shop/cards", { signal }),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useSchedule() {
+  return useQuery({
+    queryKey: [...adShopKey, "schedule"],
+    queryFn: ({ signal }) => api<Schedule>("/ad-shop/schedule", { signal }),
+    refetchInterval: 30_000,
+  });
+}
+
+/** Slots and blocks between two instants. Keeps showing the last range while the next one loads, so paging never flashes. */
+export function useCalendarRange(from: Date, to: Date) {
+  const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+  return useQuery({
+    queryKey: [...adShopKey, "calendar", from.toISOString(), to.toISOString()],
+    queryFn: ({ signal }) => api<CalendarRange>(`/ad-shop/calendar?${params}`, { signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Any change to the shop: everything it shows is read again, and so is the Overview's day track. */
+export function useAdShopMutation<V, T = unknown>(fn: (vars: V) => Promise<T>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: adShopKey });
+      client.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export const kindLabels: Record<AdKind, string> = {
+  channelPost: "Channel post",
+  gateSponsorship: "Gate sponsorship",
+  broadcast: "Broadcast",
+};
+
+export const kindLines: Record<AdKind, string> = {
+  channelPost: "A post in one of your channels, at a booked time.",
+  gateSponsorship: "Their channel in your gate, for days or for joins.",
+  broadcast: "A message to everyone who started your bot.",
+};
+
+export const needLabels: Record<Need, string> = { required: "Required", optional: "Optional", none: "Not asked" };
+
+export const stateLabels: Record<BookingState, string> = {
+  review: "In review",
+  payment: "Awaiting payment",
+  paid: "Paid",
+  reserved: "Reserved by you",
+};
+
+export const stateTones: Record<BookingState, "amber" | "blue" | "green" | "violet"> = {
+  review: "amber",
+  payment: "blue",
+  paid: "green",
+  reserved: "violet",
+};
+
+/** The fill a booked place takes in slot capacity bars, by its booking's state. */
+export const stateFills: Record<BookingState, string> = {
+  review: "bg-amber",
+  payment: "bg-blue",
+  paid: "bg-green",
+  reserved: "bg-violet",
+};
+
+export const stateOrder: BookingState[] = ["review", "payment", "paid", "reserved"];
+
+/** "6 h", "24 h", "2 days". */
+export function hours(h: number) {
+  if (h >= 48 && h % 24 === 0) return `${h / 24} days`;
+  return `${h} h`;
+}
+
+/** What a card sells, as short phrases: where, how long, pinned or not. */
+export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">) {
+  switch (card.kind) {
+    case "channelPost":
+      return [
+        card.chatUsername ? `Posted in @${card.chatUsername}` : card.chatTitle ? `Posted in ${card.chatTitle}` : "Posted in your channel",
+        card.staysHours ? `Up for ${hours(card.staysHours)}, then deleted` : "Stays up for good",
+        card.pinHours ? `Pinned for ${hours(card.pinHours)}` : "Not pinned",
+      ];
+    case "gateSponsorship":
+      return [
+        "Their channel in your gate",
+        card.days ? `For ${card.days === 1 ? "a day" : `${card.days} days`}` : card.joins ? `Until ${card.joins.toLocaleString("en-US")} people join` : "For a set time",
+        "Every join counted, with a report page",
+      ];
+    case "broadcast":
+      return ["Sent to everyone who started the bot", "At the booked time", "Gate replies always go first"];
+  }
+}
+
+/** What the advertiser hands over, as short phrases. */
+export function cardAsks(card: Pick<RateCard, "kind" | "textNeed" | "textLimit" | "mediaNeed" | "allowPhoto" | "allowVideo" | "linkNeed" | "questions">) {
+  if (card.kind === "gateSponsorship")
+    return [{ label: "Their channel, with your bot as admin", need: "required" as Need }, ...questionAsks(card.questions)];
+  const media = card.allowPhoto && card.allowVideo ? "A photo or video" : card.allowVideo ? "A video" : "A photo";
+  return [
+    ...(card.textNeed !== "none" ? [{ label: `Text, up to ${card.textLimit.toLocaleString("en-US")} characters`, need: card.textNeed }] : []),
+    ...(card.mediaNeed !== "none" ? [{ label: media, need: card.mediaNeed }] : []),
+    ...(card.linkNeed !== "none" ? [{ label: "A link, as a button", need: card.linkNeed }] : []),
+    ...questionAsks(card.questions),
+  ];
+}
+
+function questionAsks(questions: AdQuestion[]) {
+  return questions.map((q) => ({ label: q.label, need: (q.required ? "required" : "optional") as Need }));
+}
+
+/** "120 USDT", "12.50 USDT". */
+export function usdt(amount: number) {
+  return `${amount.toLocaleString("en-US", { minimumFractionDigits: amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })} USDT`;
+}
+
+/** The cards a new slot is for unless the owner picks: the active ones of the same kind as the first, so posts go with posts. */
+export function defaultCards(cards: Pick<CardRef, "id" | "kind" | "active">[]) {
+  const active = cards.filter((c) => c.active);
+  const kind = active[0]?.kind;
+  return active.filter((c) => c.kind === kind).map((c) => c.id);
+}

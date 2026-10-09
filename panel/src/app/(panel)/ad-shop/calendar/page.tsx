@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/shell/planned-page";
+import { CalendarView } from "@/components/ad-shop/calendar-view";
 
 export const metadata: Metadata = { title: "Calendar" };
 
 export default function Page() {
-  return <PlannedPage />;
+  return <CalendarView />;
 }

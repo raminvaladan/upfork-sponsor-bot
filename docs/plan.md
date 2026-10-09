@@ -15,8 +15,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 3     | Content: upload through Telegram, deep links, delivery, timed views      | Done  | `fd4a358` |
 | 4     | Channels and the forced-join gate                                        | Done  | `99e4914` |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Done  | `ab68840` |
-| 6     | Ad shop 1: rate cards and the availability calendar                      | Next  |           |
-| 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |
+| 6     | Ad shop 1: rate cards and the availability calendar                      | Done  |           |
+| 7     | Ad shop 2: ordering in the bot and the review queue                      | Next  |           |
 | 8     | Ad shop 3: TRON payments and running the ads                             |       |           |
 | 9     | Statistics                                                               |       |           |
 | 10    | Users, broadcasts and channel posts                                      |       |           |
@@ -480,6 +480,77 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   up to every free slot.
 - The slot model underneath: slots, holds and bookings, with a database constraint so two orders can never take the
   same capacity.
+
+**Done 2026-10-10.** What phase 6 delivered, and where it differs from the list above:
+
+- **Rate cards** are a channel post, a gate sponsorship or a broadcast, priced in USDT (two decimals), sold in the shops
+  of chosen bots, switched on or off, and listed in the owner's order (drag to arrange).
+  - A **channel post** goes in one of the owner's own channels (not a sponsor's), through the bot that is admin there. It
+    stays for 1–47 hours or for good: 47, not 48, so the deletion never misses Telegram's 48-hour limit. It can be
+    pinned for a while, never longer than it stays up. Saving checks that the bot may post there, and may delete when
+    the post is timed. A card whose channel is removed or loses those rights says so.
+  - A **gate sponsorship** runs for a number of days or until a number of joins; it asks for no text or picture, only
+    the advertiser's channel (phase 8 makes it a campaign with `CampaignService.CreateAsync`).
+  - A **broadcast** goes to everyone who started the card's bots.
+  - **What the advertiser sends**: text (required, optional or not asked, with a length limit that drops to 1,024 when
+    a picture may go with it, Telegram's caption limit), a photo and/or video, a link shown as a button, and up to
+    8 questions of the owner's own (required or not, short or long). The editor shows the card as the bot's `/ads` will
+    list it.
+- **The booking rules** (one setting for the whole shop): how far ahead people book (1–365 days, 60 by default), how
+  close to a slot bookings close (the **lead time**, 0–168 hours, 6 by default, added here so there's time to review
+  and be paid), and how many slots one order may take (1–50, or every free slot). The owner's own reservations skip
+  the first two.
+- **The calendar**:
+  - **Weekly patterns** (days, times in 5-minute steps, ads per slot, the cards they're for, a first and an optional last
+    day) become real slot rows up to the horizon. They're filled again every 10 minutes and whenever a pattern, the
+    horizon or the workspace's time zone changes. Times are wall-clock: "10:00" stays 10:00 through daylight saving
+    and a time-zone change.
+  - **Changing a pattern** replaces its free future slots and leaves booked ones where they are, as slots of their own.
+    A slot changed by hand keeps its change; one taken out of a pattern stays out (a hidden tombstone) and can be put
+    back.
+  - **Slots of their own**, added by drag or click, skip times that already have a slot for the same cards. A free slot
+    can be moved; a pattern's slot that moves leaves its pattern.
+  - **Blocks** (whole days, or a time range on each picked day, with a note only the owner sees) keep slots out of the
+    shop; bookings already there stay.
+  - **Month and week views** in the workspace's time: places drawn as bars coloured by booking state (in review, awaiting
+    payment, paid, reserved by you), the past shaded, the stretch beyond the horizon hatched, blocks hatched in rose,
+    "now" as a blue line. Drag across days (and hours, in the week view) to add slots, make them weekly, or block the
+    time; click a slot to see its places, reserve one by hand, change, move or remove it. A rail lists the weekly
+    patterns, the next bookings and the blocks. Phones get dots in the month and a sideways-scrolling week.
+- **No double booking, in the database.** `ad_slots.taken` counts the places held, and a CHECK constraint
+  (`taken <= capacity`) refuses anything over capacity. A booking takes its place with one conditional
+  `UPDATE … SET taken = taken + 1 WHERE taken < capacity`; an order's slots are held all or none, in a fixed order so two
+  orders never wait on each other. Removals and pattern changes delete a slot only in the same statement that sees it
+  unbooked.
+- **Bookings** have a state (review, payment, paid, reserved), an optional hold time after which the clock releases them
+  (`expired`), and stay as history once released. The owner can reserve a place by hand (with a note) and free it
+  again; bookings that belong to orders are handled in Orders (phase 7). `AdCalendar.HoldAsync`, `ReleaseAsync` and
+  `FreeSlotsAsync` are what phase 7 orders with.
+- **The Overview's day track** shows today's slots (hollow when free, filled by state when booked), and the fifth
+  getting-started step ticks itself once a card has open places.
+- **Checks.** 209 backend tests, including:
+  - weekly patterns into Tehran and Berlin wall-clock times, daylight saving included;
+  - the shop's rules for when a slot can be booked;
+  - every card rule (channel ownership and rights, stays and pins, days or joins, text limits);
+  - a pattern filling the horizon and moving with the days;
+  - changing and deleting patterns around bookings;
+  - removed slots staying removed;
+  - **twenty orders racing for a three-place slot: exactly three win, and a raw UPDATE past capacity is refused by the
+    database**;
+  - all-or-none holds and the per-order limit;
+  - holds running out;
+  - blocks, the lead time and the horizon;
+  - one-off slots and moves;
+  - reservations versus orders;
+  - deleting cards;
+  - time-zone changes;
+  - the Overview's slots.
+
+  The panel passes `tsc`, ESLint and `next build`. It was checked in headless Chrome at 1440 px light and dark and at
+  390 px against the seeded demo database: a rate card made through its dialog (refused without a price, then saved),
+  nine slots made by dragging across three days, a slot's dialog, the pattern editor.
+- **Not done here:** the bot's side of the shop (phase 7), and pinning rights: Telegram's "edit messages" right isn't
+  tracked yet, so a card that pins only says what the bot needs.
 
 ### Phase 7: Ad shop 2, ordering in the bot and the review queue
 

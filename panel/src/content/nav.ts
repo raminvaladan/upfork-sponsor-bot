@@ -50,36 +50,8 @@ export const navGroups: NavGroup[] = [
     label: "Revenue",
     items: [
       { title: "Campaigns", href: "/campaigns", icon: Target },
-      {
-        title: "Rate cards",
-        href: "/ad-shop/rate-cards",
-        icon: Tags,
-        planned: {
-          phase: 6,
-          summary: "What advertisers can buy in your bot's ad shop, at what price, and what they must hand over.",
-          points: [
-            "Channel posts, gate sponsorships and broadcasts",
-            "Prices in USDT, durations, pinning",
-            "Required text, photo or video, links and your own questions",
-            "How many slots one order may book",
-          ],
-        },
-      },
-      {
-        title: "Calendar",
-        href: "/ad-shop/calendar",
-        icon: CalendarDays,
-        planned: {
-          phase: 6,
-          summary: "When ads can run: weekly patterns, one-off slots and blocked days, with every booking on it.",
-          points: [
-            "Month and week views",
-            "Drag to create slots, click to edit",
-            "Capacity per slot, blocked days and times",
-            "Bookings coloured by state",
-          ],
-        },
-      },
+      { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags },
+      { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays },
       {
         title: "Orders",
         href: "/ad-shop/orders",

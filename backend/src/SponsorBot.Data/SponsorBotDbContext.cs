@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Accounts;
+using SponsorBot.Core.AdShop;
 using SponsorBot.Core.Audit;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
@@ -60,6 +61,16 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
     public DbSet<CampaignJoin> CampaignJoins => Set<CampaignJoin>();
 
     public DbSet<JoinRequest> JoinRequests => Set<JoinRequest>();
+
+    public DbSet<RateCard> RateCards => Set<RateCard>();
+
+    public DbSet<SlotPattern> SlotPatterns => Set<SlotPattern>();
+
+    public DbSet<AdSlot> AdSlots => Set<AdSlot>();
+
+    public DbSet<AdBlock> AdBlocks => Set<AdBlock>();
+
+    public DbSet<AdBooking> AdBookings => Set<AdBooking>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -361,6 +372,67 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.InviteLink).HasMaxLength(256);
             e.HasIndex(x => x.At);
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<RateCard>(e =>
+        {
+            e.ToTable("rate_cards");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(AdShopRules.MaxNameLength);
+            e.Property(x => x.Description).HasMaxLength(AdShopRules.MaxDescriptionLength);
+            e.Property(x => x.Price).HasPrecision(18, 6);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.ChatTitle).HasMaxLength(256);
+            e.Property(x => x.ChatUsername).HasMaxLength(64);
+            e.Property(x => x.TextNeed).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.MediaNeed).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.LinkNeed).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Questions).HasColumnType("jsonb");
+            e.HasIndex(x => x.Position);
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<SlotPattern>(e =>
+        {
+            e.ToTable("slot_patterns");
+            e.HasKey(x => x.Id);
+        });
+
+        model.Entity<AdSlot>(e =>
+        {
+            // The guarantee behind "never double-booked": whatever the code does, a slot never holds more than it takes.
+            e.ToTable("ad_slots", t => t.HasCheckConstraint("ck_ad_slots_taken", "capacity >= 1 AND taken >= 0 AND taken <= capacity"));
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.StartsAt);
+            // A pattern makes each of its times once: syncing it again finds the slot instead of adding a second one.
+            e.HasIndex(x => new { x.PatternId, x.StartsAt }).IsUnique().HasFilter("pattern_id IS NOT NULL");
+            e.HasOne<SlotPattern>().WithMany().HasForeignKey(x => x.PatternId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.Free);
+        });
+
+        model.Entity<AdBlock>(e =>
+        {
+            e.ToTable("ad_blocks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Note).HasMaxLength(AdShopRules.MaxNoteLength);
+            e.HasIndex(x => new { x.StartsAt, x.EndsAt });
+        });
+
+        model.Entity<AdBooking>(e =>
+        {
+            e.ToTable("ad_bookings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.ReleasedFor).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Note).HasMaxLength(AdShopRules.MaxNoteLength);
+            e.HasIndex(x => x.SlotId).HasFilter("released_at IS NULL");
+            // The clock reads only the holds that can run out.
+            e.HasIndex(x => x.HoldUntil).HasFilter("released_at IS NULL AND hold_until IS NOT NULL");
+            e.HasIndex(x => x.RateCardId);
+            e.HasIndex(x => x.OrderId);
+            e.HasOne<AdSlot>().WithMany().HasForeignKey(x => x.SlotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<RateCard>().WithMany().HasForeignKey(x => x.RateCardId).OnDelete(DeleteBehavior.Restrict);
+            e.Ignore(x => x.IsActive);
         });
 
         SnakeCase.Apply(model);

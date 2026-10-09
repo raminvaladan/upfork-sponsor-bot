@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the third session)
+## State on 2026-10-10 (end of the fourth session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -14,10 +14,11 @@ details and what each delivered, is in [plan.md](plan.md).
 | 3     | Content (uploads, links, delivery, timed views)   | Done, **not tested live** | `fd4a358` |
 | 4     | Channels and the forced-join gate                 | Done, **not tested live** | `99e4914` |
 | 5     | Sponsor campaigns                                 | Done, **not tested live** | `ab68840` |
-| 6     | Ad shop 1: rate cards and the calendar            | **Next**                 |           |
-| 7–12  | Ad shop 2–3, statistics, users and broadcasts, team and security, scale and ship | To do | |
+| 6     | Ad shop 1: rate cards and the calendar            | Done                     |           |
+| 7     | Ad shop 2: ordering in the bot and the review queue | **Next**               |           |
+| 8–12  | Ad shop 3, statistics, users and broadcasts, team and security, scale and ship | To do | |
 
-The backend has 186 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 209 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -38,12 +39,16 @@ The backend has 186 tests, all passing. The panel passes `tsc`, ESLint and `next
 - **Sponsor campaigns (phase 5).** A sponsor's channel in the gate from a start to a target or an end date, with daily
   caps, priority, categories and a price; its own invite link credits each person once; leaves tracked; join requests
   can count; a clock starts, ends and pauses campaigns (lost admin rights); a private report page for the sponsor.
+- **Ad shop 1 (phase 6).** Rate cards (channel post, gate sponsorship, broadcast) with prices in USDT, the bots that
+  sell them, and what the advertiser sends (text and its limit, photo or video, link, the owner's questions), shown as
+  the bot will list them. Booking rules (horizon, lead time, slots per order). The calendar: weekly patterns that fill
+  it up to the horizon, slots of their own, blocks, month and week views with drag to create, bookings coloured by
+  state, reservations by hand. A database CHECK keeps every slot within its capacity. Today's slots on the Overview.
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 6 | Ad shop 1: rate cards and the calendar | Rate cards (channel post, gate sponsorship, broadcast) with their requirements; the availability calendar (weekly patterns, extra slots, blocked times, drag to create, bookings by state); booking horizon and per-order limit; slots that can't be double-booked |
 | 7 | Ad shop 2: ordering and review | `/ads` in the bot: a step-by-step order, an inline calendar of free slots, a preview; holds that expire; the panel's review queue (approve, reject with a reason, move slots); "My orders" |
 | 8 | Ad shop 3: TRON payments and running ads | Payment settings (address, TronGrid key, network, windows); TXID checks; partial payments with 48 h; expiry and "refund due"; the run queue (posts on time, pins, deletions, gate sponsorships as campaigns, broadcasts); reports to advertisers; revenue |
 | 9 | Statistics | Events and hourly roll-ups; the dashboard (users, gate funnel, campaigns, content, sources, ad revenue, heatmap); CSV export |
@@ -53,28 +58,35 @@ The backend has 186 tests, all passing. The panel passes `tsc`, ESLint and `next
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 6". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 7". Before writing code:
 
-1. Read the phase 6 section of [plan.md](plan.md), then the "What phase 6 needs to know" list below.
+1. Read the phase 7 section of [plan.md](plan.md), then the "What phase 7 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 6 needs to know (learned so far)
+### What phase 7 needs to know (learned so far)
 
-- **A gate sponsorship sold in the ad shop is a campaign.** `CampaignService.CreateAsync(CampaignInput)` makes one
-  for a channel and bots, with a target and/or end date, a daily cap, a price and a currency; it checks the channel
-  live and starts it or schedules it. Phase 8's run queue should call it rather than copy it.
-- **Channel posts need rights the panel already tracks.** Each bot's channel row has `CanPostMessages` and
-  `CanDeleteMessages` (checked live, kept current by `my_chat_member` and the 3-hourly watch). The owner's own channels
-  are the rows with no `CampaignId`; those are the ones a "channel post" rate card can sell.
-- **Dates in the workspace's time zone are solved.** `components/ui/date-picker.tsx` is a themed month calendar with a
-  time, and `lib/time.ts` has `wallClock`, `zonedInstant`, `dateTime` and `fromNow`. The big availability calendar
-  should reuse the zone helpers; on the server, `WorkspaceClock` does the same.
-- **The Overview's "today" track** still says "Nothing scheduled": phase 6 puts booked slots on it.
-- **Money:** campaigns already keep a price and a currency (USDT, USD, TON, IRT), and the Campaigns page sums what was
-  booked in 30 days. Rate cards are priced in USDT per the plan.
-- **Background jobs** follow one pattern: a `BackgroundService` that takes a lease and calls a scoped service's
-  `TickAsync` (see `CampaignClock`), with a config switch so tests tick it by hand.
+- **Booking a slot is solved; call it, don't copy it.** `AdCalendar.FreeSlotsAsync(cardId, from, to)` lists what a card
+  can be booked in right now (after the lead time, within the horizon, unblocked, with room). `AdCalendar.HoldAsync(slotIds,
+  cardId, BookingState.Review, holdUntil, orderId, note: null, byOwner: false)` holds all the order's slots or none,
+  enforcing the per-order limit, and throws `BotProblem` with a sentence the bot can pass on. `ReleaseAsync(bookingId,
+  ReleaseReason.Rejected | Cancelled | Expired)` gives a place back. A hold's `HoldUntil` is released by the
+  `AdShopClock` on its own (every 30 s); phase 7 should tell the advertiser when that happens (hook in after
+  `ExpireHoldsAsync`, or have the order clock do it).
+- **`ad_bookings.order_id` is already there**, indexed, with no foreign key yet: phase 7 adds the orders table and the
+  key. The panel's slot dialog already says "An advertiser's order" for bookings with an order id, and refuses to free
+  them by hand ("Handle it in Orders").
+- **What a card asks for** is on the card: `TextNeed`/`TextLimit`, `MediaNeed` with `AllowPhoto`/`AllowVideo`,
+  `LinkNeed`, and `Questions` (JSON of `AdQuestion(Id, Label, Required, Long)`, read with `AdShopRules.ReadQuestions`).
+  A sponsorship asks only for the advertiser's channel (the bot must be admin there, as for campaigns). The panel's
+  card editor previews the `/ads` listing (`cardTerms` in `panel/src/lib/ad-shop.ts`); the bot's real texts should
+  be owner-editable like the other bot texts (`MessageTexts`).
+- **Cards are sold per bot** (`RateCard.BotIds`): a bot's `/ads` lists the active cards whose `BotIds` contain it.
+- **Times**: slots are instants; show them in the workspace zone (`WorkspaceClock`, `AdShopRules.DayOf`). The bot's
+  inline calendar can page by days using `FreeSlotsAsync` with a day's bounds.
+- **Demo data**: `sponsorbot_demo` has 6 rate cards, 3 weekly patterns, 2 blocks, one-off slots and bookings in every
+  state. The non-reserved ones were inserted by SQL with random order ids (no orders table yet), and the two
+  "awaiting payment" holds expire after 1 and 3 hours, so they may be gone. Phase 7 can drop them.
 
 ## Not done yet, or waiting on Ramin
 
@@ -91,6 +103,8 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
 - **Docker compose has never been run** (this laptop has no Docker). That's phase 12, on a server outside Iran, where
   webhooks get tested too.
+- **Pinning rights aren't checked.** Telegram's "Edit messages of others" right (needed to pin in a channel) isn't stored
+  on channel rows yet, so a pinned-post card only says what the bot needs. Phase 8 (the run queue) should check it.
 - **Product decisions for Ramin:**
   - the name on upfork.dev ("Sponsor Bot" is the working name);
   - the price and plan;
@@ -103,7 +117,7 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 | --- | --- |
 | Dev database | `pwsh scripts/dev-db.ps1`: PostgreSQL 18 on port 5434, data in `C:\Ramin\upfork-sponsor-bot\dev-db` |
 | API, fake Telegram | launch config `sponsorbot-api` (port 5470): simulated visitors, demo tokens in the connect dialog |
-| API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, channels, gate history and five campaigns |
+| API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, channels, gate history, five campaigns and the ad shop (cards, patterns, blocks, bookings) |
 | API, real Telegram | launch config `sponsorbot-api-live`: needs Ramin's system-wide VPN (X-VPN) on, because Telegram is blocked from Iran |
 | Panel | launch config `sponsorbot-panel` (port 4700), proxies `/api` to 5470 |
 | Panel sign-in | `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo (the same account in both databases) |
@@ -134,5 +148,14 @@ repo's `.claude/launch.json` (feat/next).
 - **Security, already fixed:** HttpClient's default logging wrote Bot API URLs, and with them tokens, to the log. The
   Telegram client has `RemoveAllLoggers()`, and a test fails if a token reaches any log line. Keep both when adding
   HTTP clients for Telegram. Public pages (the sponsor report) go through a rate limit and never show bots or prices.
+- **The panel's lint is React Compiler aware:** `Date.now()` in a render is refused (`react-hooks/purity`); pass a `now`
+  from a `useNow()` state instead.
+- **Phones and nested grids:** a CSS grid without explicit columns sizes to its content, so one wide segmented control
+  or badge pushes a dialog past a 390 px screen. Give dialog grids `grid-cols-[minmax(0,1fr)]` and let wide segmented
+  controls scroll sideways.
+- **Buttons centre their content vertically**: a tall absolutely positioned `<button>` (a block on the week grid) needs
+  `flex flex-col justify-start` to put its label at the top.
+- **Headless drag tests** have to happen inside the visible part of a scrolling grid (scroll it into view first), and
+  must not start on an existing slot, which takes the click.
 - **Live latency:** a cold TLS connection to Telegram costs ~2.5 s through the VPN. Senders warm up with `getMe`, and
   connections stay open for 15 minutes.

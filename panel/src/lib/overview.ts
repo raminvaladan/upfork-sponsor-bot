@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import type { BookingState } from "./ad-shop";
 import { api } from "./api";
 
 export interface Overview {
@@ -17,6 +18,12 @@ export interface Overview {
   campaignsAttention: number;
   newUsersByDay: { day: string; count: number }[];
   deliveriesByDay: { day: string; count: number }[];
+  /** Today's ad slots, for the day track. */
+  adToday: { startsAt: string; capacity: number; taken: number; states: BookingState[]; blocked: boolean }[];
+  /** Rate cards in the shop. */
+  rateCards: number;
+  /** Places advertisers can book in the next 30 days. */
+  openPlaces: number;
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

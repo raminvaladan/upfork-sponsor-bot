@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/shell/planned-page";
+import { RateCardsView } from "@/components/ad-shop/rate-cards-view";
 
 export const metadata: Metadata = { title: "Rate cards" };
 
 export default function Page() {
-  return <PlannedPage />;
+  return <RateCardsView />;
 }

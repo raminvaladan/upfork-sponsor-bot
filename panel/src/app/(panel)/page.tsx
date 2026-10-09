@@ -13,10 +13,12 @@ import { Corners, IconTile } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
+import { stateFills, stateLabels } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
 import { count, plural } from "@/lib/format";
-import { useOverview } from "@/lib/overview";
+import { useOverview, type Overview } from "@/lib/overview";
 import { useMe } from "@/lib/session";
 import { clock, greeting, longDate, offsetLabel, partsIn } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -42,14 +44,15 @@ const steps = [
   { key: "shop", title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON.", href: "/ad-shop/rate-cards", icon: Store, phase: 6 },
 ] as const;
 
-function GettingStarted({ workspace, timeZone, bots, contents, gateChannels }: { workspace: string; timeZone: string; bots: string[]; contents: number; gateChannels: number }) {
+function GettingStarted({ workspace, timeZone, bots, contents, gateChannels, rateCards, openPlaces }: { workspace: string; timeZone: string; bots: string[]; contents: number; gateChannels: number; rateCards: number; openPlaces: number }) {
   // Steps unlock in order: each later one is done once its phase is built and used.
-  const done = bots.length === 0 ? 1 : contents === 0 ? 2 : gateChannels === 0 ? 3 : 4;
+  const done = bots.length === 0 ? 1 : contents === 0 ? 2 : gateChannels === 0 ? 3 : rateCards === 0 || openPlaces === 0 ? 4 : 5;
   const doneText: Record<string, string> = {
     workspace: `“${workspace}”, with times in ${timeZone}.`,
     bot: bots.length === 1 ? `@${bots[0]} is connected.` : `${bots.length} bots connected: ${bots.map((b) => `@${b}`).join(", ")}.`,
     content: `${plural(contents, "piece", "pieces")} of content so far.`,
     channels: `${plural(gateChannels, "channel")} in the gate.`,
+    shop: `${plural(rateCards, "rate card")} on sale, ${plural(openPlaces, "place")} open in the next 30 days.`,
   };
   return (
     <div className="flex h-full flex-col">
@@ -59,7 +62,13 @@ function GettingStarted({ workspace, timeZone, bots, contents, gateChannels }: {
           <h2 className="mt-2 font-display text-[28px] font-medium">Get your first bot earning</h2>
         </div>
         <div className="text-[13px] text-muted-foreground">
-          <span className="font-medium text-foreground">Step {done + 1}</span> of {steps.length}
+          {done >= steps.length ? (
+            <span className="font-medium text-green-text">All set</span>
+          ) : (
+            <>
+              <span className="font-medium text-foreground">Step {done + 1}</span> of {steps.length}
+            </>
+          )}
         </div>
       </div>
       <ProgressDashes total={12} done={Math.round((done / steps.length) * 12)} className="mx-6 mt-5 sm:mx-8" label="Setup progress" />
@@ -101,15 +110,19 @@ function GettingStarted({ workspace, timeZone, bots, contents, gateChannels }: {
   );
 }
 
-/** Today as a 24-hour line with "now" on it. Phase 6 puts booked ad slots and timed deletions along it. */
-function DayTrack({ timeZone, now }: { timeZone: string; now: Date }) {
+/** Today as a 24-hour line with "now" on it, and today's ad slots along it: hollow while free, filled once booked. */
+function DayTrack({ timeZone, now, slots }: { timeZone: string; now: Date; slots: Overview["adToday"] }) {
   const { hour, minute } = partsIn(timeZone, now);
   const at = ((hour * 60 + minute) / 1440) * 100;
+  const taken = slots.reduce((n, s) => n + s.taken, 0);
+  const places = slots.reduce((n, s) => n + s.capacity, 0);
   return (
     <div className="mt-8">
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-xs tracking-wide text-subtle uppercase">Today</span>
-        <span className="text-[12px] text-muted-foreground">Nothing scheduled</span>
+        <span className="text-[12px] text-muted-foreground">
+          {slots.length === 0 ? "Nothing scheduled" : `${plural(slots.length, "ad slot")} · ${taken} of ${places} booked`}
+        </span>
       </div>
       <div className="relative mt-4 h-9">
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
@@ -121,6 +134,29 @@ function DayTrack({ timeZone, now }: { timeZone: string; now: Date }) {
           className="absolute top-1/2 grid size-3 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-blue text-blue ring-4 ring-blue-soft"
           style={{ left: `${at}%` }}
         />
+        {slots.map((slot) => {
+          const p = partsIn(timeZone, new Date(slot.startsAt));
+          const left = ((p.hour * 60 + p.minute) / 1440) * 100;
+          const past = new Date(slot.startsAt) < now;
+          const state = slot.states[0];
+          return (
+            <Tooltip
+              key={slot.startsAt}
+              content={`${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")} · ${slot.blocked ? "blocked" : `${slot.taken} of ${slot.capacity} booked`}${state ? ` · ${stateLabels[state].toLowerCase()}` : ""}`}
+            >
+              <Link
+                href="/ad-shop/calendar"
+                aria-label="Open the calendar"
+                className={cn(
+                  "focus-ring absolute top-1/2 z-[1] h-4 w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-transform hover:scale-125",
+                  slot.blocked ? "border-rose bg-rose-soft" : state ? cn("border-transparent", stateFills[state]) : "border-blue bg-card",
+                  past && "opacity-45",
+                )}
+                style={{ left: `${left}%` }}
+              />
+            </Tooltip>
+          );
+        })}
       </div>
       <div className="relative h-4 font-mono text-[10.5px] text-subtle">
         {["00", "06", "12", "18", "24"].map((label, i) => (
@@ -130,13 +166,23 @@ function DayTrack({ timeZone, now }: { timeZone: string; now: Date }) {
         ))}
       </div>
       <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
-        Booked ad slots and timed deletions will line up here as the day runs.
+        {slots.length === 0 ? (
+          <>
+            No ad slots today.{" "}
+            <Link href="/ad-shop/calendar" className="text-blue-text hover:underline">
+              The calendar
+            </Link>{" "}
+            puts them here as weekly patterns fill it.
+          </>
+        ) : (
+          "Hollow marks are free places, filled ones booked. Hover one for its time."
+        )}
       </p>
     </div>
   );
 }
 
-function SystemCard({ timeZone, now }: { timeZone: string; now: Date }) {
+function SystemCard({ timeZone, now, slots }: { timeZone: string; now: Date; slots: Overview["adToday"] }) {
   const { data, isError, isLoading } = useSystemStatus();
   const rows = [
     {
@@ -168,7 +214,7 @@ function SystemCard({ timeZone, now }: { timeZone: string; now: Date }) {
           <span className="mb-1.5 font-mono text-xs text-muted-foreground">{offsetLabel(timeZone, now)}</span>
         </div>
         <div className="mt-2 truncate text-[13px] text-muted-foreground">{timeZone.replaceAll("_", " ")}</div>
-        <DayTrack timeZone={timeZone} now={now} />
+        <DayTrack timeZone={timeZone} now={now} slots={slots} />
       </div>
       <div className="mt-auto border-t border-border">
         <div className="px-6 pt-5 pb-2 font-mono text-xs tracking-wide text-subtle uppercase sm:px-8">System</div>
@@ -302,10 +348,18 @@ export default function OverviewPage() {
         <div className="relative grid grid-cols-1 border border-border lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Corners />
           <Reveal className="border-b border-border pb-2 lg:border-r lg:border-b-0">
-            <GettingStarted workspace={workspace} timeZone={timeZone} bots={bots.map((b) => b.username)} contents={overview?.contents ?? 0} gateChannels={overview?.gateChannels ?? 0} />
+            <GettingStarted
+              workspace={workspace}
+              timeZone={timeZone}
+              bots={bots.map((b) => b.username)}
+              contents={overview?.contents ?? 0}
+              gateChannels={overview?.gateChannels ?? 0}
+              rateCards={overview?.rateCards ?? 0}
+              openPlaces={overview?.openPlaces ?? 0}
+            />
           </Reveal>
           <Reveal delay={0.08}>
-            <SystemCard timeZone={timeZone} now={now} />
+            <SystemCard timeZone={timeZone} now={now} slots={overview?.adToday ?? []} />
           </Reveal>
         </div>
       </PageSection>

@@ -1,223 +1,370 @@
 # Sponsor Bot: the plan
 
-Written 2026-10-09. This is a Telegram "uploader" bot (ربات آپلودر) with a web admin panel, sold on upfork.dev as a
-full-stack project. The buyer installs it on their own server and pastes their own bot tokens into the panel. We test
-with our own tokens and ship with none. The build runs in **10 phases, one per session**, starting with phase 1.
+First written 2026-10-09, rewritten the same day after Ramin added the ad shop, chose English for the whole project and
+supplied the design direction. This is a Telegram "uploader" bot with a web admin panel, sold on upfork.dev as a
+full-stack project. The buyer installs it on their own server and pastes their own bot tokens and TronGrid key into the
+panel. We test with our own and ship with none. The build runs in **13 phases, one per session**.
 
-## Where it stands (2026-10-09)
+## Where it stands
 
-| Phase | What                                                              | State   | Commit |
-| ----- | ----------------------------------------------------------------- | ------- | ------ |
-| 0     | Repo, README, this plan                                           | Done    |        |
-| 1     | Foundation: solution, database, docker compose, panel shell, login | Next   |        |
-| 2     | Bots: setup wizard, tokens, webhook/polling intake, bot users      |         |        |
-| 3     | Content: upload through Telegram, deep links, delivery, timed views |        |        |
-| 4     | The forced-join gate                                               |         |        |
-| 5     | Campaigns: the full sponsor and ads desk                           |         |        |
-| 6     | Statistics: events, rollups, dashboards, exports                   |         |        |
-| 7     | Users, broadcasts and channel posts                                |         |        |
-| 8     | Team and security: roles, 2FA, audit log, backups                  |         |        |
-| 9     | Scale and ship: load test, installer, live test, release ZIP, listing |      |        |
+| Phase | What                                                                     | State | Commit    |
+| ----- | ------------------------------------------------------------------------ | ----- | --------- |
+| 0     | Repo, README, this plan                                                  | Done  | `df7ed49` |
+| 1     | Foundation and the design system                                         | Done  |           |
+| 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Next  |           |
+| 3     | Content: upload through Telegram, deep links, delivery, timed views      |       |           |
+| 4     | Channels and the forced-join gate                                        |       |           |
+| 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          |       |           |
+| 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
+| 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |
+| 8     | Ad shop 3: TRON payments and running the ads                             |       |           |
+| 9     | Statistics                                                               |       |           |
+| 10    | Users, broadcasts and channel posts                                      |       |           |
+| 11    | Team and security                                                        |       |           |
+| 12    | Scale and ship                                                           |       |           |
 
 ## What the product does
 
-1. The owner of a channel posts something like "to watch this film, tap «مشاهده»". The button is a deep link:
-   `https://t.me/<bot>?start=<code>`.
-2. The user lands in the bot. If they are already in every required channel, the bot sends the content at once.
-3. Otherwise the bot sends one message with a «عضویت» button for each channel they still need to join and a final
-   «عضو شدم» button.
-4. When they tap «عضو شدم», the bot checks again. Channels they have joined drop off the message. When none are left,
-   the bot deletes the gate message and sends the content.
-5. The content stays for good, or it is deleted after a set time (the "timed view").
-6. The owner makes money by selling the sponsor slots in step 3. The panel runs those sales: caps, schedules, prices,
-   per-sponsor reports, and proof the joins were real.
+**The gate.** A channel post says something like "to watch this film, tap *Watch*". The button is a deep link,
+`https://t.me/<bot>?start=<code>`. In the bot:
+
+1. If the visitor is already in every required channel, the bot sends the content at once.
+2. Otherwise it sends one message with a *Join* button for each channel still missing and a final *I've joined* button.
+3. *I've joined* checks again. Channels they have joined drop off the message. When none are left, the bot deletes the
+   gate message and sends the content.
+4. The content stays for good, or it is deleted after a set time (a timed view).
+
+**The money.** The owner earns by selling the sponsor slots in step 2, and by selling ads in their channels. Both are
+sold two ways:
+
+- **By hand** (phase 5): the owner makes a campaign in the panel for a sponsor they agreed with elsewhere.
+- **Self-service, the ad shop** (phases 6–8): an advertiser opens the bot's ad shop, picks a rate card, hands over the
+  ad (text, photo or video, destination link, and anything else the rate card asks for), picks free times in a
+  calendar, and sends it for review. The owner approves it, or rejects it with a reason the bot passes on. Once
+  approved, the bot shows the TRON wallet address and its QR code and gives a payment window, 15 minutes for example.
+  The advertiser pays in USDT and sends the transaction hash. The system checks it with TronGrid. If the amount is
+  short, they get 48 hours to send the rest. Once it's paid in full, the ad joins the run queue and runs on its own at
+  the booked times.
 
 ## Decisions (Ramin, 2026-10-09)
 
-- **Own repo**: `myclover-win/upfork-sponsor-bot`, private. Not a folder in upfork-products.
-- **The buyer brings the tokens.** Nothing secret ships. Tokens go in through the panel, never a config file.
-- **Multi-bot**: one install runs any number of bots from one panel, each with its own content, sponsors, texts and
-  stats, plus combined stats.
-- **Full ads desk** (phase 5): campaigns with join caps, start and end dates, price, priority, targeting, automatic
-  finish, attribution through the sponsor's own invite link, leave tracking, and a shareable report for each sponsor.
-- **Self-hosted**. No phone-home and no licence server unless Ramin decides otherwise before phase 9.
+- **Own repo**: `myclover-win/upfork-sponsor-bot`, private, built on this laptop at
+  `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot`.
+- **English** everywhere: the panel, the code, the docs and the default bot texts. Every bot text stays editable, so
+  owners can run their bots in any language.
+- **The buyer brings the secrets**: bot tokens and the TronGrid API key go in through the panel. Nothing secret ships.
+- **Multi-bot**: one install runs any number of bots from one panel.
+- **Full ads desk**, plus the self-service **ad shop** paid in USDT on TRON.
+- **How many times one advertiser can book in one order is up to the owner**: from one slot up to every free slot.
+- **Design**: the Vertex language from Ramin's prompt (`C:\Ramin\irinlayer\prompt.txt`), applied to an admin panel
+  rather than a landing page. See "Design language" below. The UI has to be clean, clear, professional and striking.
+  The availability calendar, for example, must be a modern, flexible, beautiful calendar.
+- **Self-hosted**: no phone-home and no licence server.
 
-Still open, to settle before the phase that needs them:
+Still open, for Ramin to settle before the phase that needs them:
 
-- The product's visible name on upfork.dev and in the panel (before phase 9; "Sponsor Bot" is the working name).
-- Panel languages: assumed **Persian (RTL) first, plus English**. Bot texts are fully editable per bot either way.
-- Price and plan on upfork.dev.
+- The product's name on upfork.dev and in the panel (before phase 12). "Sponsor Bot" is the working name.
+- Price and plan on upfork.dev (before phase 12).
+- Whether a partial payment that never completes is refunded automatically or by hand. The plan assumes **by hand**:
+  the order shows "refund due", and the owner marks it refunded (phase 8).
 
-## Telegram facts that shape the design
+## Telegram and TRON facts that shape the design
 
-- **The bot must be an admin of every sponsor channel.** `getChatMember` only reliably answers for other users when the
-  bot is an administrator. Adding a sponsor therefore means "add the bot as admin with the *invite users* right". The
-  panel checks this when the sponsor is added and keeps checking afterwards.
-- **Attribution comes from invite links.** For each campaign the bot creates its own named invite link with
-  `createChatInviteLink`. With `chat_member` in `allowed_updates`, every join and leave in that channel reaches the
-  bot, and the update carries the invite link that was used. That is how a join is credited to a campaign, and how
-  "joined, took the film, left an hour later" gets counted.
-- **File size is not a limit.** Files are never uploaded through the Bot API, which caps uploads at 50 MB. An admin
-  sends the file to the bot (or posts it in a private storage channel) from a normal Telegram app, and the bot keeps
-  the `file_id` and the message reference. Delivery uses `copyMessage`, which has no size limit, with
-  `protect_content` so the file can't be forwarded or saved.
-- **Timed views last up to 48 hours.** A bot can only delete messages younger than 48 hours, so that is the longest
-  timed view the panel allows.
-- **Deep link payloads** are at most 64 characters of `A-Z a-z 0-9 _ -`. Codes stay short. A source tag can ride
-  along (`<code>-<src>`) so the stats can tell which channel post a visit came from.
-- **Rate limits.** Roughly 30 messages a second per bot overall and about 1 a second to the same chat. Every send goes
-  through a per-bot queue with a token bucket. Broadcasts never starve gate replies: replies have priority.
-- **The bot server must run outside Iran**, because `api.telegram.org` is blocked there. The install guide says so on
-  its first page.
+- **The bot must be an admin of every sponsor channel.** `getChatMember` only reliably answers about other users when
+  the bot is an administrator. Adding a sponsor therefore means "make the bot an admin with the *invite users*
+  right", and the panel checks this when the sponsor is added and keeps checking afterwards. The same goes for an
+  advertiser who buys a gate sponsorship in the ad shop: the bot asks them to add it as admin before the order can be
+  sent for review.
+- **Attribution comes from invite links.** For each campaign the bot creates its own named invite link
+  (`createChatInviteLink`). With `chat_member` in `allowed_updates`, every join and leave in that channel reaches the
+  bot, along with the invite link used. That is how a join is credited to a campaign, and how "joined, took the film,
+  left an hour later" is counted.
+- **File size is not a limit.** Files never pass through the Bot API's 50 MB upload. An admin sends the file to the bot
+  from a normal Telegram app, the bot keeps the `file_id` and the message reference, and delivery uses `copyMessage`
+  with `protect_content`.
+- **Timed views and timed channel ads last at most 48 hours**, because a bot can only delete messages younger than that.
+  Ads meant to stay longer are marked "stays" and are never deleted.
+- **Deep link payloads** are at most 64 characters of `A-Z a-z 0-9 _ -`. Codes are short, and a source tag can follow
+  them (`<code>-<src>`).
+- **Rate limits**: about 30 messages a second per bot and about 1 a second to the same chat. All sends go through a
+  per-bot queue. Gate replies outrank ad-shop messages, which outrank broadcasts.
+- **The bot server has to run outside Iran**, where `api.telegram.org` is blocked. TronGrid is reachable from the same
+  server.
+- **TRON payments** are USDT (TRC-20) to the owner's own address. A transaction hash counts only if all of these hold:
+  it succeeded, it is a transfer of the configured USDT contract, it went to the configured address, it happened after
+  the order was approved, it has enough confirmations, and it hasn't been used before. Several hashes can add up to one
+  order. The network (mainnet or the Nile testnet) is a setting, and the tests run on Nile. UpFork already verifies
+  payments this way (`irinlayer/backend`), so phase 8 reuses that experience.
 
 ## Architecture
 
 ```
-Telegram ──webhook──▶ Api ──▶ Redis stream "updates:<bot>" ──▶ Worker(s) ──▶ send queue ──▶ Telegram
-                       │                                          │
-Panel (Next.js) ──REST─┘                                          ├─▶ PostgreSQL (state, events)
-                                                                  └─▶ Redis (cache, locks, rate limits)
+Telegram ──webhook──▶ Host (api) ──▶ inbox (PostgreSQL) ──▶ Host (worker) ──▶ per-bot send queue ──▶ Telegram
+                       ▲                                       │
+Panel (Next.js) ──/api─┘                                       ├──▶ TronGrid (payment checks)
+                                                               └──▶ PostgreSQL (state, events, schedule)
 ```
 
-- **Backend: ASP.NET Core on .NET 10**, the same stack as UpFork, with EF Core and Npgsql.
-  - `SponsorBot.Api`: the panel's REST API and the webhook endpoint `/tg/{botId}`. The webhook checks
-    `X-Telegram-Bot-Api-Secret-Token`, drops duplicate `update_id`s, pushes the raw update to Redis and answers
-    200 within milliseconds. Telegram never waits on business logic.
-  - `SponsorBot.Worker`: reads the update streams through consumer groups, runs the bot logic, the send queues, timed
-    deletions, campaign watchdogs, stats rollups and broadcasts. Any number of workers can run side by side.
-  - `SponsorBot.Core` (domain and bot logic), `SponsorBot.Data` (EF Core, migrations), `SponsorBot.Telegram` (client,
-    fake server for tests).
-  - A single image with a `--role api|worker|all` switch. Small installs run `all` in one container, large ones split.
-- **Long polling** as a fallback for installs without a domain, and for development. It is chosen per bot in the
-  panel and feeds the same Redis stream.
-- **PostgreSQL** holds the state. The `events` table is partitioned by month.
-- **Redis** holds the update streams, send queues, membership cache, rate-limit buckets and locks.
-- **Panel: Next.js 16 + React 19 + Tailwind 4**, the same versions as UpFork. RTL-first, light/dark/auto, wide pages,
-  themed dropdowns (never a native select), clickable table rows, menus that close on an outside click.
-- **Deploy: docker compose** with postgres, redis, api, worker, panel and Caddy (automatic HTTPS for the webhook). One
-  `install.sh` for Ubuntu asks for the domain, generates every secret and starts the stack.
-- **Tokens** are encrypted at rest with ASP.NET Data Protection, using a key ring on a mounted volume. The panel only
-  ever shows the last 4 characters.
+- **Backend: ASP.NET Core on .NET 10**, EF Core 10 with Npgsql, the same stack as UpFork.
+  - `SponsorBot.Host`: one executable with a `--role api|worker|all` switch. The **api** role serves the panel's REST
+    API under `/api` and the webhook at `/tg/{botId}`. The webhook checks the secret header, writes the raw update to
+    the inbox and answers at once, so Telegram never waits on business logic. The **worker** role runs the bot logic
+    and every background job. Small installs run `all` in one container, and large ones run one api and several
+    workers.
+  - `SponsorBot.Core`: the domain and the bot logic, with no web or database dependencies.
+  - `SponsorBot.Data`: EF Core, the configurations and the migrations. Migrations run at startup behind a PostgreSQL
+    advisory lock, so several instances can start together.
+  - `SponsorBot.Telegram` (phase 2): the Bot API client, plus a **fake Bot API server** so every phase is tested without
+    real tokens.
+  - `SponsorBot.Tron` (phase 8): the TronGrid client, plus a fake for tests.
+- **PostgreSQL only, no Redis.** Telegram caps each bot at about 30 messages a second, which PostgreSQL handles easily,
+  so the work queues live in PostgreSQL:
+  - the inbox and the job tables use `FOR UPDATE SKIP LOCKED`, and `LISTEN/NOTIFY` wakes the workers at once;
+  - each bot's send queue is owned by exactly one worker at a time through a lease, so the per-bot rate limit holds
+    without any shared counter;
+  - the membership cache lives in each worker's memory.
 
-## Data model (first draft, fixed in phase 1)
+  That leaves one moving part fewer for buyers to install and keep running. If phase 12's load test ever shows a need,
+  the queue sits behind an interface, so Redis can be added then.
+- **Long polling** is the fallback for installs without a domain, and it is what development uses. It is chosen per bot
+  and feeds the same inbox.
+- **Panel: Next.js 16, React 19, Tailwind CSS 4**, the same versions as UpFork, plus TanStack Query, Radix primitives,
+  `motion`, `lucide-react` and `sonner`. It is a client-rendered admin app. The panel and the API share one origin
+  (Next rewrites `/api` in development, Caddy routes it in production), so the session cookie is `SameSite=Strict`
+  and `HttpOnly`, and there is no CORS.
+- **Deploy: docker compose** with postgres, host (api), host (worker), panel and Caddy (automatic HTTPS for the
+  webhook). One `install.sh` for Ubuntu asks for the domain, generates every secret and starts it all.
+- **Secrets at rest** (bot tokens, the TronGrid key) are encrypted with ASP.NET Data Protection, using a key ring on a
+  mounted volume. The panel only ever shows the last 4 characters.
+- **Time**: everything is stored in UTC. The workspace has a time zone (chosen at setup), and the calendar, the
+  schedules and the bot's messages use it.
 
-- `panel_users`, `audit_log`
-- `bots`: Telegram id, username, encrypted token, webhook secret, mode (webhook/polling), status, settings and texts
-  (`jsonb`)
-- `bot_admins`: Telegram user ids allowed to upload content to a bot
-- `tg_users`: one row per bot × Telegram user, with first seen, last seen, blocked at (from `my_chat_member`),
-  language and first source
-- `content` (code, title, category, view mode, view seconds, protect, expiry, active) and `content_items` (the
-  files and messages in a pack, in order)
-- `channels`: the buyer's own required channels and sponsor channels, plus the bot's admin status and when it was
-  last checked
-- `campaigns`: channel, target joins, joins so far, start, end, price, currency, priority, status, invite link,
-  report token, targeting (bots, categories)
-- `memberships`: channel × user, with joined at, the campaign credited, and left at
-- `deliveries`: what was sent to whom, the message ids, and when to delete them
-- `events` (start, gate shown, check failed, check passed, delivered, joined, left, blocked, …), partitioned by
-  month, plus `stats_hourly` rollups
-- `broadcasts` and their progress
+## Design language
+
+The panel takes the look of Ramin's Vertex prompt: the tokens, type, components and motion, not the landing page.
+
+- **Palette.** Light: white background, `#0a0a0a` text, `#6b7280` muted text, `#ececec` hairlines, blue `#2563eb` for
+  primary actions, links and charts, soft blue `#eff6ff` for tints, and green `#10b981` for success and progress. Dark:
+  `#0a0a0a` background, `#111` cards, `#1f1f1f` hairlines, `#fafafa` text, `#a1a1aa` muted text. Light, dark and auto
+  (follows the system).
+- **Type.** Newsreader as the display serif (the open stand-in for Tiempos Headline) for page titles and big numbers,
+  with very tight tracking and line height near 1. Geist for the UI and Geist Mono for codes, ids, hashes and
+  amounts. The font files ship with the panel, nothing is fetched from Google.
+- **Structure.**
+  - Hairline rules instead of boxes: the content column has 1px rules on both sides from top to bottom.
+  - Bento grids of cells split by 1px rules, with `+` crosshair marks at the outer corners.
+  - Hatch dividers (45° hairline stripes) between major sections.
+  - Very soft, low shadows, and only on floating things: menus, dialogs, the active card.
+- **Components.**
+  - Buttons: a black primary button (it turns white in dark mode), blue for approve and pay, ghost buttons that only
+    show a border on hover.
+  - Segmented controls with a white indicator that slides between options.
+  - Dark tooltips with an arrow. Soft-blue badges with status dots.
+  - Stat cells with a 1px accent bar down their left edge.
+  - Segmented progress bars made of short dashes.
+  - Mini calendar chips (a weekday strip over a big day number).
+  - Blue line charts with a gradient fill that draw themselves in.
+  - Monospace `[+]`/`[−]` disclosure markers. Skeletons while loading. Empty states that say what to do next.
+- **Motion.** Small and purposeful: reveal on first view (fade, 16px rise, 4px blur clearing), sliding indicators,
+  spring layout changes, a 1px hover lift on buttons. All of it is off under `prefers-reduced-motion`.
+- **Ramin's standing rules.**
+  - Wide pages without big side margins.
+  - Themed dropdowns, never a native select.
+  - Clickable table rows.
+  - Menus close on an outside click.
+  - Neutral placeholders.
+  - No visible seams, box edges or abrupt motion.
+  - Every state handled: loading, empty, error, partial.
 
 ## The phases
 
-Each phase ends with: build green, tests green, migration added if the schema changed, committed and pushed to
-`main`. Each phase is one session. Live tests use our own tokens, kept outside the repo in `secrets/` (ignored by git).
+Each phase ends with: build green, tests green, a migration if the schema changed, the panel checked in the browser in
+light and dark mode, and a commit pushed to `main`. Each phase is one session. Live tests use our own tokens and keys,
+kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 
-### Phase 1: Foundation
+### Phase 1: Foundation and the design system
 
-- The .NET 10 solution with the projects above, `Directory.Build.props`, nullable on, warnings as errors.
-- The EF Core model and the first migration for the tables above, with the monthly `events` partitioning.
-- `docker-compose.dev.yml` with postgres and redis for development.
-- The Next.js panel shell: layout with a side menu, RTL, the fa/en switch, light/dark/auto, a typed API client.
-- First-run setup: when there are no users, the panel asks for the owner's account. After that, normal sign-in with
-  an httpOnly cookie session.
-- `/health` for the API and the worker. The test project uses xUnit.
-- **Done when** `docker compose up` gives a running panel where the owner can sign in, and the tests pass.
+- The .NET solution described above (`Host`, `Core`, `Data`, tests), central package versions, nullable on, warnings
+  as errors.
+- The first migration: panel users, workspace settings, the audit log.
+- Auth:
+  - First-run setup: workspace name, time zone, the owner's account.
+  - Sign in and sign out with a cookie session.
+  - Lockout after repeated failures and a rate limit on sign-in.
+  - Changing the password signs out every other session.
+- `/api/health` checks the database.
+- The panel shell in the design language:
+  - fonts and tokens; light, dark and auto;
+  - a sidebar with every section the plan will build, and a top bar;
+  - the core kit: buttons, fields, a searchable themed select, segmented control, badges, tooltip, dialog, sheet,
+    toasts, table, stat cells, hatch divider, empty state, skeleton.
+- Pages: setup, sign in, Overview (a getting-started checklist and the stat grid), Settings (workspace, account,
+  security, appearance), and a UI kit page for reviewing the components.
+- Docker files and `docker-compose.yml` written (checked for real in phase 12, since this laptop has no Docker). A
+  script starts a local development PostgreSQL.
+
+**Done 2026-10-09.** What phase 1 delivered beyond the list above, or differently:
+
+- **Checks.** 45 backend tests: rules and naming, plus the auth flows against a real PostgreSQL (setup only once,
+  every field error, sign-in and sign-out, lockout and its expiry, password change ending other sessions, e-mail change
+  needing the password, reset-password). The panel passes `tsc`, ESLint and `next build`. Every page was checked in
+  headless Chrome at 1440 px in light and dark, and at 390 px with no sideways scroll.
+- **`/api/auth/me` answers `null` when nobody is signed in** instead of 401, so the browser console stays clean on
+  every sign-in page.
+- **A `reset-password <e-mail>` server command.** A self-hosted install has no e-mail to reset passwords with, so
+  whoever runs the server prints a new one-off password with it. It also unlocks the account and ends every session.
+- **The Overview** has a 24-hour "today" track under the workspace clock. Phase 6 puts booked slots on it.
+- **The UI kit** is at `/ui-kit`, linked from Settings → Appearance. It is removed from the release build in
+  phase 12.
+- **Docker** files and `deploy/docker-compose.yml` with Caddy are written but not run yet: this laptop has no Docker.
+  Phase 12 runs them on a real server. Caddy serves HTTP/1.1 and HTTP/2 only, because QUIC is dropped on many Iranian
+  networks.
+- `docs/development.md` explains how to run, test and migrate locally.
 
 ### Phase 2: Bots
 
-- Add a bot by pasting its token. The panel calls `getMe`, shows the bot's name and photo, stores the token encrypted,
-  and sets the webhook with a secret and the right `allowed_updates` (including `chat_member` and `my_chat_member`).
-- Webhook intake: secret check, `update_id` dedupe, push to Redis. Polling intake for bots set to polling.
-- The worker's consumer loop, with retries and a dead-letter stream.
-- `tg_users`: recorded on `/start`, marked blocked or unblocked from `my_chat_member`.
-- **A fake Bot API server** (`SponsorBot.Telegram.Fake`) that implements the methods we use, so every later phase is
-  tested without real tokens.
-- Bot list and bot detail pages: status, webhook health, last update, pause and resume, remove.
+- Add a bot by pasting its token. The panel calls `getMe`, shows the bot's name and photo, stores the token
+  encrypted, and sets the webhook with a secret and the right `allowed_updates` (including `chat_member` and
+  `my_chat_member`), or switches the bot to long polling.
+- The inbox: webhook and polling intake, deduplicated by `update_id`, then processed by the workers with retries and a
+  dead-letter state.
+- Bot users: recorded on `/start`, and marked blocked or unblocked from `my_chat_member`.
+- The fake Bot API server, used by every test from here on.
+- The Bots pages: a list, then a detail page with status, webhook health, last update, pause and resume, remove.
+- A bot switcher in the top bar. Each page shows all bots or one.
 
 ### Phase 3: Content
 
-- Bot admins (listed by Telegram user id) send files, albums or text to the bot in a private chat. The bot saves them
+- Bot admins, listed by Telegram user id, send files, albums or text to the bot in a private chat. The bot saves them
   as content and replies with the deep link and a ready-made channel post.
-- Packs: several files under one code (a series, a course), delivered in order.
-- Delivery with `copyMessage` and `protect_content` (on by default). The timed view schedules a deletion (at most 48
-  hours, worker-driven, survives restarts) and sends a "this will be deleted in N minutes" note, whose text is
-  editable.
-- The panel's content library: search, filters, edit title, category, view mode, expiry and active, copy the link,
-  generate the post text.
+- Packs: several files under one code, delivered in order.
+- Delivery with `copyMessage` and `protect_content`. A timed view schedules a deletion (at most 48 hours, survives
+  restarts) and sends a "this will be deleted in N minutes" note.
+- The content library: search, filters, edit, copy the link, generate the post text.
 
-### Phase 4: The gate
+### Phase 4: Channels and the gate
 
 - Channels: add one by `@username`, an invite link or a forwarded post. The panel checks the bot is an admin with the
-  *invite users* right and shows exactly what is missing if it isn't.
-- The gate flow from "What the product does": skip it when everything is already joined, show only the missing
-  channels, «عضو شدم» re-checks, the message updates in place, then delete and deliver.
-- Membership cache in Redis (positive results only, minutes, configurable), so pressing «عضو شدم» repeatedly is cheap.
-- How many sponsors show at once (for example at most 4) and the rotation order.
-- Every bot text is editable per bot, with variables (`{first_name}`, `{title}`, …) and a live preview.
-- Optional re-gate: anyone who left a sponsor after taking content must join again on their next request.
+  right permissions and shows exactly what is missing if it isn't.
+- The gate flow from "What the product does": skip it when everything is already joined, show only what is missing,
+  update the message in place, then delete it and deliver.
+- The membership cache, how many sponsors show at once, and the rotation order.
+- Every bot text is editable per bot, with variables and a live Telegram-style preview.
+- Optional re-gate for visitors who left a sponsor after taking content.
 
-### Phase 5: Campaigns (the ads desk)
+### Phase 5: Sponsor campaigns
 
-- A campaign is a sponsor channel plus target joins, start and end, price and currency, priority, and targeting
-  (which bots, which content categories).
-- Each campaign gets its own invite link (`createChatInviteLink`, named after the campaign). Joins through that link
-  are credited to it from `chat_member` updates, and leaves are recorded too.
-- Automatic finish when the target or the end date is reached. Scheduled campaigns start by themselves.
-- Watchdog: if the bot loses admin rights or the channel disappears, the campaign pauses and the panel raises an
-  alert.
-- The sponsor report: a private link (token, no sign-in) that shows the sponsor's joins over time, how many stayed
-  after 1 and 7 days, and progress to the target. Owners send it to the people who buy ads.
-- Campaign list with progress bars, revenue so far, and duplicate, pause and stop.
+- A campaign: a sponsor channel, a join target, a start and an end, a price, a priority, and targeting (which bots,
+  which content categories).
+- A named invite link for each campaign. Joins and leaves are credited from `chat_member` updates.
+- Campaigns finish on their own when the target or the end is reached, and scheduled ones start on their own.
+- A watchdog: if the bot loses its admin rights, the campaign pauses and the panel raises an alert.
+- The sponsor report: a private link, no sign-in needed, showing joins over time, how many stayed after 1 and 7 days,
+  and progress to the target.
+- The campaign list, with progress bars, revenue, and duplicate, pause and stop.
 
-### Phase 6: Statistics
+### Phase 6: Ad shop 1, rate cards and the calendar
 
-- An events pipeline: the worker writes events in batches and an hourly job rolls them up.
-- Dashboard for all bots or one bot, over any date range:
-  - users: total, new, daily/weekly/monthly active, blocked;
-  - the funnel: start → gate shown → all joined → delivered;
-  - per campaign: joins, cost per join, retention;
-  - per content: requests and deliveries, top items;
-  - sources (the `-src` tag);
+- **Rate cards.** Each has a name, a description and a price in USDT. Each is one of three kinds:
+  - a **channel post**: which of the owner's channels it goes in, how long it stays (1–48 hours, or "stays"), and
+    whether it is pinned and for how long;
+  - a **gate sponsorship**: a number of days or a number of joins;
+  - a **broadcast to bot users**.
+
+  Each card also says what the advertiser must supply (text and its length limit, photo or video optional or required,
+  a destination link), extra questions of the owner's own, and whether it is active and in what order it is listed.
+- **The availability calendar**, the centrepiece of this phase. A modern month and week calendar in the design
+  language:
+  - weekly patterns ("every day at 10:00, 14:00 and 21:00"), each slot with a capacity;
+  - one-off extra slots;
+  - blocked days and times;
+  - drag to create, click to edit;
+  - every booking shown on it, coloured by state.
+
+  The owner also sets how far ahead people can book (for example 2 months) and the **booking limit per order**, from 1
+  up to every free slot.
+- The slot model underneath: slots, holds and bookings, with a database constraint so two orders can never take the
+  same capacity.
+
+### Phase 7: Ad shop 2, ordering in the bot and the review queue
+
+- In the bot, an ad shop entry (`/ads` and a menu button):
+  - the rate cards;
+  - a step-by-step order: the ad text, then photo or video, then the link, then the owner's extra questions, each with
+    validation and a way back;
+  - an inline-keyboard calendar showing only free days and times, within the booking limit;
+  - a preview of the ad exactly as it will look, then confirm.
+- Submitting holds the chosen slots. An order still waiting for review after N hours (a setting) expires and frees
+  them.
+- In the panel, the review queue:
+  - each order shown with its ad preview, the advertiser, the slots and the price;
+  - approve, or reject with a reason, which the bot sends to the advertiser and which frees the slots;
+  - the owner can change an order's slots before approving.
+- The advertiser's "My orders" in the bot, with each order's state.
+
+### Phase 8: Ad shop 3, TRON payments and running the ads
+
+- Payment settings: the owner's TRON address, the TronGrid API key (encrypted), the network (mainnet or Nile), the
+  payment window (15 minutes by default) and the partial-payment grace (48 hours by default).
+- After approval, the bot sends the amount, the address (tap to copy), its QR code and the deadline. The advertiser
+  sends a transaction hash, and the system checks it against every rule under "Telegram and TRON facts":
+  - **paid in full**: the order is booked;
+  - **paid in part**: a 48-hour window for the rest, with reminders;
+  - **window over with nothing paid**: the order expires and the slots are freed;
+  - **window over with a partial payment**: the order expires, the slots are freed, and the order shows "refund due".
+- The run queue:
+  - channel posts go out at the booked time, are pinned or unpinned on schedule, and are deleted at the end of their
+    time (at most 48 hours);
+  - gate sponsorships become campaigns (phase 5);
+  - broadcasts join the broadcast queue (phase 10).
+- After each run the advertiser gets a short report: the post link and its views where Telegram exposes them.
+- In the panel:
+  - orders with every payment and its transaction link on Tronscan;
+  - revenue;
+  - "refund due" and "mark refunded".
+
+### Phase 9: Statistics
+
+- An events pipeline: the workers write events in batches and an hourly job rolls them up.
+- The dashboard, for all bots or one, over any date range:
+  - users: total, new, active, blocked;
+  - the gate funnel: start → gate → all joined → delivered;
+  - campaigns: joins, cost per join, retention;
+  - content: top items;
+  - sources;
+  - ad shop revenue and occupancy;
   - an hour × weekday heatmap.
-- Charts that read as one system in both themes. CSV export from every table.
+- CSV export from every table.
 
-### Phase 7: Users, broadcasts, channel posts
+### Phase 10: Users, broadcasts and channel posts
 
-- Users: search, profile (sources, content taken, channels joined), ban and unban.
-- Broadcast: compose (text, media, buttons), preview, send to all users or a segment, a throttled send queue that
-  yields to gate replies, live progress, pause, cancel, schedule. Blocked users are marked as they are found.
-- Channel posts: publish a post with the «مشاهده» button straight to one of the owner's own channels where the bot is
-  an admin, now or on a schedule.
+- Users: search, a profile (sources, content taken, channels joined, ad orders), ban and unban.
+- Broadcasts: compose with text, media and buttons, preview, then send to everyone or a segment through a throttled
+  queue that yields to gate replies. Live progress, pause, cancel and schedule.
+- Channel posts: publish a post with the *Watch* button to one of the owner's channels, now or on a schedule.
 
-### Phase 8: Team and security
+### Phase 11: Team and security
 
-- Roles: owner, admin, operator (content only), viewer (stats only), each optionally limited to some bots.
-- TOTP two-step sign-in with recovery codes. An audit log of every change.
-- Rate limits on sign-in and the API. Security headers on the panel.
+- Roles: owner, admin, operator (content and orders), viewer (statistics), each optionally limited to some bots.
+- Two-step sign-in (TOTP) with recovery codes, and a page for the audit log.
+- Rate limits across the API, security headers, and a session list with "sign out everywhere".
 - Backups: a nightly `pg_dump` with rotation, plus a restore guide.
 
-### Phase 9: Scale and ship
+### Phase 12: Scale and ship
 
-- A load test against the fake Bot API: a sustained update rate (target: 200 updates a second on a 4-core VPS), two
-  workers, per-bot send limits that hold across workers, measured and written down.
-- `install.sh` and Caddy for HTTPS, an update script, and the install guide in Persian and English (server outside
-  Iran, BotFather steps, making the bot a channel admin).
-- A live end-to-end test with our own tokens and test channels, the whole flow on a real phone.
-- The release: a tokenless ZIP under 95 MB, screenshots, a short video, and `LISTING.md` for upfork.dev.
+- A load test against the fake Telegram:
+  - a sustained update rate (target: 200 updates a second on a 4-core VPS);
+  - several workers;
+  - per-bot send limits that hold across workers.
+
+  Measured and written down.
+- `install.sh`, Caddy, an update script, and the install guide (server outside Iran, BotFather, making the bot a
+  channel admin, TronGrid key).
+- A live end-to-end test with our own tokens, test channels and a Nile payment.
+- The release: remove the UI kit page from the build, make a tokenless ZIP under 95 MB, take screenshots, record a
+  short video, and write `LISTING.md` for upfork.dev.
 
 ## After the plan
 
-Ideas that wait until the product is listed: per-sponsor self-service ordering and payment, paid broadcasts
-(`allow_paid_broadcast`), a hosted demo panel with seeded data for the listing, and a referral system for bot users.
+Ideas that wait until the product is listed: Telegram Stars payments, more TRON tokens, paid broadcasts
+(`allow_paid_broadcast`), a hosted demo panel with seeded data for the listing, and referral rewards for bot users.

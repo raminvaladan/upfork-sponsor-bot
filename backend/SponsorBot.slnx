@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SponsorBot.Core/SponsorBot.Core.csproj" />
+    <Project Path="src/SponsorBot.Data/SponsorBot.Data.csproj" />
+    <Project Path="src/SponsorBot.Host/SponsorBot.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SponsorBot.Tests/SponsorBot.Tests.csproj" />
+  </Folder>
+</Solution>

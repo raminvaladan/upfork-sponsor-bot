@@ -1,0 +1,388 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Building2, Monitor, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
+import { useTheme } from "next-themes";
+import * as React from "react";
+import { toast } from "sonner";
+import { PageHeader, PageSection } from "@/components/shell/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FieldRow } from "@/components/ui/field";
+import { Input, PasswordInput } from "@/components/ui/input";
+import { Corners } from "@/components/ui/marks";
+import { PasswordMeter } from "@/components/ui/password-meter";
+import { Segmented } from "@/components/ui/segmented";
+import { Combobox } from "@/components/ui/select";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import { useMounted } from "@/lib/hooks";
+import { meKey, roleLabels, useMe, type Me, type Workspace } from "@/lib/session";
+import { clock, zoneOptions } from "@/lib/time";
+import { cn } from "@/lib/utils";
+
+const sections = [
+  { id: "workspace", title: "Workspace", icon: Building2 },
+  { id: "account", title: "Account", icon: UserRound },
+  { id: "security", title: "Security", icon: ShieldCheck },
+  { id: "appearance", title: "Appearance", icon: Palette },
+] as const;
+
+function fieldsOf(error: unknown) {
+  return error instanceof ApiError ? error.fields : {};
+}
+
+/** A bordered settings block: a heading, rows, and a footer that saves. */
+function Panel({
+  id,
+  title,
+  description,
+  children,
+  footer,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="relative scroll-mt-24 border border-border">
+      <Corners />
+      <div className="border-b border-border px-6 py-5 sm:px-8">
+        <h2 id={`${id}-title`} className="font-display text-[24px] font-medium">
+          {title}
+        </h2>
+        <p className="mt-1 text-[13.5px] text-muted-foreground">{description}</p>
+      </div>
+      <div className="divide-y divide-border">{children}</div>
+      {footer && (
+        <div className="flex items-center justify-between gap-4 border-t border-border bg-muted/40 px-6 py-3.5 sm:px-8">{footer}</div>
+      )}
+    </section>
+  );
+}
+
+function SaveFooter({ dirty, saving, onSave, note }: { dirty: boolean; saving: boolean; onSave: () => void; note?: string }) {
+  return (
+    <>
+      <span className="text-[12.5px] text-muted-foreground">{note ?? (dirty ? "You have unsaved changes." : "Everything is saved.")}</span>
+      <Button size="sm" onClick={onSave} disabled={!dirty} loading={saving}>
+        Save changes
+      </Button>
+    </>
+  );
+}
+
+function WorkspaceSettings({ me }: { me: Me }) {
+  const client = useQueryClient();
+  const canEdit = me.user.role === "owner" || me.user.role === "admin";
+  const [name, setName] = React.useState(me.workspace.name);
+  const [timeZone, setTimeZone] = React.useState(me.workspace.timeZone);
+  const zones = React.useMemo(() => zoneOptions(), []);
+  const save = useMutation({
+    mutationFn: () => api<Workspace>("/workspace", { method: "PUT", body: { name, timeZone } }),
+    onSuccess: (workspace) => {
+      client.setQueryData<Me | null>(meKey, (old) => (old ? { ...old, workspace } : old));
+      toast.success("Workspace saved");
+    },
+    onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
+  });
+  const errors = fieldsOf(save.error);
+  const dirty = name.trim() !== me.workspace.name || timeZone !== me.workspace.timeZone;
+
+  return (
+    <Panel
+      id="workspace"
+      title="Workspace"
+      description="The name of this install and the clock it runs on."
+      footer={
+        canEdit ? (
+          <SaveFooter dirty={dirty} saving={save.isPending} onSave={() => save.mutate()} />
+        ) : (
+          <span className="text-[12.5px] text-muted-foreground">Only owners and admins can change the workspace.</span>
+        )
+      }
+    >
+      <FieldRow label="Name" description="Shown in the sidebar, on sponsor reports and in the ad shop." error={errors.name}>
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} disabled={!canEdit} />
+      </FieldRow>
+      <FieldRow
+        label="Time zone"
+        description="Calendars, schedules, statistics and the bot's messages all use this zone."
+        error={errors.timeZone}
+      >
+        <Combobox
+          value={timeZone}
+          onValueChange={setTimeZone}
+          options={zones}
+          searchPlaceholder="Search cities or offsets…"
+          disabled={!canEdit}
+        />
+        <p className="text-[12.5px] text-muted-foreground">
+          It’s <span className="font-mono text-foreground">{clock(timeZone)}</span> there now.
+        </p>
+      </FieldRow>
+    </Panel>
+  );
+}
+
+function AccountSettings({ me }: { me: Me }) {
+  const client = useQueryClient();
+  const [name, setName] = React.useState(me.user.name);
+  const [email, setEmail] = React.useState(me.user.email);
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const emailChanged = email.trim().toLowerCase() !== me.user.email.toLowerCase();
+  const save = useMutation({
+    mutationFn: () =>
+      api<Me>("/account/profile", {
+        method: "PUT",
+        body: { name, email, currentPassword: emailChanged ? currentPassword : undefined },
+      }),
+    onSuccess: (next) => {
+      client.setQueryData(meKey, next);
+      setCurrentPassword("");
+      toast.success("Account saved");
+    },
+    onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
+  });
+  const errors = fieldsOf(save.error);
+  const dirty = name.trim() !== me.user.name || emailChanged;
+
+  return (
+    <Panel
+      id="account"
+      title="Account"
+      description="How you appear in the panel and the address you sign in with."
+      footer={<SaveFooter dirty={dirty} saving={save.isPending} onSave={() => save.mutate()} />}
+    >
+      <FieldRow label="Your name" error={errors.name}>
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" />
+      </FieldRow>
+      <FieldRow label="E-mail" description="You sign in with this address." error={errors.email}>
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </FieldRow>
+      <AnimatePresence initial={false}>
+        {emailChanged && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <FieldRow
+              label="Current password"
+              description="Changing your sign-in address needs your password."
+              error={errors.currentPassword}
+            >
+              <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+            </FieldRow>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <FieldRow label="Role" description="What you can do in this workspace.">
+        <div>
+          <Badge tone="blue" dot>
+            {roleLabels[me.user.role]}
+          </Badge>
+        </div>
+      </FieldRow>
+    </Panel>
+  );
+}
+
+function SecuritySettings() {
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const save = useMutation({
+    mutationFn: () => api<void>("/account/password", { method: "PUT", body: { currentPassword, newPassword } }),
+    onSuccess: () => {
+      setCurrentPassword("");
+      setNewPassword("");
+      toast.success("Password changed", { description: "Every other session was signed out." });
+    },
+    onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
+  });
+  const errors = fieldsOf(save.error);
+
+  return (
+    <Panel
+      id="security"
+      title="Security"
+      description="Your password. Changing it signs you out everywhere else."
+      footer={
+        <SaveFooter
+          dirty={!!currentPassword && !!newPassword}
+          saving={save.isPending}
+          onSave={() => save.mutate()}
+          note="Two-step sign-in arrives in phase 11."
+        />
+      }
+    >
+      <FieldRow label="Current password" error={errors.currentPassword}>
+        <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+      </FieldRow>
+      <FieldRow label="New password" description="At least 10 characters. A few words in a row work well." error={errors.newPassword}>
+        <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+        <PasswordMeter password={newPassword} />
+      </FieldRow>
+    </Panel>
+  );
+}
+
+/** A miniature panel drawn in the theme it stands for. */
+function ThemePreview({ mode }: { mode: "light" | "dark" | "system" }) {
+  const pane = (dark: boolean) => (
+    <div className={cn("flex h-full", dark ? "bg-[#0a0a0a]" : "bg-white")}>
+      <div className={cn("w-[30%] border-r p-2", dark ? "border-[#1f1f1f]" : "border-[#ececec]")}>
+        <div className={cn("mb-2 size-3 rounded-[3px]", dark ? "bg-[#fafafa]" : "bg-[#0a0a0a]")} />
+        {[70, 55, 62, 48].map((w, i) => (
+          <div key={i} className={cn("mb-1.5 h-1 rounded-full", dark ? "bg-[#2b2b2b]" : "bg-[#e5e5e5]")} style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <div className="flex-1 p-2.5">
+        <div className={cn("mb-2 h-2 w-3/5 rounded-full", dark ? "bg-[#fafafa]" : "bg-[#0a0a0a]")} />
+        <div className={cn("mb-3 h-1 w-4/5 rounded-full", dark ? "bg-[#2b2b2b]" : "bg-[#e5e5e5]")} />
+        <div className={cn("grid grid-cols-2 border", dark ? "border-[#1f1f1f]" : "border-[#ececec]")}>
+          <div className={cn("h-6 border-r", dark ? "border-[#1f1f1f]" : "border-[#ececec]")} />
+          <div className="relative h-6">
+            <div className="absolute inset-x-1 bottom-1 h-px bg-[#2563eb]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+  if (mode === "system")
+    return (
+      <div className="relative h-full">
+        {pane(false)}
+        <div className="absolute inset-0 [clip-path:polygon(55%_0,100%_0,100%_100%,45%_100%)]">{pane(true)}</div>
+      </div>
+    );
+  return pane(mode === "dark");
+}
+
+function AppearanceSettings() {
+  const { theme, setTheme } = useTheme();
+  const mounted = useMounted();
+  const current = (mounted ? theme : "system") as "light" | "dark" | "system";
+  const options = [
+    { value: "light" as const, label: "Light", icon: <Sun /> },
+    { value: "dark" as const, label: "Dark", icon: <Moon /> },
+    { value: "system" as const, label: "System", icon: <Monitor /> },
+  ];
+
+  return (
+    <Panel
+      id="appearance"
+      title="Appearance"
+      description="How the panel looks on this device. Saved in this browser."
+      footer={
+        <>
+          <span className="text-[12.5px] text-muted-foreground">Every component, in whichever theme you pick.</span>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/ui-kit">Open the UI kit</Link>
+          </Button>
+        </>
+      }
+    >
+      <FieldRow label="Theme" description="System follows your device's light or dark setting.">
+        <Segmented label="Theme" value={current} onChange={setTheme} options={options} />
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setTheme(option.value)}
+              aria-label={`${option.label} theme`}
+              aria-pressed={current === option.value}
+              className={cn(
+                "focus-ring group grid gap-2 rounded-xl text-left",
+              )}
+            >
+              <span
+                className={cn(
+                  "block aspect-[4/3] overflow-hidden rounded-xl border transition-[box-shadow,border-color]",
+                  current === option.value ? "border-blue ring-4 ring-(--ring)" : "border-border group-hover:border-border-strong",
+                )}
+              >
+                <ThemePreview mode={option.value} />
+              </span>
+              <span className={cn("text-[12.5px]", current === option.value ? "font-medium text-foreground" : "text-muted-foreground")}>
+                {option.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </FieldRow>
+    </Panel>
+  );
+}
+
+function SectionNav() {
+  const [active, setActive] = React.useState<string>(sections[0].id);
+  React.useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-90px 0px -55% 0px" },
+    );
+    sections.forEach((s) => {
+      const el = document.getElementById(s.id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <nav aria-label="Settings sections" className="sticky top-24 hidden self-start lg:block">
+      <ul className="grid gap-0.5">
+        {sections.map((s) => {
+          const Icon = s.icon;
+          const on = active === s.id;
+          return (
+            <li key={s.id}>
+              <a
+                href={`#${s.id}`}
+                onClick={() => setActive(s.id)}
+                className={cn(
+                  "focus-ring flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors",
+                  on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("size-4", on ? "text-foreground" : "text-subtle")} />
+                {s.title}
+                {on && <motion.span layoutId="settings-dot" className="ml-auto size-1.5 rounded-full bg-blue" />}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+export default function SettingsPage() {
+  const { data: me } = useMe();
+  if (!me) return null;
+  return (
+    <>
+      <PageHeader title="Settings" description="Your workspace, your account, and how the panel looks." />
+      <PageSection>
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[200px_minmax(0,1fr)]">
+          <SectionNav />
+          <div className="grid min-w-0 gap-8">
+            <WorkspaceSettings me={me} />
+            <AccountSettings me={me} />
+            <SecuritySettings />
+            <AppearanceSettings />
+          </div>
+        </div>
+      </PageSection>
+    </>
+  );
+}

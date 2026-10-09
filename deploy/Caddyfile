@@ -1,0 +1,30 @@
+{
+	# HTTP/1.1 and HTTP/2 only: HTTP/3 runs over QUIC (UDP), which many networks in Iran drop, and owners often
+	# open the panel from there.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The panel's API and Telegram's webhooks go to the host; everything else is the panel.
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /tg/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy panel:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

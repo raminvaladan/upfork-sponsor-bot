@@ -1,0 +1,178 @@
+"use client";
+
+import { Command } from "cmdk";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Popover, Select as S } from "radix-ui";
+import * as React from "react";
+import { cn } from "@/lib/utils";
+import { useField } from "./field";
+import { fieldControl } from "./input";
+
+export interface Option {
+  value: string;
+  label: string;
+  /** Secondary text on the right, e.g. a UTC offset. */
+  hint?: string;
+  icon?: React.ReactNode;
+}
+
+const surface =
+  "z-50 overflow-hidden rounded-xl border border-border bg-card shadow-lift data-[state=open]:animate-[menu-in_140ms_cubic-bezier(0.16,1,0.3,1)]";
+
+const optionRow =
+  "relative flex h-9 cursor-default items-center gap-2.5 rounded-lg pr-8 pl-2.5 text-[13.5px] outline-none select-none data-[disabled=true]:opacity-50 data-[highlighted]:bg-muted data-[selected=true]:bg-muted [&_svg]:size-4";
+
+/** A short list of choices in a themed dropdown (never the browser's native select). */
+export function Select({
+  value,
+  onValueChange,
+  options,
+  placeholder = "Choose…",
+  className,
+  disabled,
+}: {
+  value: string | undefined;
+  onValueChange: (value: string) => void;
+  options: Option[];
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const field = useField();
+  return (
+    <S.Root value={value} onValueChange={onValueChange} disabled={disabled}>
+      <S.Trigger
+        {...field}
+        className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-left data-[placeholder]:text-subtle", className)}
+      >
+        <S.Value placeholder={placeholder} />
+        <S.Icon>
+          <ChevronsUpDown className="size-4 text-muted-foreground" />
+        </S.Icon>
+      </S.Trigger>
+      <S.Portal>
+        <S.Content
+          position="popper"
+          sideOffset={6}
+          collisionPadding={12}
+          className={cn(surface, "max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width)")}
+        >
+          <S.Viewport className="p-1">
+            {options.map((option) => (
+              <S.Item key={option.value} value={option.value} className={optionRow}>
+                {option.icon}
+                <S.ItemText>{option.label}</S.ItemText>
+                {option.hint && <span className="ml-auto text-xs text-muted-foreground">{option.hint}</span>}
+                <S.ItemIndicator className="absolute right-2.5">
+                  <Check className="size-4" />
+                </S.ItemIndicator>
+              </S.Item>
+            ))}
+          </S.Viewport>
+        </S.Content>
+      </S.Portal>
+    </S.Root>
+  );
+}
+
+/** A long list with a search box on top: time zones, channels, users. */
+export function Combobox({
+  value,
+  onValueChange,
+  options,
+  placeholder = "Choose…",
+  searchPlaceholder = "Search…",
+  emptyText = "Nothing matches.",
+  className,
+  disabled,
+}: {
+  value: string | undefined;
+  onValueChange: (value: string) => void;
+  options: Option[];
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const field = useField();
+  const listId = React.useId();
+  const [open, setOpen] = React.useState(false);
+  const selected = options.find((o) => o.value === value);
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild disabled={disabled}>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          {...field}
+          className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-left", className)}
+        >
+          <span className={cn("flex min-w-0 items-center gap-2", !selected && "text-subtle")}>
+            {selected?.icon}
+            <span className="truncate">{selected?.label ?? placeholder}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {selected?.hint && <span className="font-mono text-xs text-muted-foreground">{selected.hint}</span>}
+            <ChevronsUpDown className="size-4 text-muted-foreground" />
+          </span>
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          className={cn(surface, "w-(--radix-popover-trigger-width) min-w-[280px]")}
+        >
+          <Command
+            loop
+            filter={(itemValue, search) => {
+              const option = options.find((o) => o.value === itemValue);
+              const haystack = `${option?.label ?? itemValue} ${option?.hint ?? ""} ${itemValue}`.toLowerCase();
+              return search
+                .toLowerCase()
+                .split(/\s+/)
+                .every((term) => haystack.includes(term))
+                ? 1
+                : 0;
+            }}
+          >
+            <div className="flex items-center gap-2 border-b border-border px-3">
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <Command.Input
+                autoFocus
+                placeholder={searchPlaceholder}
+                className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-subtle"
+              />
+            </div>
+            <Command.List id={listId} className="max-h-[300px] overflow-y-auto overscroll-contain p-1">
+              <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyText}</Command.Empty>
+              {options.map((option) => (
+                <Command.Item
+                  key={option.value}
+                  value={option.value}
+                  onSelect={() => {
+                    onValueChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={optionRow}
+                >
+                  {option.icon}
+                  <span className="truncate">{option.label}</span>
+                  {option.hint && (
+                    <span className="ml-auto shrink-0 font-mono text-[11.5px] text-muted-foreground">{option.hint}</span>
+                  )}
+                  {option.value === value && <Check className="absolute right-2.5 size-4" />}
+                </Command.Item>
+              ))}
+            </Command.List>
+          </Command>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

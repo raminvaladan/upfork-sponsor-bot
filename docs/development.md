@@ -1,0 +1,67 @@
+# Development
+
+How to run Sponsor Bot on a Windows laptop without Docker. Production runs from `deploy/docker-compose.yml` instead.
+
+## What you need
+
+- .NET SDK 10
+- Node.js 22
+- PostgreSQL 18 installed. Only its programs are used; the script below runs its own cluster.
+
+## Run it
+
+```powershell
+pwsh scripts/dev-db.ps1                                   # PostgreSQL on port 5434, data in ..\dev-db
+dotnet run --project backend/src/SponsorBot.Host          # the host on http://localhost:5470 (api and worker)
+npm --prefix panel run dev                                # the panel on http://localhost:4700
+```
+
+Open http://localhost:4700. A new database asks for first-run setup: the workspace name, the time zone and the owner's
+account. The panel forwards `/api` to the host, so the session cookie stays on one origin, as it does behind Caddy in
+production.
+
+In the UpFork repo's `.claude/launch.json`, the same two servers are `sponsorbot-api` and `sponsorbot-panel`.
+
+The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
+
+## Tests and checks
+
+```powershell
+dotnet test backend/SponsorBot.slnx                       # unit tests, plus integration tests on the dev database
+npm --prefix panel run typecheck
+npm --prefix panel run lint
+npm --prefix panel run build
+```
+
+Each integration test class creates its own database (`sponsorbot_test_<guid>`) on the dev server and drops it
+afterwards. To point the tests at another server, set `SPONSORBOT_TEST_ADMIN_DB` to a superuser connection string.
+
+Stop the host before running the tests: a running host locks the DLLs the test build needs to replace.
+
+## Database changes
+
+Migrations are EF Core's. The host applies them at startup, behind an advisory lock.
+
+```powershell
+cd backend
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/SponsorBot.Data --startup-project src/SponsorBot.Data --output-dir Migrations
+```
+
+## Server commands
+
+```powershell
+dotnet run --project backend/src/SponsorBot.Host -- reset-password someone@example.com
+```
+
+This prints a new one-off password, unlocks the account, and signs that user out everywhere. In production, run the
+same command inside the api container:
+
+```bash
+docker compose exec api dotnet SponsorBot.Host.dll reset-password someone@example.com
+```
+
+## Roles
+
+The host starts with `--role all` by default. `--role api` serves `/api` and the Telegram webhooks; `--role worker` runs
+the bots and the background jobs. Every worker writes a heartbeat, which the panel's top bar and Overview read.

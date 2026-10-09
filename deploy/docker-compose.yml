@@ -1,0 +1,73 @@
+# Sponsor Bot in production: PostgreSQL, the host as api and as worker, the panel, and Caddy in front for HTTPS.
+#
+#   cp .env.example .env    # then fill in DOMAIN and POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# Run it on a server outside Iran: the worker has to reach api.telegram.org. Phase 12 adds install.sh, which does all of
+# this for you, and checks this file on a real server.
+
+name: sponsorbot
+
+x-host: &host
+  build: ../backend
+  image: sponsorbot-host:local
+  restart: unless-stopped
+  environment:
+    ConnectionStrings__Postgres: Host=postgres;Database=sponsorbot;Username=sponsorbot;Password=${POSTGRES_PASSWORD}
+  volumes:
+    # The key ring that encrypts bot tokens and the TronGrid key: api and worker share it. Back it up with the database.
+    - keys:/data
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sponsorbot
+      POSTGRES_USER: sponsorbot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sponsorbot -d sponsorbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *host
+    command: ["--role", "api"]
+
+  worker:
+    <<: *host
+    command: ["--role", "worker"]
+
+  panel:
+    build: ../panel
+    image: sponsorbot-panel:local
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - panel
+
+volumes:
+  postgres:
+  keys:
+  caddy_data:
+  caddy_config:

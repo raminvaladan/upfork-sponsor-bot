@@ -1,0 +1,285 @@
+"use client";
+
+import { ArrowRight, Bot, Check, Clapperboard, Database, Home, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+import { ActivityChart } from "@/components/overview/activity-chart";
+import { PageHeader, PageSection, SectionTitle } from "@/components/shell/page";
+import { useSystemStatus } from "@/components/shell/system-status";
+import { Badge, StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CalendarChip, ProgressDashes, Stat } from "@/components/ui/data";
+import { Corners, IconTile } from "@/components/ui/marks";
+import { Reveal } from "@/components/ui/reveal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMe } from "@/lib/session";
+import { clock, greeting, longDate, offsetLabel, partsIn } from "@/lib/time";
+import { cn } from "@/lib/utils";
+
+/** Re-renders every 30 seconds so clocks and greetings stay right. */
+function useNow() {
+  const [now, setNow] = React.useState(() => new Date());
+  React.useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+const steps = [
+  { key: "workspace", title: "Create your workspace", href: "/settings", icon: Home, phase: 1 },
+  { key: "bot", title: "Connect a bot", text: "Paste a token from @BotFather; the panel does the rest.", href: "/bots", icon: Bot, phase: 2 },
+  { key: "content", title: "Add content", text: "Send a file to your bot and get its link and post back.", href: "/content", icon: Clapperboard, phase: 3 },
+  { key: "channels", title: "Add sponsor channels", text: "Choose the channels visitors join before they get the file.", href: "/channels", icon: RadioTower, phase: 4 },
+  { key: "shop", title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON.", href: "/ad-shop/rate-cards", icon: Store, phase: 6 },
+] as const;
+
+function GettingStarted({ workspace, timeZone }: { workspace: string; timeZone: string }) {
+  const done = 1;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-6 pt-6 sm:px-8">
+        <div>
+          <div className="font-mono text-xs tracking-wide text-subtle uppercase">Getting started</div>
+          <h2 className="mt-2 font-display text-[28px] font-medium">Get your first bot earning</h2>
+        </div>
+        <div className="text-[13px] text-muted-foreground">
+          <span className="font-medium text-foreground">Step {done + 1}</span> of {steps.length}
+        </div>
+      </div>
+      <ProgressDashes total={12} done={Math.round((done / steps.length) * 12)} className="mx-6 mt-5 sm:mx-8" label="Setup progress" />
+      <ol className="mt-5 divide-y divide-border border-t border-border">
+        {steps.map((step, index) => {
+          const state = index < done ? "done" : index === done ? "next" : "later";
+          const Icon = step.icon;
+          return (
+            <li key={step.key} className={cn("flex items-center gap-4 px-6 py-4 sm:px-8", state === "later" && "opacity-70")}>
+              <IconTile tone={state === "done" ? "green" : state === "next" ? "blue" : "neutral"}>
+                <Icon />
+              </IconTile>
+              <div className="min-w-0 flex-1">
+                <div className={cn("text-[14.5px] font-medium", state === "done" && "text-muted-foreground line-through decoration-border-strong")}>
+                  {step.title}
+                </div>
+                <div className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground sm:truncate">
+                  {"text" in step ? step.text : `“${workspace}”, with times in ${timeZone}.`}
+                </div>
+              </div>
+              {state === "done" ? (
+                <span className="grid size-7 place-items-center rounded-full bg-green-soft text-green-text" aria-label="Done">
+                  <Check className="size-4" strokeWidth={2.5} />
+                </span>
+              ) : state === "next" ? (
+                <Button asChild variant="secondary" size="sm">
+                  <Link href={step.href}>
+                    Start <ArrowRight />
+                  </Link>
+                </Button>
+              ) : (
+                <span className="font-mono text-[11px] text-subtle">P{step.phase}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** Today as a 24-hour line with "now" on it. Phase 6 puts booked ad slots and timed deletions along it. */
+function DayTrack({ timeZone, now }: { timeZone: string; now: Date }) {
+  const { hour, minute } = partsIn(timeZone, now);
+  const at = ((hour * 60 + minute) / 1440) * 100;
+  return (
+    <div className="mt-8">
+      <div className="flex items-baseline justify-between">
+        <span className="font-mono text-xs tracking-wide text-subtle uppercase">Today</span>
+        <span className="text-[12px] text-muted-foreground">Nothing scheduled</span>
+      </div>
+      <div className="relative mt-4 h-9">
+        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
+        <div className="absolute top-1/2 left-0 h-[3px] -translate-y-1/2 rounded-full bg-blue/70" style={{ width: `${at}%` }} />
+        {[0, 6, 12, 18, 24].map((h) => (
+          <span key={h} className="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-border-strong" style={{ left: `${(h / 24) * 100}%` }} />
+        ))}
+        <span
+          className="absolute top-1/2 grid size-3 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-blue text-blue ring-4 ring-blue-soft"
+          style={{ left: `${at}%` }}
+        />
+      </div>
+      <div className="relative h-4 font-mono text-[10.5px] text-subtle">
+        {["00", "06", "12", "18", "24"].map((label, i) => (
+          <span key={label} className="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${i * 25}%` }}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+        Booked ad slots and timed deletions will line up here as the day runs.
+      </p>
+    </div>
+  );
+}
+
+function SystemCard({ timeZone, now }: { timeZone: string; now: Date }) {
+  const { data, isError, isLoading } = useSystemStatus();
+  const rows = [
+    {
+      icon: Server,
+      label: "API",
+      ok: !isError,
+      detail: isError ? "Unreachable" : data ? `v${data.version} · ${data.role}` : "…",
+    },
+    {
+      icon: Database,
+      label: "Database",
+      ok: !!data?.database.ok,
+      detail: data ? (data.database.ok ? `${data.database.latencyMs} ms` : "Down") : "…",
+    },
+    {
+      icon: Workflow,
+      label: "Worker",
+      ok: !!data?.worker.ok,
+      detail: data ? (data.worker.ok ? "Online" : data.worker.lastSeen ? "Not seen lately" : "Never started") : "…",
+    },
+  ];
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-6 pt-6 sm:px-8">
+        <div className="font-mono text-xs tracking-wide text-subtle uppercase">Workspace time</div>
+        <div className="mt-2 flex items-end gap-3">
+          <span className="font-display tabular text-[52px] leading-none font-medium">{clock(timeZone, now)}</span>
+          <span className="mb-1.5 font-mono text-xs text-muted-foreground">{offsetLabel(timeZone, now)}</span>
+        </div>
+        <div className="mt-2 truncate text-[13px] text-muted-foreground">{timeZone.replaceAll("_", " ")}</div>
+        <DayTrack timeZone={timeZone} now={now} />
+      </div>
+      <div className="mt-auto border-t border-border">
+        <div className="px-6 pt-5 pb-2 font-mono text-xs tracking-wide text-subtle uppercase sm:px-8">System</div>
+        <ul className="px-6 pb-5 sm:px-8">
+          {rows.map((row) => {
+            const Icon = row.icon;
+            return (
+              <li key={row.label} className="flex items-center gap-3 py-2">
+                <Icon className="size-4 text-subtle" />
+                <span className="flex-1 text-[14px]">{row.label}</span>
+                {isLoading ? (
+                  <Skeleton className="h-3.5 w-20" />
+                ) : (
+                  <span className="flex items-center gap-2 font-mono text-[12px] text-muted-foreground">
+                    {row.detail}
+                    <StatusDot tone={row.ok ? "green" : row.label === "Worker" ? "amber" : "rose"} pulse={row.ok} />
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export default function OverviewPage() {
+  const { data: me } = useMe();
+  const now = useNow();
+  if (!me) return null;
+
+  const { timeZone, name: workspace } = me.workspace;
+  const today = partsIn(timeZone, now);
+  const firstName = me.user.name.split(/\s+/)[0];
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <>
+            <CalendarChip weekday={today.weekday} day={today.day} tone="rose" className="w-10" />
+            <span>
+              {longDate(timeZone, now)}
+              <span className="mx-2 text-border-strong">·</span>
+              <span className="font-mono text-[12px]">{clock(timeZone, now)}</span>
+            </span>
+          </>
+        }
+        title={`${greeting(timeZone, now)}, ${firstName}`}
+        description="Nothing is running yet. Connect your first bot and this page fills with live numbers: visitors, sponsor joins, deliveries and ad revenue."
+        actions={
+          <>
+            <Button asChild variant="secondary">
+              <Link href="/settings">
+                <Settings2 /> Settings
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/bots">
+                <Plus /> Connect a bot
+              </Link>
+            </Button>
+          </>
+        }
+      />
+
+      <PageSection className="pb-0">
+        <div className="relative grid grid-cols-1 border border-border sm:grid-cols-2 xl:grid-cols-4">
+          <Corners />
+          {[
+            { label: "Bot users", value: "0", hint: "People who started any of your bots", tone: "neutral" as const },
+            { label: "Deliveries today", value: "0", hint: "Files handed out after the gate", tone: "blue" as const },
+            { label: "Sponsor joins today", value: "0", hint: "Joins credited through your invite links", tone: "green" as const },
+            { label: "Ad revenue, 30 days", value: "0", unit: "USDT", hint: "Paid orders from the ad shop", tone: "violet" as const },
+          ].map((stat, i) => (
+            <Reveal
+              key={stat.label}
+              delay={i * 0.06}
+              className={cn(
+                "border-border px-6 py-7 sm:px-8",
+                i < 3 && "border-b xl:border-b-0",
+                i % 2 === 0 && "sm:border-r",
+                i === 1 && "xl:border-r",
+                i === 2 && "sm:border-b-0",
+              )}
+            >
+              <Stat
+                label={stat.label}
+                tone={stat.tone}
+                value={
+                  <>
+                    {stat.value}
+                    {stat.unit && <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                  </>
+                }
+                hint={stat.hint}
+              />
+            </Reveal>
+          ))}
+        </div>
+      </PageSection>
+
+      <PageSection className="pb-0">
+        <div className="relative grid grid-cols-1 border border-border lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <Corners />
+          <Reveal className="border-b border-border pb-2 lg:border-r lg:border-b-0">
+            <GettingStarted workspace={workspace} timeZone={timeZone} />
+          </Reveal>
+          <Reveal delay={0.08}>
+            <SystemCard timeZone={timeZone} now={now} />
+          </Reveal>
+        </div>
+      </PageSection>
+
+      <PageSection>
+        <SectionTitle
+          title="Activity"
+          description="Deliveries per day over the last two weeks, in your workspace's time zone."
+          actions={<Badge tone="outline">Last 14 days</Badge>}
+        />
+        <div className="relative border border-border px-4 pt-6 pb-2 sm:px-6">
+          <Corners />
+          <ActivityChart timeZone={timeZone} now={now} />
+        </div>
+      </PageSection>
+    </>
+  );
+}

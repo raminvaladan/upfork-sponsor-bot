@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>sponsorbot-host</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SponsorBot.Core\SponsorBot.Core.csproj" />
+    <ProjectReference Include="..\SponsorBot.Data\SponsorBot.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SponsorBot.Tests" />
+  </ItemGroup>
+
+</Project>

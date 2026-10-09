@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens: the Vertex language (white, near-black, hairlines, one blue, one green) applied to an admin panel.
+ * Light is the default; .dark comes from next-themes. Everything below reads these variables, so a theme switch
+ * never needs a component to know which theme it's in.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --muted: #f6f6f6;
+  --muted-strong: #efefef;
+  --muted-foreground: #6b7280;
+  --subtle-foreground: #9ca3af;
+  --border: #ececec;
+  --border-strong: #dcdcdc;
+  --hatch: #ececec;
+
+  --blue: #2563eb;
+  --blue-hover: #1d4ed8;
+  --blue-soft: #eff6ff;
+  --blue-text: #1d4ed8;
+  --green: #10b981;
+  --green-soft: #ecfdf5;
+  --green-text: #047857;
+  --amber: #f59e0b;
+  --amber-soft: #fffbeb;
+  --amber-text: #b45309;
+  --rose: #e11d48;
+  --rose-soft: #fff1f2;
+  --rose-text: #be123c;
+  --violet: #7c3aed;
+  --violet-soft: #f5f3ff;
+  --violet-text: #6d28d9;
+
+  --ring: rgb(37 99 235 / 0.28);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.09);
+  --shadow-press: 0 1px 2px rgb(0 0 0 / 0.08);
+  --overlay: rgb(10 10 10 / 0.28);
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #111111;
+  --muted: #161616;
+  --muted-strong: #1c1c1c;
+  --muted-foreground: #a1a1aa;
+  --subtle-foreground: #71717a;
+  --border: #1f1f1f;
+  --border-strong: #2b2b2b;
+  --hatch: #1c1c1c;
+
+  --blue: #3b82f6;
+  --blue-hover: #60a5fa;
+  --blue-soft: rgb(59 130 246 / 0.12);
+  --blue-text: #93c5fd;
+  --green: #10b981;
+  --green-soft: rgb(16 185 129 / 0.12);
+  --green-text: #6ee7b7;
+  --amber: #f59e0b;
+  --amber-soft: rgb(245 158 11 / 0.12);
+  --amber-text: #fcd34d;
+  --rose: #f43f5e;
+  --rose-soft: rgb(244 63 94 / 0.12);
+  --rose-text: #fda4af;
+  --violet: #8b5cf6;
+  --violet-soft: rgb(139 92 246 / 0.14);
+  --violet-text: #c4b5fd;
+
+  --ring: rgb(59 130 246 / 0.4);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.5), 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.55), 0 14px 36px rgb(0 0 0 / 0.55);
+  --shadow-press: 0 1px 2px rgb(0 0 0 / 0.6);
+  --overlay: rgb(0 0 0 / 0.6);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-strong: var(--muted-strong);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-blue: var(--blue);
+  --color-blue-hover: var(--blue-hover);
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-text: var(--blue-text);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-green-text: var(--green-text);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-text: var(--amber-text);
+  --color-rose: var(--rose);
+  --color-rose-soft: var(--rose-soft);
+  --color-rose-text: var(--rose-text);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-violet-text: var(--violet-text);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: "Newsreader Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
+
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-press: var(--shadow-press);
+
+  --animate-caret: caret 1s steps(1) infinite;
+  --animate-pulse-dot: pulse-dot 2.4s ease-out infinite;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--blue-soft);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  /* Thin, quiet scrollbars that follow the theme. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+@layer components {
+  /* Display serif: page titles and big numbers. Tight tracking, line height near 1, optical sizing on. */
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    line-height: 1;
+    font-optical-sizing: auto;
+  }
+
+  /* The signature hatch: 45° hairlines. */
+  .bg-hatch {
+    background-image: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 8px);
+  }
+
+  /* The ring every focusable control shows on keyboard focus. */
+  .focus-ring {
+    @apply focus-visible:ring-4 focus-visible:ring-(--ring) focus-visible:outline-none;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes caret {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.99);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -7,24 +8,34 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SponsorBot.Core.Accounts;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Account;
 using SponsorBot.Host.Features.Auth;
+using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Overview;
+using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Setup;
 using SponsorBot.Host.Features.System;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
+using SponsorBot.Telegram;
+using SponsorBot.Telegram.Fake;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var role = HostRoles.Parse(config["Role"]);
 
-// Read when first needed rather than here, so test hosts can supply their own database.
-builder.Services.AddDbContextPool<SponsorBotDbContext>((services, o) => o.UseNpgsql(
+// One connection pool for EF and the queues' hand-written SQL. Read when first needed rather than here, so test
+// hosts can supply their own database.
+builder.Services.AddSingleton(services => new NpgsqlDataSourceBuilder(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Postgres")
-    ?? throw new InvalidOperationException("Set ConnectionStrings:Postgres (ConnectionStrings__Postgres).")));
+    ?? throw new InvalidOperationException("Set ConnectionStrings:Postgres (ConnectionStrings__Postgres).")).Build());
+builder.Services.AddDbContextPool<SponsorBotDbContext>((services, o) =>
+    o.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMemoryCache();
 
 // Bot tokens and the TronGrid key are encrypted with this key ring (phases 2 and 8), and so is the session cookie.
 var keysPath = config["DataProtection:KeysPath"] is { Length: > 0 } configured
@@ -75,7 +86,45 @@ if (config.GetValue("Http:TrustProxy", false))
     });
 }
 
-if (role.RunsWorker()) builder.Services.AddHostedService<WorkerHeartbeat>();
+// Telegram: the real Bot API (optionally through a proxy), or the in-process fake for development.
+var telegram = config.GetSection("Telegram").Get<TelegramOptions>() ?? new TelegramOptions();
+if (telegram.UseFake && builder.Environment.IsProduction())
+    throw new InvalidOperationException("Telegram:UseFake is for development only.");
+builder.Services.AddSingleton(telegram);
+builder.Services.AddSingleton(_ => new FakeTelegram { AcceptAnyToken = true, SimulateTraffic = telegram.FakeTraffic });
+builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(services =>
+    {
+        if (telegram.UseFake) return services.GetRequiredService<FakeTelegram>();
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+        if (!string.IsNullOrWhiteSpace(telegram.Proxy))
+        {
+            handler.Proxy = new WebProxy(telegram.Proxy);
+            handler.UseProxy = true;
+        }
+        return handler;
+    });
+
+builder.Services.AddSingleton<BotSecrets>();
+builder.Services.AddSingleton<BotDirectory>();
+builder.Services.AddSingleton<BotHealth>();
+builder.Services.AddSingleton<LeaseStore>();
+builder.Services.AddSingleton<InboxIntake>();
+builder.Services.AddSingleton<Signals>();
+builder.Services.AddScoped<Outbox>();
+builder.Services.AddScoped<UpdateHandler>();
+builder.Services.AddScoped<BotService>();
+builder.Services.AddTransient<BotSender>();
+builder.Services.AddTransient<BotPoller>();
+
+if (role.RunsWorker())
+{
+    builder.Services.AddHostedService<WorkerHeartbeat>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<Signals>());
+    builder.Services.AddHostedService<InboxProcessor>();
+    builder.Services.AddHostedService<BotRunner>();
+    builder.Services.AddHostedService<Janitor>();
+}
 
 var app = builder.Build();
 
@@ -114,15 +163,20 @@ app.MapHealth();
 
 if (role.ServesApi())
 {
+    app.MapTelegramWebhook();
+
     var api = app.MapGroup("/api");
     api.MapSetup();
     api.MapAuth();
     api.MapAccount();
     api.MapWorkspace();
     api.MapSystem(role);
+    api.MapBots();
+    api.MapOverview();
 }
 
-app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}", SystemEndpoints.Version, role);
+app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,
+    telegram.UseFake ? ", with the fake Telegram" : "");
 await app.RunAsync();
 
 /// <summary>Visible to the integration tests' WebApplicationFactory.</summary>

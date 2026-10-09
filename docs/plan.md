@@ -11,8 +11,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | ----- | ------------------------------------------------------------------------ | ----- | --------- |
 | 0     | Repo, README, this plan                                                  | Done  | `df7ed49` |
 | 1     | Foundation and the design system                                         | Done  | `702758c` |
-| 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Next  |           |
-| 3     | Content: upload through Telegram, deep links, delivery, timed views      |       |           |
+| 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  |           |
+| 3     | Content: upload through Telegram, deep links, delivery, timed views      | Next  |           |
 | 4     | Channels and the forced-join gate                                        |       |           |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          |       |           |
 | 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
@@ -114,8 +114,8 @@ Panel (Next.js) ──/api─┘                                       ├──
   - `SponsorBot.Core`: the domain and the bot logic, with no web or database dependencies.
   - `SponsorBot.Data`: EF Core, the configurations and the migrations. Migrations run at startup behind a PostgreSQL
     advisory lock, so several instances can start together.
-  - `SponsorBot.Telegram` (phase 2): the Bot API client, plus a **fake Bot API server** so every phase is tested without
-    real tokens.
+  - `SponsorBot.Telegram`: the Bot API client, plus a **fake Telegram** (an in-process stand-in for the Bot API) so
+    every phase is tested without real tokens; development can run on it too.
   - `SponsorBot.Tron` (phase 8): the TronGrid client, plus a fake for tests.
 - **PostgreSQL only, no Redis.** Telegram caps each bot at about 30 messages a second, which PostgreSQL handles easily,
   so the work queues live in PostgreSQL:
@@ -232,6 +232,49 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - The fake Bot API server, used by every test from here on.
 - The Bots pages: a list, then a detail page with status, webhook health, last update, pause and resume, remove.
 - A bot switcher in the top bar. Each page shows all bots or one.
+
+**Done 2026-10-09.** What phase 2 delivered beyond the list above, or differently:
+
+- **The outbox and the per-bot sender, built now rather than later.** The architecture planned it, and the first
+  reply needed it. Everything a bot says goes into `outbox`. The worker holding the bot's `send:{bot}` lease sends
+  it:
+  - at 25 messages a second at most, and 3 a second to any one chat;
+  - interactive replies first;
+  - waiting out Telegram's `retry_after`;
+  - marking people blocked when Telegram says so.
+- **The inbox keeps each person's updates in order.** One update per person at a time, any number of people in
+  parallel, across any number of workers. Failures back off over 5 s, 30 s, 2 min, 10 min and 1 h, and are then set
+  aside as dead. The bot's page can queue the dead ones again.
+- **Leases.** `poll:{bot}` and `send:{bot}` are renewed every 10 s and expire after 30 s, so a dead worker's bots move
+  to another one within half a minute.
+- **The janitor** drops handled updates and sent messages after 3 days, and failures after 30.
+- **The fake Telegram is also a development mode.** Telegram is blocked from Iran, and so from this laptop. With
+  `Telegram:UseFake` the host answers every Bot API call itself. With `Telegram:FakeTraffic`, made-up visitors start
+  each polling bot every few seconds. The connect dialog then offers "Use a demo token". Production refuses to start
+  with the fake switched on.
+- **`Telegram:Proxy`** (http or socks5) and **`Telegram:ApiBaseUrl`** (a self-hosted Bot API server) are settings.
+  **`PublicUrl`** turns webhooks on; without it the panel offers long polling only and says why.
+- **`bot_chats`** records every channel or group the bot is added to, with its admin rights (from `my_chat_member`).
+  Phase 4's channel picker starts from this list, and the bot's page already shows it.
+- **The Overview** shows real numbers: people and new people today, a "New people" chart per day in the workspace
+  time zone (with hover values), and the second getting-started step ticks itself.
+- **The bot switcher** in the top bar picks all bots or one, remembered in the browser.
+- **Checks.** 81 backend tests, run twice in a row with no flakes. They cover:
+  - connecting and its errors;
+  - webhook secret and deduplication;
+  - polling;
+  - blocking and channel rights;
+  - pause and resume;
+  - a revoked token being replaced;
+  - mode switches;
+  - rate limits;
+  - removal;
+  - the Overview's day buckets.
+
+  The panel was checked in headless Chrome at 1440 px light and dark and at 390 px, by connecting two demo bots
+  through the dialog and watching visitors arrive.
+- **Not done yet: a live test with a real token.** This laptop can't reach Telegram. It happens as soon as there is a
+  server outside Iran or a proxy, and at the latest in phase 12.
 
 ### Phase 3: Content
 

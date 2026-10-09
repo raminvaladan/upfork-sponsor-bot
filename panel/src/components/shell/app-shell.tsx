@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/data";
 import { Sheet } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
+import { BotScopeProvider } from "@/lib/bot-scope";
 import { useMe } from "@/lib/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -77,6 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!me.data) return <ShellSkeleton />;
 
   return (
+    <BotScopeProvider>
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border lg:block">
         <Sidebar />
@@ -94,5 +96,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
+    </BotScopeProvider>
   );
 }

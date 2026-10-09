@@ -4,6 +4,7 @@ import { Menu as MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo";
+import { BotSwitcher } from "@/components/bots/bot-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
 import { findNavItem } from "@/content/nav";
@@ -58,6 +59,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </nav>
 
       <div className="flex items-center gap-2">
+        <BotSwitcher />
         <StatusPill />
         <ThemeToggle />
       </div>

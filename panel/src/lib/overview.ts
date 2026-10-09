@@ -1,0 +1,22 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./api";
+
+export interface Overview {
+  bots: number;
+  activeBots: number;
+  botUsers: number;
+  newToday: number;
+  blocked: number;
+  newUsersByDay: { day: string; count: number }[];
+}
+
+/** The Overview's numbers, for all bots or the one picked in the top bar. */
+export function useOverview(botId: string | null) {
+  return useQuery({
+    queryKey: ["overview", botId],
+    queryFn: ({ signal }) => api<Overview>(botId ? `/overview?bot=${botId}` : "/overview", { signal }),
+    refetchInterval: 15_000,
+  });
+}

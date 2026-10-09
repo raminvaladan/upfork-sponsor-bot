@@ -6,6 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
+using SponsorBot.Data;
+using SponsorBot.Telegram;
+using SponsorBot.Telegram.Fake;
 
 namespace SponsorBot.Tests.Integration;
 
@@ -23,6 +26,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero));
 
+    /// <summary>The Telegram this host talks to. Register bots on it, queue updates, read what was sent.</summary>
+    public FakeTelegram Telegram { get; } = new();
+
+    public const string PublicUrl = "https://panel.test";
+
     private string Connection => new NpgsqlConnectionStringBuilder(AdminConnection) { Database = _database }.ToString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -30,10 +38,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", Connection);
         builder.UseSetting("RateLimits:SignInPerMinute", "1000");
+        builder.UseSetting("PublicUrl", PublicUrl);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+            services.AddHttpClient<TelegramApi>().ConfigurePrimaryHttpMessageHandler(() => Telegram);
         });
     }
 
@@ -72,6 +82,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         });
         response.EnsureSuccessStatusCode();
         return client;
+    }
+
+    /// <summary>Runs something against the database with a fresh context.</summary>
+    public async Task<T> DbAsync<T>(Func<SponsorBotDbContext, Task<T>> query)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<SponsorBotDbContext>());
+    }
+
+    /// <summary>Waits for background work (the workers run inside the test host) to make something true.</summary>
+    public static async Task Eventually(Func<Task<bool>> condition, string what, int seconds = 15)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < until)
+        {
+            if (await condition()) return;
+            await Task.Delay(100);
+        }
+        throw new TimeoutException($"Waited {seconds}s for: {what}");
     }
 
     public async Task<HttpResponseMessage> SignInAsync(HttpClient client, string password = OwnerPassword,

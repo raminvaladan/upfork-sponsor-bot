@@ -14,6 +14,10 @@ x-host: &host
   restart: unless-stopped
   environment:
     ConnectionStrings__Postgres: Host=postgres;Database=sponsorbot;Username=sponsorbot;Password=${POSTGRES_PASSWORD}
+    # Telegram delivers webhooks to https://DOMAIN/tg/<bot>.
+    PublicUrl: https://${DOMAIN}
+    # Only if this server can't reach api.telegram.org directly.
+    Telegram__Proxy: ${TELEGRAM_PROXY:-}
   volumes:
     # The key ring that encrypts bot tokens and the TronGrid key: api and worker share it. Back it up with the database.
     - keys:/data

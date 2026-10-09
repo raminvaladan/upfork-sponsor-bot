@@ -41,21 +41,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "Bots",
     items: [
-      {
-        title: "Bots",
-        href: "/bots",
-        icon: Bot,
-        planned: {
-          phase: 2,
-          summary: "Connect a bot by pasting its token from @BotFather. Every bot you add runs from this one panel.",
-          points: [
-            "Paste a token and see the bot's name and photo at once",
-            "Webhook or long polling, set up for you",
-            "Live status, last update and webhook health per bot",
-            "Pause, resume or remove a bot in one click",
-          ],
-        },
-      },
+      { title: "Bots", href: "/bots", icon: Bot },
       {
         title: "Content",
         href: "/content",

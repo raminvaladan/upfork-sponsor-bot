@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SponsorBot.Core\SponsorBot.Core.csproj" />
     <ProjectReference Include="..\SponsorBot.Data\SponsorBot.Data.csproj" />
+    <ProjectReference Include="..\SponsorBot.Telegram\SponsorBot.Telegram.csproj" />
   </ItemGroup>
 
   <ItemGroup>

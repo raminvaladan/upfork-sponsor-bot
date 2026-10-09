@@ -24,6 +24,24 @@ In the UpFork repo's `.claude/launch.json`, the same two servers are `sponsorbot
 
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
 
+## Telegram in development
+
+Telegram is blocked from Iran, so `appsettings.Development.json` points the host at the **fake Telegram**
+(`Telegram:UseFake`). It answers every Bot API call in-process, accepts any token-shaped value as a new bot, and with
+`Telegram:FakeTraffic` invents visitors who start each polling bot every few seconds. The connect dialog offers
+"Use a demo token" while it's on. Production refuses to start with it.
+
+To use the real Telegram from here, switch the fake off and send the calls through a proxy:
+
+```powershell
+$env:Telegram__UseFake = "false"
+$env:Telegram__Proxy = "socks5://127.0.0.1:1080"
+dotnet run --project backend/src/SponsorBot.Host
+```
+
+Webhooks need the panel's public HTTPS address (`PublicUrl`, set from `DOMAIN` in production). Without it, bots run
+on long polling, which works anywhere.
+
 ## Tests and checks
 
 ```powershell

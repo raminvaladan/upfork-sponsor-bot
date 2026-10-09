@@ -1,0 +1,310 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace SponsorBot.Telegram.Fake;
+
+/// <summary>
+/// An in-memory Telegram that answers the Bot API calls Sponsor Bot makes. Tests plug it in as the HTTP handler of
+/// <see cref="TelegramApi"/>, queue updates on it, and read back what the bot sent. In development it stands in for
+/// Telegram entirely (Telegram:UseFake), and with <see cref="SimulateTraffic"/> it invents visitors.
+/// </summary>
+public sealed class FakeTelegram : HttpMessageHandler
+{
+    private readonly ConcurrentDictionary<string, FakeBot> _bots = new();
+    private readonly ConcurrentQueue<(string Method, Exception Error)> _failures = new();
+    private long _nextMessageId = 1000;
+
+    /// <summary>Accept any well-formed token as a new bot (development); tests register bots explicitly.</summary>
+    public bool AcceptAnyToken { get; set; }
+
+    /// <summary>Every few seconds, a made-up person starts each polling bot.</summary>
+    public bool SimulateTraffic { get; set; }
+
+    /// <summary>How long getUpdates waits when there is nothing to return (kept short so tests stay quick).</summary>
+    public TimeSpan LongPollWait { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Registers a bot and returns its token.</summary>
+    public string AddBot(string username, string name, long? id = null, bool withPhoto = false)
+    {
+        var botId = id ?? Random.Shared.NextInt64(1_000_000_000, 9_000_000_000);
+        var token = $"{botId}:{RandomSecret(35)}";
+        _bots[token] = new FakeBot(botId, username, name) { HasPhoto = withPhoto };
+        return token;
+    }
+
+    public FakeBot Bot(string token) => _bots[token];
+
+    public FakeBot? FindBot(long botId) => _bots.Values.FirstOrDefault(b => b.Id == botId);
+
+    /// <summary>Revokes a token, as BotFather's /revoke does.</summary>
+    public void Revoke(string token) => _bots.TryRemove(token, out _);
+
+    /// <summary>Makes the next call to <paramref name="method"/> fail with this error.</summary>
+    public void FailNext(string method, int errorCode, string description, int? retryAfter = null) =>
+        _failures.Enqueue((method, new TelegramException(errorCode, description, retryAfter)));
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path.StartsWith("/file/bot", StringComparison.Ordinal)) return FileResponse(path);
+
+        // /bot<token>/<method>
+        var slash = path.IndexOf('/', 4);
+        if (!path.StartsWith("/bot", StringComparison.Ordinal) || slash < 0) return Error(404, "Not Found");
+        var token = path[4..slash];
+        var method = path[(slash + 1)..];
+
+        var payload = request.Content is null
+            ? new JsonObject()
+            : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct)) as JsonObject ?? new JsonObject();
+
+        if (!_bots.TryGetValue(token, out var bot))
+        {
+            if (!AcceptAnyToken || !TelegramApi.IsWellFormedToken(token)) return Error(401, "Unauthorized");
+            var id = TelegramApi.BotIdFromToken(token);
+            bot = _bots.GetOrAdd(token, _ => new FakeBot(id, $"demo{id % 10000}_bot", $"Demo bot {id % 10000}"));
+        }
+
+        if (TakeFailure(method) is TelegramException failure)
+            return Error(failure.ErrorCode, failure.Description, failure.RetryAfter);
+
+        bot.Calls.Enqueue(new FakeCall(method, payload));
+        return method switch
+        {
+            "getMe" => Ok(new JsonObject
+            {
+                ["id"] = bot.Id, ["is_bot"] = true, ["first_name"] = bot.Name, ["username"] = bot.Username,
+                ["can_join_groups"] = true,
+            }),
+            "setWebhook" => SetWebhook(bot, payload),
+            "deleteWebhook" => DeleteWebhook(bot),
+            "getWebhookInfo" => Ok(new JsonObject
+            {
+                ["url"] = bot.WebhookUrl ?? "",
+                ["has_custom_certificate"] = false,
+                ["pending_update_count"] = bot.WebhookUrl is null ? bot.Pending.Count : 0,
+                ["max_connections"] = 40,
+            }),
+            "getUpdates" => await GetUpdatesAsync(bot, payload, ct),
+            "getUserProfilePhotos" => Ok(new JsonObject
+            {
+                ["total_count"] = bot.HasPhoto ? 1 : 0,
+                ["photos"] = bot.HasPhoto
+                    ? new JsonArray(new JsonArray(new JsonObject
+                    {
+                        ["file_id"] = $"photo-{bot.Id}", ["file_unique_id"] = $"u{bot.Id}", ["width"] = 160, ["height"] = 160,
+                    }))
+                    : new JsonArray(),
+            }),
+            "getFile" => Ok(new JsonObject
+            {
+                ["file_id"] = payload["file_id"]?.GetValue<string>(), ["file_unique_id"] = "u", ["file_path"] = "photos/file_0.png",
+            }),
+            _ => Ok(Sent(bot, method, payload)),
+        };
+    }
+
+    // ── Updates ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Queues an update for getUpdates and returns its update_id.</summary>
+    public long QueueUpdate(string token, JsonObject update)
+    {
+        var bot = _bots[token];
+        var id = Interlocked.Increment(ref bot.LastUpdateId);
+        update["update_id"] = id;
+        bot.Pending.Enqueue(update);
+        return id;
+    }
+
+    private async Task<HttpResponseMessage> GetUpdatesAsync(FakeBot bot, JsonObject payload, CancellationToken ct)
+    {
+        if (bot.WebhookUrl is not null)
+            return Error(409, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first");
+
+        var offset = payload["offset"]?.GetValue<long>() ?? 0;
+        if (SimulateTraffic && bot.Pending.IsEmpty && DateTimeOffset.UtcNow >= bot.NextSimulatedVisit)
+        {
+            bot.NextSimulatedVisit = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 12));
+            var person = Visitors[Random.Shared.Next(Visitors.Length)];
+            var userId = Random.Shared.NextInt64(100_000_000, 900_000_000);
+            var update = Updates.Start(userId, person.First, person.Last, person.Username,
+                Sources[Random.Shared.Next(Sources.Length)]);
+            update["update_id"] = Interlocked.Increment(ref bot.LastUpdateId);
+            bot.Pending.Enqueue(update);
+        }
+
+        if (bot.Pending.IsEmpty) await Task.Delay(LongPollWait, ct);
+
+        var result = new JsonArray();
+        foreach (var update in bot.Pending.ToArray())
+        {
+            var id = update["update_id"]!.GetValue<long>();
+            if (id < offset) continue;
+            result.Add(update.DeepClone());
+        }
+        // Telegram forgets updates below the offset it was given.
+        while (bot.Pending.TryPeek(out var head) && head["update_id"]!.GetValue<long>() < offset) bot.Pending.TryDequeue(out _);
+        return Ok(result);
+    }
+
+    private static HttpResponseMessage SetWebhook(FakeBot bot, JsonObject payload)
+    {
+        var url = payload["url"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.Ordinal))
+            return Error(400, "Bad Request: bad webhook: An HTTPS URL must be provided for webhook");
+        bot.WebhookUrl = url;
+        bot.WebhookSecret = payload["secret_token"]?.GetValue<string>();
+        bot.AllowedUpdates = payload["allowed_updates"]?.AsArray().Select(n => n!.GetValue<string>()).ToArray() ?? [];
+        return Ok(true);
+    }
+
+    private static HttpResponseMessage DeleteWebhook(FakeBot bot)
+    {
+        bot.WebhookUrl = null;
+        bot.WebhookSecret = null;
+        return Ok(true);
+    }
+
+    private JsonObject Sent(FakeBot bot, string method, JsonObject payload)
+    {
+        var message = new FakeSent(method, payload, Interlocked.Increment(ref _nextMessageId));
+        bot.Sent.Enqueue(message);
+        return new JsonObject
+        {
+            ["message_id"] = message.MessageId,
+            ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            ["chat"] = new JsonObject { ["id"] = payload["chat_id"]?.DeepClone(), ["type"] = "private" },
+            ["text"] = payload["text"]?.DeepClone(),
+        };
+    }
+
+    private Exception? TakeFailure(string method)
+    {
+        if (!_failures.TryPeek(out var next) || next.Method != method) return null;
+        return _failures.TryDequeue(out var taken) ? taken.Error : null;
+    }
+
+    // ── HTTP plumbing ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private static HttpResponseMessage Ok(JsonNode result) =>
+        Json(HttpStatusCode.OK, new JsonObject { ["ok"] = true, ["result"] = result });
+
+    private static HttpResponseMessage Error(int code, string description, int? retryAfter = null)
+    {
+        var body = new JsonObject { ["ok"] = false, ["error_code"] = code, ["description"] = description };
+        if (retryAfter is not null) body["parameters"] = new JsonObject { ["retry_after"] = retryAfter };
+        return Json((HttpStatusCode)code, body);
+    }
+
+    private static HttpResponseMessage Json(HttpStatusCode status, JsonNode body) => new(status)
+    {
+        Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+    };
+
+    private static HttpResponseMessage FileResponse(string path) => path.EndsWith(".png", StringComparison.Ordinal)
+        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) { Headers = { { "Content-Type", "image/png" } } } }
+        : new HttpResponseMessage(HttpStatusCode.NotFound);
+
+    private static string RandomSecret(int length)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+        return string.Create(length, 0, (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++) span[i] = alphabet[Random.Shared.Next(alphabet.Length)];
+        });
+    }
+
+    /// <summary>A 2×2 PNG: enough to prove a profile photo makes it through.</summary>
+    public static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQTX4NRAwQCgAligXNFnxqAgAAAABJRU5ErkJggg==");
+
+    private static readonly (string First, string? Last, string? Username)[] Visitors =
+    [
+        ("Sara", "Ahmadi", "sara_a"), ("Leo", null, "leo_watches"), ("Mina", "Rahimi", null), ("Arash", "K", "arash_k"),
+        ("Nora", null, "nora_films"), ("Dariush", "M", null), ("Elham", null, "elham_rx"), ("Kian", "Tehrani", "kian_t"),
+        ("Yasmin", null, null), ("Omid", "S", "omid_s"), ("Parisa", "N", "parisa_n"), ("Reza", null, "reza_movies"),
+    ];
+
+    private static readonly string[] Sources = ["", "interstellar", "dune-2", "inception-ch1", "oppenheimer-ads"];
+}
+
+public sealed record FakeCall(string Method, JsonObject Payload);
+
+public sealed record FakeSent(string Method, JsonObject Payload, long MessageId);
+
+public sealed class FakeBot(long id, string username, string name)
+{
+    public long Id { get; } = id;
+    public string Username { get; } = username;
+    public string Name { get; } = name;
+    public bool HasPhoto { get; set; }
+    public string? WebhookUrl { get; set; }
+    public string? WebhookSecret { get; set; }
+    public string[] AllowedUpdates { get; set; } = [];
+    public ConcurrentQueue<JsonObject> Pending { get; } = new();
+    public ConcurrentQueue<FakeSent> Sent { get; } = new();
+    public ConcurrentQueue<FakeCall> Calls { get; } = new();
+    public DateTimeOffset NextSimulatedVisit { get; set; }
+    internal long LastUpdateId;
+}
+
+/// <summary>Builds the update shapes Telegram sends, for tests and the traffic simulator.</summary>
+public static class Updates
+{
+    private static long _nextMessageId = 1;
+
+    public static JsonObject Start(long userId, string firstName, string? lastName = null, string? username = null,
+        string? payload = null, DateTimeOffset? at = null) =>
+        PrivateText(userId, firstName, string.IsNullOrEmpty(payload) ? "/start" : $"/start {payload}", lastName, username, at);
+
+    public static JsonObject PrivateText(long userId, string firstName, string text, string? lastName = null,
+        string? username = null, DateTimeOffset? at = null)
+    {
+        var from = User(userId, firstName, lastName, username);
+        return new JsonObject
+        {
+            ["message"] = new JsonObject
+            {
+                ["message_id"] = Interlocked.Increment(ref _nextMessageId),
+                ["from"] = from,
+                ["chat"] = new JsonObject { ["id"] = userId, ["type"] = "private", ["first_name"] = firstName },
+                ["date"] = (at ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds(),
+                ["text"] = text,
+            },
+        };
+    }
+
+    /// <summary>The bot's own membership changing: a user blocking it, or the bot made admin of a channel.</summary>
+    public static JsonObject MyChatMember(long chatId, string chatType, long botId, string oldStatus, string newStatus,
+        long byUserId, string? title = null, JsonObject? rights = null)
+    {
+        var newMember = new JsonObject { ["status"] = newStatus, ["user"] = User(botId, "Bot", isBot: true) };
+        if (rights is not null)
+            foreach (var (key, value) in rights) newMember[key] = value?.DeepClone();
+        return new JsonObject
+        {
+            ["my_chat_member"] = new JsonObject
+            {
+                ["chat"] = new JsonObject { ["id"] = chatId, ["type"] = chatType, ["title"] = title },
+                ["from"] = User(byUserId, "Someone"),
+                ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                ["old_chat_member"] = new JsonObject { ["status"] = oldStatus, ["user"] = User(botId, "Bot", isBot: true) },
+                ["new_chat_member"] = newMember,
+            },
+        };
+    }
+
+    private static JsonObject User(long id, string firstName, string? lastName = null, string? username = null,
+        bool isBot = false)
+    {
+        var user = new JsonObject { ["id"] = id, ["is_bot"] = isBot, ["first_name"] = firstName, ["language_code"] = "en" };
+        if (lastName is not null) user["last_name"] = lastName;
+        if (username is not null) user["username"] = username;
+        return user;
+    }
+
+    public static string ToJson(this JsonObject update) => update.ToJsonString(JsonSerializerOptions.Default);
+}

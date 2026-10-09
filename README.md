@@ -20,7 +20,7 @@ bot server has to run somewhere `api.telegram.org` is reachable, which rules out
 | `panel/`   | The Next.js admin panel                                                                    |
 | `deploy/`  | `docker-compose.yml`, the Caddyfile and `.env.example`                                     |
 | `scripts/` | Development helpers, such as the local PostgreSQL                                          |
-| `docs/`    | [The plan](docs/plan.md) and [development notes](docs/development.md)                      |
+| `docs/`    | [The plan](docs/plan.md), [the handoff](docs/handoff.md) and [development notes](docs/development.md) |
 
 The build plan and its progress are in [docs/plan.md](docs/plan.md).
 

@@ -19,6 +19,38 @@ details and what each delivered, is in [plan.md](plan.md).
 
 The backend has 186 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
+## What the product does today
+
+- **Panel and accounts (phase 1).** First-run setup (workspace, time zone, owner), sign-in with lockout and rate limits,
+  password change that ends other sessions, a `reset-password` server command, light, dark and auto themes, and the
+  Vertex design system (kit at `/ui-kit`).
+- **Bots (phase 2).** Connect any number of bots by token (stored encrypted), webhook or long polling, pause, resume,
+  replace the token, remove. Updates go through a PostgreSQL inbox (in order per person, retries, dead letters) and
+  everything the bot says through a per-bot outbox within Telegram's rate limits. People who start a bot are
+  recorded; the Overview shows people and deliveries per day.
+- **Content (phase 3).** Uploaders join by a one-time invite (with QR) and upload by sending the bot files, albums or
+  `/pack`. Each content gets a link and a ready channel post; delivery by file id, protected by default, optionally
+  deleted after a set time. The library pages edit titles, categories, timed views, protection, expiry and the gate.
+- **The gate (phase 4).** Channels per bot, added by username, link, post link, forwarded post or the bot's own chats,
+  checked live and kept current. Visitors join only what they're missing, the gate message shrinks and then deletes
+  itself, and the content follows. Channels per visit (in order, spread, random) with pins, re-gating people who leave,
+  and every visitor-facing text editable per bot with a live preview.
+- **Sponsor campaigns (phase 5).** A sponsor's channel in the gate from a start to a target or an end date, with daily
+  caps, priority, categories and a price; its own invite link credits each person once; leaves tracked; join requests
+  can count; a clock starts, ends and pauses campaigns (lost admin rights); a private report page for the sponsor.
+
+## What's left
+
+| Phase | What | In short |
+| ----- | ---- | -------- |
+| 6 | Ad shop 1: rate cards and the calendar | Rate cards (channel post, gate sponsorship, broadcast) with their requirements; the availability calendar (weekly patterns, extra slots, blocked times, drag to create, bookings by state); booking horizon and per-order limit; slots that can't be double-booked |
+| 7 | Ad shop 2: ordering and review | `/ads` in the bot: a step-by-step order, an inline calendar of free slots, a preview; holds that expire; the panel's review queue (approve, reject with a reason, move slots); "My orders" |
+| 8 | Ad shop 3: TRON payments and running ads | Payment settings (address, TronGrid key, network, windows); TXID checks; partial payments with 48 h; expiry and "refund due"; the run queue (posts on time, pins, deletions, gate sponsorships as campaigns, broadcasts); reports to advertisers; revenue |
+| 9 | Statistics | Events and hourly roll-ups; the dashboard (users, gate funnel, campaigns, content, sources, ad revenue, heatmap); CSV export |
+| 10 | Users, broadcasts, channel posts | User search and profiles, ban; broadcasts with segments, throttling, progress, schedule; posting to the owner's channels |
+| 11 | Team and security | Roles limited to bots, two-step sign-in, the audit log page, API rate limits and headers, sessions, nightly backups |
+| 12 | Scale and ship | Load test on the fake Telegram, `install.sh`, Caddy, update script, install guide, a live end-to-end test with a Nile payment, the tokenless ZIP under 95 MB, screenshots, a video and `LISTING.md` |
+
 ## Start the next session here
 
 Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 6". Before writing code:

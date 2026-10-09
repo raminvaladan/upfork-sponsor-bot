@@ -15,9 +15,15 @@ public sealed record TgChat(long Id, string Type, string? Title = null, string? 
 public sealed record TgMessage(long MessageId, TgChat Chat, long Date, TgUser? From = null, string? Text = null);
 
 public sealed record TgChatMember(string Status, TgUser User, bool? CanInviteUsers = null, bool? CanPostMessages = null,
-    bool? CanDeleteMessages = null, bool? CanEditMessages = null, bool? CanPinMessages = null);
+    bool? CanDeleteMessages = null, bool? CanEditMessages = null, bool? CanPinMessages = null, bool? IsMember = null);
 
-public sealed record TgChatInviteLink(string InviteLink, string? Name = null);
+public sealed record TgChatInviteLink(string InviteLink, string? Name = null, bool? CreatesJoinRequest = null);
+
+public sealed record TgChatPhoto(string SmallFileId, string SmallFileUniqueId, string BigFileId, string BigFileUniqueId);
+
+/// <summary>What getChat answers: the chat with its photo and, for admins with the right, its primary invite link.</summary>
+public sealed record TgChatFullInfo(long Id, string Type, string? Title = null, string? Username = null,
+    TgChatPhoto? Photo = null, string? InviteLink = null, bool? JoinByRequest = null);
 
 public sealed record TgChatMemberUpdated(TgChat Chat, TgUser From, long Date, TgChatMember OldChatMember,
     TgChatMember NewChatMember, TgChatInviteLink? InviteLink = null, bool? ViaJoinRequest = null);

@@ -38,17 +38,18 @@ const steps = [
   { key: "workspace", title: "Create your workspace", href: "/settings", icon: Home, phase: 1 },
   { key: "bot", title: "Connect a bot", text: "Paste a token from @BotFather; the panel does the rest.", href: "/bots?connect=1", icon: Bot, phase: 2 },
   { key: "content", title: "Add content", text: "Invite yourself as an uploader, then send your bot a file.", href: "/content", icon: Clapperboard, phase: 3 },
-  { key: "channels", title: "Add sponsor channels", text: "Choose the channels visitors join before they get the file.", href: "/channels", icon: RadioTower, phase: 4 },
+  { key: "channels", title: "Build the gate", text: "Add the channels visitors join before they get the file.", href: "/channels", icon: RadioTower, phase: 4 },
   { key: "shop", title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON.", href: "/ad-shop/rate-cards", icon: Store, phase: 6 },
 ] as const;
 
-function GettingStarted({ workspace, timeZone, bots, contents }: { workspace: string; timeZone: string; bots: string[]; contents: number }) {
+function GettingStarted({ workspace, timeZone, bots, contents, gateChannels }: { workspace: string; timeZone: string; bots: string[]; contents: number; gateChannels: number }) {
   // Steps unlock in order: each later one is done once its phase is built and used.
-  const done = bots.length === 0 ? 1 : contents === 0 ? 2 : 3;
+  const done = bots.length === 0 ? 1 : contents === 0 ? 2 : gateChannels === 0 ? 3 : 4;
   const doneText: Record<string, string> = {
     workspace: `“${workspace}”, with times in ${timeZone}.`,
     bot: bots.length === 1 ? `@${bots[0]} is connected.` : `${bots.length} bots connected: ${bots.map((b) => `@${b}`).join(", ")}.`,
     content: `${plural(contents, "piece", "pieces")} of content so far.`,
+    channels: `${plural(gateChannels, "channel")} in the gate.`,
   };
   return (
     <div className="flex h-full flex-col">
@@ -255,7 +256,7 @@ export default function OverviewPage() {
           {[
             { label: "Bot users", value: value(overview?.botUsers), hint: overview ? `${plural(overview.newToday, "new person", "new people")} today${overview.blocked ? `, ${count(overview.blocked)} blocked` : ""}` : "People who started your bots", tone: "neutral" as const },
             { label: "Deliveries today", value: value(overview?.deliveriesToday), hint: overview ? `From ${plural(overview.contents, "piece", "pieces")} of content` : "Files handed out after the gate", tone: "blue" as const },
-            { label: "Sponsor joins today", value: "0", hint: "Joins credited through your invite links", tone: "green" as const },
+            { label: "Gate joins today", value: value(overview?.joinsToday), hint: overview ? `Into ${plural(overview.gateChannels, "channel")} in the gate` : "Channel joins the gate brought", tone: "green" as const },
             { label: "Ad revenue, 30 days", value: "0", unit: "USDT", hint: "Paid orders from the ad shop", tone: "violet" as const },
           ].map((stat, i) => (
             <Reveal
@@ -283,7 +284,7 @@ export default function OverviewPage() {
         <div className="relative grid grid-cols-1 border border-border lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Corners />
           <Reveal className="border-b border-border pb-2 lg:border-r lg:border-b-0">
-            <GettingStarted workspace={workspace} timeZone={timeZone} bots={bots.map((b) => b.username)} contents={overview?.contents ?? 0} />
+            <GettingStarted workspace={workspace} timeZone={timeZone} bots={bots.map((b) => b.username)} contents={overview?.contents ?? 0} gateChannels={overview?.gateChannels ?? 0} />
           </Reveal>
           <Reveal delay={0.08}>
             <SystemCard timeZone={timeZone} now={now} />

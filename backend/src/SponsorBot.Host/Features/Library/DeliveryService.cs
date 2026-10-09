@@ -1,41 +1,72 @@
 using Microsoft.EntityFrameworkCore;
+using SponsorBot.Core.Bots;
+using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
-using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Library;
 
 /// <summary>
-/// Hands a content to someone who opened its link: queues the sends (protected unless the owner turned that off), and
-/// for a timed view a note that it will disappear and the moment to delete it. Phase 4 puts the gate in front.
+/// Hands a content to someone who opened its link: the gate first (when they still have channels to join), then the
+/// sends (protected unless the owner turned that off), and for a timed view a note that it will disappear and the
+/// moment to delete it.
 /// </summary>
-public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, TimeProvider clock)
+public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, GateService gate, BotProfiles profiles,
+    TimeProvider clock)
 {
     /// <summary>
-    /// Delivers, or says the link is no longer active. Returns false for a payload that was never a content code, which
-    /// the caller answers with the welcome.
+    /// Delivers, shows the gate, or says the link is no longer active. Returns false for a payload that was never a
+    /// content code, which the caller answers with the welcome.
     /// </summary>
-    public async Task<bool> DeliverAsync(Guid botId, long userId, string code, string? source, CancellationToken ct)
+    public async Task<bool> OpenAsync(Guid botId, TgUser user, string code, string? source, CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
         var content = await db.Contents.AsNoTracking().Include(c => c.Items)
             .SingleOrDefaultAsync(c => c.BotId == botId && c.Code == code, ct);
-
         if (content is null && !ContentRules.LooksGenerated(code)) return false;
-        if (content is null || !content.IsAvailable(now) || content.Items.Count == 0)
+        if (content is null || !content.IsAvailable(clock.GetUtcNow()) || content.Items.Count == 0)
         {
-            outbox.SendMessage(botId, userId, BotTexts.NotAvailable, OutboxPriority.Interactive, "not-available");
+            await RefuseAsync(botId, user, ct);
             return true;
         }
 
+        if (await gate.HoldAsync(botId, user, content, source, ct)) return true;
+        await SendAsync(botId, user, content, source, ct);
+        return true;
+    }
+
+    /// <summary>The content a gate was holding, once its visitor got through, if it is still available.</summary>
+    public async Task DeliverAfterGateAsync(GateVisit visit, TgUser user, CancellationToken ct)
+    {
+        var content = await db.Contents.AsNoTracking().Include(c => c.Items)
+            .SingleOrDefaultAsync(c => c.Id == visit.ContentId, ct);
+        if (content is null || !content.IsAvailable(clock.GetUtcNow()) || content.Items.Count == 0)
+        {
+            await RefuseAsync(visit.BotId, user, ct);
+            return;
+        }
+        await SendAsync(visit.BotId, user, content, visit.Source, ct);
+    }
+
+    private async Task RefuseAsync(Guid botId, TgUser user, CancellationToken ct)
+    {
+        var profile = await profiles.GetAsync(botId, ct);
+        outbox.SendHtml(botId, user.Id, profile.For(user, MessageTexts.NotAvailable), OutboxPriority.Interactive,
+            "not-available");
+    }
+
+    private async Task SendAsync(Guid botId, TgUser user, Content content, string? source, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
         var timed = content.ViewMode == ViewMode.Timed && content.ViewSeconds is > 0;
         var delivery = new Delivery
         {
             BotId = botId,
             ContentId = content.Id,
-            UserId = userId,
+            UserId = user.Id,
             Source = source,
             CreatedAt = now,
             DeleteAt = timed ? now.AddSeconds(content.ViewSeconds!.Value) : null,
@@ -43,13 +74,14 @@ public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, TimeP
         db.Deliveries.Add(delivery);
         await db.SaveChangesAsync(ct); // the outbox rows below point at its id
 
-        foreach (var call in SendPlan.For(content.Items, userId, content.Protect))
-            outbox.Enqueue(botId, userId, call.Method, call.Payload, OutboxPriority.Interactive, "delivery",
+        foreach (var call in SendPlan.For(content.Items, user.Id, content.Protect))
+            outbox.Enqueue(botId, user.Id, call.Method, call.Payload, OutboxPriority.Interactive, "delivery",
                 deliveryId: delivery.Id);
 
-        if (timed)
-            outbox.SendHtml(botId, userId, BotTexts.TimedNote(ContentRules.Describe(content.ViewSeconds!.Value)),
-                OutboxPriority.Interactive, "timed-note", deliveryId: delivery.Id);
-        return true;
+        if (!timed) return;
+        var profile = await profiles.GetAsync(botId, ct);
+        var note = profile.For(user, MessageTexts.TimedNote,
+            ("duration", ContentRules.Describe(content.ViewSeconds!.Value)), ("title", content.Title));
+        outbox.SendHtml(botId, user.Id, note, OutboxPriority.Interactive, "timed-note", deliveryId: delivery.Id);
     }
 }

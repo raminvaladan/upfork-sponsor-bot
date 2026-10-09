@@ -1,0 +1,212 @@
+import * as React from "react";
+
+/**
+ * The bot texts' format in the browser: Telegram's HTML subset with {variables}, rendered for previews and checked
+ * with the same rules as the server (backend/src/SponsorBot.Core/Bots/MessageTexts.cs), so mistakes show while typing.
+ */
+
+/** Stand-ins for variables in previews, the same the server checks lengths with. */
+export const samples: Record<string, string> = {
+  first_name: "Sara",
+  last_name: "Ahmadi",
+  username: "sara_a",
+  bot: "night_owl_bot",
+  title: "Interstellar (2014)",
+  count: "2",
+  channel: "Cinema Club",
+  missing: "Cinema Club, Film Facts",
+  duration: "30 minutes",
+};
+
+const allowed = new Set(["b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "a", "code", "pre", "blockquote", "tg-spoiler", "span"]);
+
+type Token =
+  | { kind: "text"; value: string }
+  | { kind: "var"; name: string; raw: string }
+  | { kind: "open"; name: string; attr: string; raw: string }
+  | { kind: "close"; name: string; raw: string };
+
+function scan(template: string, html: boolean): Token[] {
+  const tokens: Token[] = [];
+  let text = "";
+  const flush = () => {
+    if (text) tokens.push({ kind: "text", value: text });
+    text = "";
+  };
+  let i = 0;
+  while (i < template.length) {
+    const rest = template.slice(i);
+    const variable = /^\{([a-z_]{2,24})\}/.exec(rest);
+    if (variable) {
+      flush();
+      tokens.push({ kind: "var", name: variable[1], raw: variable[0] });
+      i += variable[0].length;
+      continue;
+    }
+    if (html && template[i] === "<") {
+      const tag = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)((?:\s[^<>]*)?)>/.exec(rest);
+      if (tag) {
+        flush();
+        const name = tag[2].toLowerCase();
+        tokens.push(tag[1] === "/" ? { kind: "close", name, raw: tag[0] } : { kind: "open", name, attr: tag[3].trim(), raw: tag[0] });
+        i += tag[0].length;
+        continue;
+      }
+    }
+    text += template[i];
+    i++;
+  }
+  flush();
+  return tokens;
+}
+
+function decode(text: string) {
+  return text.replace(/&(lt|gt|amp|quot|#\d{1,7}|#[xX][0-9A-Fa-f]{1,6});/g, (_, entity: string) => {
+    if (entity === "lt") return "<";
+    if (entity === "gt") return ">";
+    if (entity === "amp") return "&";
+    if (entity === "quot") return '"';
+    const code = entity[1] === "x" || entity[1] === "X" ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+    try {
+      return String.fromCodePoint(code);
+    } catch {
+      return "";
+    }
+  });
+}
+
+function hrefOf(attr: string) {
+  return /^\s*href\s*=\s*(["'])([^"']*)\1\s*$/i.exec(attr)?.[2] ?? null;
+}
+
+function fill(text: string, values: Record<string, string>) {
+  return text.replace(/\{([a-z_]{2,24})\}/g, (raw, name: string) => values[name] ?? raw);
+}
+
+/** What's wrong with a template, in the same words as the server, or null. */
+export function checkTemplate(
+  spec: { format: "html" | "plain"; limit: number; variables: { name: string }[] },
+  template: string,
+): string | null {
+  if (!template.trim()) return "Write something, or reset it to the default.";
+  const names = spec.variables.map((v) => v.name);
+  const tokens = scan(template, spec.format === "html");
+  for (const token of tokens) {
+    if (token.kind !== "var" || names.includes(token.name)) continue;
+    return names.length === 0
+      ? `This text takes no variables, so {${token.name}} would show as it is.`
+      : `There's no {${token.name}} here. You can use ${names.map((n) => `{${n}}`).join(", ")}.`;
+  }
+
+  if (spec.format === "plain") {
+    if (spec.limit <= 64 && template.includes("\n")) return "Buttons fit on one line.";
+  } else {
+    const open: string[] = [];
+    for (const token of tokens) {
+      if (token.kind !== "open" && token.kind !== "close") continue;
+      if (!allowed.has(token.name))
+        return `Telegram can't show <${token.name}>. Use <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote> or <tg-spoiler>.`;
+      if (token.kind === "close") {
+        if (open.length === 0) return `</${token.name}> closes something that was never opened.`;
+        if (open[open.length - 1] !== token.name) return `Close <${open[open.length - 1]}> before </${token.name}>.`;
+        open.pop();
+        continue;
+      }
+      const attr = token.attr;
+      if (token.name === "a") {
+        const href = hrefOf(attr);
+        if (href === null) return 'Links need an address: <a href="https://…">text</a>.';
+        if (!/^(https?|tg):\/\//i.test(fill(href, samples))) return "Link addresses start with https://, http:// or tg://.";
+      } else if (token.name === "span") {
+        if (!/^\s*class\s*=\s*(["'])tg-spoiler\1\s*$/i.test(attr)) return 'Telegram only takes <span class="tg-spoiler">.';
+      } else if (token.name === "blockquote") {
+        if (attr && attr.toLowerCase() !== "expandable") return "<blockquote> takes nothing but “expandable”.";
+      } else if (token.name === "code") {
+        if (attr && !/^\s*class\s*=\s*(["'])language-[A-Za-z0-9_+#-]{1,24}\1\s*$/i.test(attr)) return "<code> takes nothing but a language class.";
+      } else if (attr) {
+        return `<${token.name}> doesn't take anything after its name.`;
+      }
+      open.push(token.name);
+    }
+    if (open.length > 0) return `<${open[open.length - 1]}> is never closed. Add </${open[open.length - 1]}>.`;
+  }
+
+  if (visibleLength(spec.format, template, samples) > spec.limit) return `Too long: Telegram takes up to ${spec.limit} characters here.`;
+  return null;
+}
+
+/** How many characters Telegram would count once the variables are filled in. */
+export function visibleLength(format: "html" | "plain", template: string, values: Record<string, string> = samples) {
+  if (format === "plain") return fill(template, values).length;
+  return scan(template, true).reduce((n, t) => {
+    if (t.kind === "text") return n + decode(t.value).length;
+    if (t.kind === "var") return n + (values[t.name] ?? t.raw).length;
+    return n;
+  }, 0);
+}
+
+/** A plain text (a button, a pop-up) with its variables filled in. */
+export function renderPlain(template: string, values: Record<string, string> = samples) {
+  return fill(template, values);
+}
+
+interface Node {
+  tag: string | null;
+  attr: string;
+  children: (Node | string)[];
+}
+
+/** A message in Telegram's HTML as React elements, the way Telegram shows it. Broken markup is shown as text. */
+export function TelegramText({ template, values = samples }: { template: string; values?: Record<string, string> }) {
+  const root: Node = { tag: null, attr: "", children: [] };
+  const stack: Node[] = [root];
+  for (const token of scan(template, true)) {
+    const top = stack[stack.length - 1];
+    if (token.kind === "text") top.children.push(decode(token.value));
+    else if (token.kind === "var") top.children.push(values[token.name] ?? token.raw);
+    else if (token.kind === "open" && allowed.has(token.name)) {
+      const node: Node = { tag: token.name, attr: token.attr, children: [] };
+      top.children.push(node);
+      stack.push(node);
+    } else if (token.kind === "close" && stack.length > 1 && stack[stack.length - 1].tag === token.name) stack.pop();
+    else top.children.push(token.raw);
+  }
+  return <>{root.children.map((child, i) => draw(child, i, values))}</>;
+}
+
+function draw(node: Node | string, key: number, values: Record<string, string>): React.ReactNode {
+  if (typeof node === "string") return <React.Fragment key={key}>{node}</React.Fragment>;
+  const children = node.children.map((child, i) => draw(child, i, values));
+  switch (node.tag) {
+    case "b":
+    case "strong":
+      return <strong key={key} className="font-semibold">{children}</strong>;
+    case "i":
+    case "em":
+      return <em key={key}>{children}</em>;
+    case "u":
+    case "ins":
+      return <u key={key}>{children}</u>;
+    case "s":
+    case "strike":
+    case "del":
+      return <s key={key}>{children}</s>;
+    case "code":
+      return <code key={key} className="rounded bg-black/[0.06] px-1 font-mono text-[0.92em] dark:bg-white/10">{children}</code>;
+    case "pre":
+      return <pre key={key} className="my-1 overflow-x-auto rounded-md bg-black/[0.06] px-2 py-1.5 font-mono text-[0.9em] dark:bg-white/10">{children}</pre>;
+    case "blockquote":
+      return <span key={key} className="my-0.5 block border-l-[3px] border-(--tg-accent) bg-(--tg-accent-soft) py-0.5 pr-2 pl-2 rounded-r-md">{children}</span>;
+    case "a":
+      return (
+        <span key={key} title={fill(hrefOf(node.attr) ?? "", values)} className="text-(--tg-link) underline-offset-2 hover:underline">
+          {children}
+        </span>
+      );
+    case "tg-spoiler":
+    case "span":
+      return <span key={key} className="rounded-sm bg-current/15 [filter:blur(3px)] transition-[filter] hover:[filter:none]">{children}</span>;
+    default:
+      return <React.Fragment key={key}>{children}</React.Fragment>;
+  }
+}

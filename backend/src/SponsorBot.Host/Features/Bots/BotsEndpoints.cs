@@ -259,7 +259,8 @@ public static class BotsEndpoints
         return Results.Ok((await SummariesAsync(db, clock, id, ct)).Single());
     });
 
-    private static async Task<IResult> Run(Func<Task<IResult>> action)
+    /// <summary>Runs an action, turning a <see cref="BotProblem"/> into the panel's error shape.</summary>
+    internal static async Task<IResult> Run(Func<Task<IResult>> action)
     {
         try
         {

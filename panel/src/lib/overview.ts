@@ -11,6 +11,8 @@ export interface Overview {
   blocked: number;
   contents: number;
   deliveriesToday: number;
+  gateChannels: number;
+  joinsToday: number;
   newUsersByDay: { day: string; count: number }[];
   deliveriesByDay: { day: string; count: number }[];
 }

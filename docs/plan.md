@@ -13,8 +13,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 1     | Foundation and the design system                                         | Done  | `702758c` |
 | 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  | `9bd8ce1` |
 | 3     | Content: upload through Telegram, deep links, delivery, timed views      | Done  | `fd4a358` |
-| 4     | Channels and the forced-join gate                                        | Next  |           |
-| 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          |       |           |
+| 4     | Channels and the forced-join gate                                        | Done  |           |
+| 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Next  |           |
 | 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |
 | 8     | Ad shop 3: TRON payments and running the ads                             |       |           |
@@ -352,6 +352,58 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - The membership cache, how many sponsors show at once, and the rotation order.
 - Every bot text is editable per bot, with variables and a live Telegram-style preview.
 - Optional re-gate for visitors who left a sponsor after taking content.
+
+**Done 2026-10-09.** What phase 4 delivered, and where it differs from the list above:
+
+- **Channels belong to a bot.** Each bot checks membership with its own admin rights and has its own invite link, so
+  a channel two bots use is added to both (one dialog, both bots ticked) and has a row, a status and stats per bot.
+- **Adding a channel**, checked live with getChat and getChatMember before anything is saved:
+  - by `@username`, a `t.me` link, a private post link (`t.me/c/…`, which names the channel by id) or a numeric id;
+  - by forwarding a post: the panel makes a one-time `ch_` link with a QR code, whoever opens it forwards the bot any
+    post from the channel, and the dialog notices on its own (the forwarded post is never taken as an upload);
+  - from the chats Telegram already told the bot about (`bot_chats`), offered as one-click suggestions.
+
+  The check shows each bot's rights (admin, invite users, post, delete) and says exactly what to do when one is
+  missing. A channel can be added before the bot is an admin; it joins the gate the moment Telegram reports the new
+  rights.
+- **Health, kept current.** Ready, not an admin, no way to join (private without the invite right), or gone. It changes
+  at once on `my_chat_member`, a failed membership check marks it too, and a watch job re-checks every channel every
+  3 hours (one worker, by lease). The gate only uses ready channels; one the bot can't check never holds visitors up.
+- **Join links.** The bot makes its own named invite link ("Gate · @bot") where it may, else the public link; the owner
+  can set their own link (a join-request link, say) and the button text per channel. Removing a channel revokes the
+  bot's link.
+- **The gate.**
+  - A visitor already in every channel gets the content at once; nobody sees a gate they don't need.
+  - Otherwise one message lists only the missing channels, each with a Join button, then "I've joined".
+  - "I've joined" checks again: too early, a pop-up names what's missing and the message shrinks to it (edited in
+    place); all joined, the message is deleted and the content follows. Every tap is answered.
+  - Each gate is stored (`gates`), and each join it caused (`channel_joins`): the channels page shows asks, joins and
+    the share that joined, per channel and per day.
+  - Content can be taken out of the gate (teasers, free samples), and the gate can be switched off per bot.
+- **Channels per visit and order.** All, or 1–6 per visit, with pinned channels always on top. "In order" takes the
+  first ones; "Spread" gives each visitor a steady share so every channel is shown equally often (and a returning
+  visitor sees the same ones); "Random" picks afresh each visit. The order is drag and drop.
+- **The membership cache** remembers "joined" for 5 minutes per worker (`Gate:MemberCacheSeconds`), forgets it as soon
+  as a `chat_member` update says the person left, and never remembers "not joined". Telegram being unreachable makes
+  the update wait and retry rather than let everyone through.
+- **Re-gating.** Off, remind, or remove: someone who took content and leaves a gate channel within N hours (up to 47)
+  gets a message with the Join button, and with "remove" the files the bot sent them are deleted.
+- **Bot texts are the owner's**, per bot: welcome, gate, Join button, "I've joined", the not-joined pop-up, link not
+  active, the timed-view note, and the two re-gate messages. Telegram's HTML is checked on save (allowed tags, nesting,
+  link addresses, variables, length) and stray `<`, `>` and `&` are escaped when sent, so a typo can't make Telegram
+  refuse a message. The editor has formatting buttons, variable chips, a live preview with sample names, and handles
+  right-to-left text. The uploader's texts stay fixed: they're for the owner's own team.
+- **The panel.** The Channels page per bot (stats, the drag-ordered list with switches, the settings, and "What
+  visitors see" updating live), all bots at once, the add dialog, a channel's dialog (joins per day, rights, join link,
+  button, check again, remove), the bot's Messages page, a Gate box on the bot page, "Behind the gate" on content, and
+  real gate joins plus the fourth getting-started step on the Overview.
+- **Checks.** 171 backend tests, including: text rules and rendering, channel references, the picker's fairness,
+  adding channels and their errors, the whole gate (too early, shrinking, passing, a late extra tap), skipping it,
+  channels per visit with pins, owner texts in Persian, re-gating with removal, lost rights by update and by failed
+  check, the forwarded-post claim, and ordering. The panel was checked in headless Chrome at 1440 px light and dark and
+  at 390 px, clicking through settings, a switch, a drag reorder and a text save against a demo database.
+- **Not done here:** join-request links are accepted as a channel's join link, but a pending request doesn't count as
+  joined yet (phase 5 handles `chat_join_request`). There was no live test with the real Telegram this session.
 
 ### Phase 5: Sponsor campaigns
 

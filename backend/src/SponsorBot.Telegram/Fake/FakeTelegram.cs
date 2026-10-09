@@ -14,6 +14,7 @@ namespace SponsorBot.Telegram.Fake;
 public sealed class FakeTelegram : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<string, FakeBot> _bots = new();
+    private readonly ConcurrentDictionary<long, FakeChat> _chats = new();
     private readonly ConcurrentQueue<(string Method, Exception Error)> _failures = new();
     private long _nextMessageId = 1000;
 
@@ -41,6 +42,47 @@ public sealed class FakeTelegram : HttpMessageHandler
 
     /// <summary>Revokes a token, as BotFather's /revoke does.</summary>
     public void Revoke(string token) => _bots.TryRemove(token, out _);
+
+    // ── Channels and groups ─────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A channel (or supergroup) that exists at this Telegram. Nobody is in it yet, the bots included.</summary>
+    public FakeChat AddChat(long id, string title, string? username = null, string type = "channel", int members = 1200,
+        bool withPhoto = false)
+    {
+        var chat = new FakeChat(id, type, title, username) { MemberCount = members, HasPhoto = withPhoto };
+        _chats[id] = chat;
+        return chat;
+    }
+
+    public FakeChat Chat(long id) => _chats[id];
+
+    /// <summary>Sets someone's status in a chat: member, left, kicked, restricted…</summary>
+    public void SetMember(long chatId, long userId, string status) =>
+        _chats[chatId].Members[userId] = new JsonObject
+        {
+            ["status"] = status,
+            ["user"] = new JsonObject { ["id"] = userId, ["is_bot"] = false, ["first_name"] = "Someone" },
+            ["is_member"] = status is "member" or "administrator" or "creator",
+        };
+
+    /// <summary>Makes a bot an admin of a chat with these rights.</summary>
+    public void MakeAdmin(string token, long chatId, bool canInvite = true, bool canPost = true, bool canDelete = true)
+    {
+        var bot = _bots[token];
+        _chats[chatId].Members[bot.Id] = new JsonObject
+        {
+            ["status"] = "administrator",
+            ["user"] = new JsonObject { ["id"] = bot.Id, ["is_bot"] = true, ["first_name"] = bot.Name, ["username"] = bot.Username },
+            ["can_be_edited"] = false,
+            ["can_invite_users"] = canInvite,
+            ["can_post_messages"] = canPost,
+            ["can_delete_messages"] = canDelete,
+            ["can_edit_messages"] = canPost,
+        };
+    }
+
+    /// <summary>Takes a bot's admin rights away (bots can't stay in channels as plain members).</summary>
+    public void RemoveAdmin(string token, long chatId) => _chats[chatId].Members.TryRemove(_bots[token].Id, out _);
 
     /// <summary>Makes the next call to <paramref name="method"/> fail with this error.</summary>
     public void FailNext(string method, int errorCode, string description, int? retryAfter = null) =>
@@ -103,6 +145,15 @@ public sealed class FakeTelegram : HttpMessageHandler
             {
                 ["file_id"] = payload["file_id"]?.GetValue<string>(), ["file_unique_id"] = "u", ["file_path"] = "photos/file_0.png",
             }),
+            "getChat" => GetChat(bot, payload),
+            "getChatMember" => GetChatMember(bot, payload),
+            "getChatMemberCount" => FindChat(payload) is { } counted ? Ok(counted.MemberCount) : Error(400, "Bad Request: chat not found"),
+            "createChatInviteLink" => CreateInviteLink(bot, payload),
+            "revokeChatInviteLink" => Ok(new JsonObject
+            {
+                ["invite_link"] = payload["invite_link"]?.DeepClone(), ["is_revoked"] = true, ["is_primary"] = false,
+                ["creates_join_request"] = false,
+            }),
             "sendMediaGroup" => Ok(new JsonArray(Enumerable.Range(0, payload["media"]?.AsArray().Count ?? 0)
                 .Select(_ => (JsonNode?)Sent(bot, method, payload)).ToArray())),
             "deleteMessages" or "deleteMessage" or "answerCallbackQuery" => Ok(Recorded(bot, method, payload)),
@@ -151,6 +202,91 @@ public sealed class FakeTelegram : HttpMessageHandler
         // Telegram forgets updates below the offset it was given.
         while (bot.Pending.TryPeek(out var head) && head["update_id"]!.GetValue<long>() < offset) bot.Pending.TryDequeue(out _);
         return Ok(result);
+    }
+
+    private FakeChat? FindChat(JsonObject payload)
+    {
+        var raw = payload["chat_id"];
+        if (raw is null) return null;
+        if (raw.GetValueKind() == JsonValueKind.Number) return _chats.GetValueOrDefault(raw.GetValue<long>());
+        var text = raw.GetValue<string>();
+        if (long.TryParse(text, out var id)) return _chats.GetValueOrDefault(id);
+        var username = text.TrimStart('@');
+        var found = _chats.Values.FirstOrDefault(c => string.Equals(c.Username, username, StringComparison.OrdinalIgnoreCase));
+        if (found is not null || !AcceptAnyToken) return found;
+
+        // Development: any public username is a channel where every bot is a full admin, so the panel can be tried out.
+        var title = string.Join(' ', username.Split('_', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+        var chat = AddChat(-1_000_000_000_000 - Random.Shared.NextInt64(1_000_000_000, 9_000_000_000), title, username,
+            members: Random.Shared.Next(800, 90_000));
+        chat.AnyBotIsAdmin = true;
+        return chat;
+    }
+
+    private static JsonObject? MemberEntry(FakeChat chat, FakeBot bot, long userId)
+    {
+        if (chat.Members.TryGetValue(userId, out var entry)) return entry;
+        if (userId == bot.Id && chat.AnyBotIsAdmin)
+            return new JsonObject
+            {
+                ["status"] = "administrator",
+                ["user"] = new JsonObject { ["id"] = bot.Id, ["is_bot"] = true, ["first_name"] = bot.Name },
+                ["can_invite_users"] = true, ["can_post_messages"] = true, ["can_delete_messages"] = true,
+            };
+        return null;
+    }
+
+    private static bool IsAdminIn(FakeChat chat, FakeBot bot) =>
+        MemberEntry(chat, bot, bot.Id)?["status"]?.GetValue<string>() is "administrator" or "creator";
+
+    private HttpResponseMessage GetChat(FakeBot bot, JsonObject payload)
+    {
+        var chat = FindChat(payload);
+        // Private chats are invisible to bots that aren't in them.
+        if (chat is null || (chat.Username is null && MemberEntry(chat, bot, bot.Id) is null))
+            return Error(400, "Bad Request: chat not found");
+        var info = new JsonObject { ["id"] = chat.Id, ["type"] = chat.Type, ["title"] = chat.Title };
+        if (chat.Username is not null) info["username"] = chat.Username;
+        if (chat.HasPhoto)
+            info["photo"] = new JsonObject
+            {
+                ["small_file_id"] = $"chatphoto-{chat.Id}-s", ["small_file_unique_id"] = $"cs{chat.Id}",
+                ["big_file_id"] = $"chatphoto-{chat.Id}-b", ["big_file_unique_id"] = $"cb{chat.Id}",
+            };
+        if (IsAdminIn(chat, bot)) info["invite_link"] = $"https://t.me/+primary{Math.Abs(chat.Id) % 100000}";
+        return Ok(info);
+    }
+
+    private HttpResponseMessage GetChatMember(FakeBot bot, JsonObject payload)
+    {
+        if (FindChat(payload) is not { } chat) return Error(400, "Bad Request: chat not found");
+        var userId = payload["user_id"]?.GetValue<long>() ?? 0;
+        if (userId != bot.Id && !IsAdminIn(chat, bot)) return Error(400, "Bad Request: member list is inaccessible");
+        var entry = MemberEntry(chat, bot, userId)?.DeepClone()
+            ?? new JsonObject
+            {
+                ["status"] = "left",
+                ["user"] = new JsonObject { ["id"] = userId, ["is_bot"] = userId == bot.Id, ["first_name"] = "Someone" },
+            };
+        return Ok(entry);
+    }
+
+    private HttpResponseMessage CreateInviteLink(FakeBot bot, JsonObject payload)
+    {
+        if (FindChat(payload) is not { } chat) return Error(400, "Bad Request: chat not found");
+        var rights = MemberEntry(chat, bot, bot.Id);
+        if (rights?["status"]?.GetValue<string>() is not ("administrator" or "creator") ||
+            rights["can_invite_users"]?.GetValue<bool>() != true)
+            return Error(400, "Bad Request: not enough rights to manage chat invite links");
+        var link = $"https://t.me/+{RandomSecret(16)}";
+        chat.InviteLinks.Enqueue(link);
+        return Ok(new JsonObject
+        {
+            ["invite_link"] = link, ["name"] = payload["name"]?.DeepClone(), ["creates_join_request"] = false,
+            ["is_primary"] = false, ["is_revoked"] = false,
+            ["creator"] = new JsonObject { ["id"] = bot.Id, ["is_bot"] = true, ["first_name"] = bot.Name },
+        });
     }
 
     private static HttpResponseMessage SetWebhook(FakeBot bot, JsonObject payload)
@@ -242,6 +378,22 @@ public sealed class FakeTelegram : HttpMessageHandler
 }
 
 public sealed record FakeCall(string Method, JsonObject Payload);
+
+public sealed class FakeChat(long id, string type, string title, string? username)
+{
+    public long Id { get; } = id;
+    public string Type { get; } = type;
+    public string Title { get; set; } = title;
+    public string? Username { get; set; } = username;
+    public int MemberCount { get; set; }
+    public bool HasPhoto { get; set; }
+
+    /// <summary>Development channels made up on the spot: every bot counts as a full admin.</summary>
+    public bool AnyBotIsAdmin { get; set; }
+
+    public ConcurrentDictionary<long, JsonObject> Members { get; } = new();
+    public ConcurrentQueue<string> InviteLinks { get; } = new();
+}
 
 public sealed record FakeSent(string Method, JsonObject Payload, long MessageId);
 
@@ -336,6 +488,54 @@ public static class Updates
                 ["new_chat_member"] = newMember,
             },
         };
+    }
+
+    private static long _nextCallbackId = 1;
+
+    /// <summary>Someone tapping an inline button (callback_data) under a message the bot sent them.</summary>
+    public static JsonObject Callback(long userId, string firstName, long messageId, string data) => new()
+    {
+        ["callback_query"] = new JsonObject
+        {
+            ["id"] = $"cb{Interlocked.Increment(ref _nextCallbackId)}",
+            ["from"] = User(userId, firstName),
+            ["message"] = new JsonObject
+            {
+                ["message_id"] = messageId,
+                ["chat"] = new JsonObject { ["id"] = userId, ["type"] = "private", ["first_name"] = firstName },
+                ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                ["text"] = "",
+            },
+            ["chat_instance"] = "fake",
+            ["data"] = data,
+        },
+    };
+
+    /// <summary>Someone's membership of a channel changing (only bots that are admins there get these).</summary>
+    public static JsonObject ChatMember(long chatId, long userId, string oldStatus, string newStatus, string title = "Channel",
+        string chatType = "channel") => new()
+    {
+        ["chat_member"] = new JsonObject
+        {
+            ["chat"] = new JsonObject { ["id"] = chatId, ["type"] = chatType, ["title"] = title },
+            ["from"] = User(userId, "Someone"),
+            ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            ["old_chat_member"] = new JsonObject { ["status"] = oldStatus, ["user"] = User(userId, "Someone") },
+            ["new_chat_member"] = new JsonObject { ["status"] = newStatus, ["user"] = User(userId, "Someone") },
+        },
+    };
+
+    /// <summary>A channel post someone forwarded to the bot.</summary>
+    public static JsonObject Forwarded(long userId, string firstName, long fromChatId, string title, string? username = null)
+    {
+        var update = PrivateText(userId, firstName, "A post from the channel");
+        var origin = new JsonObject { ["id"] = fromChatId, ["type"] = "channel", ["title"] = title };
+        if (username is not null) origin["username"] = username;
+        update["message"]!["forward_origin"] = new JsonObject
+        {
+            ["type"] = "channel", ["chat"] = origin, ["message_id"] = 42, ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        return update;
     }
 
     private static JsonObject User(long id, string firstName, string? lastName = null, string? username = null,

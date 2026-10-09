@@ -40,6 +40,9 @@ public sealed class Content
 
     public bool Active { get; set; } = true;
 
+    /// <summary>Whether visitors pass the gate first. Off for teasers and free samples.</summary>
+    public bool Gated { get; set; } = true;
+
     /// <summary>After this the link answers "not active any more".</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
 

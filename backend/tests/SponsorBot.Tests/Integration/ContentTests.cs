@@ -208,8 +208,8 @@ public class ContentTests : IAsyncLifetime
         _api.Telegram.QueueUpdate(_token, Updates.Start(901, "Leo", payload: "Ab3dEf7h"));
         _api.Telegram.QueueUpdate(_token, Updates.Start(903, "Kian", payload: "summerpromo"));
         await ApiFactory.Eventually(() => Task.FromResult(SentTo(Visitor).Any() && SentTo(901).Any()), "two refusals");
-        SentTo(Visitor).Single().Payload["text"]!.GetValue<string>().ShouldContain("isn't active");
-        SentTo(901).Single().Payload["text"]!.GetValue<string>().ShouldContain("isn't active");
+        SentTo(Visitor).Single().Payload["text"]!.GetValue<string>().ShouldContain("active any more");
+        SentTo(901).Single().Payload["text"]!.GetValue<string>().ShouldContain("active any more");
         await ApiFactory.Eventually(() => Task.FromResult(SentTo(903).Any()), "the promo visitor's welcome");
         SentTo(903).Single().Payload["text"]!.GetValue<string>().ShouldStartWith("Hi Kian!");
 

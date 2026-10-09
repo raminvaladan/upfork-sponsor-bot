@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Accounts;
 using SponsorBot.Core.Audit;
 using SponsorBot.Core.Bots;
+using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Core.Workspace;
@@ -41,6 +42,18 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
     public DbSet<UploaderInvite> UploaderInvites => Set<UploaderInvite>();
 
     public DbSet<UploadDraft> UploadDrafts => Set<UploadDraft>();
+
+    public DbSet<BotSettings> BotSettings => Set<BotSettings>();
+
+    public DbSet<Channel> Channels => Set<Channel>();
+
+    public DbSet<ChannelPhoto> ChannelPhotos => Set<ChannelPhoto>();
+
+    public DbSet<GateVisit> Gates => Set<GateVisit>();
+
+    public DbSet<ChannelJoin> ChannelJoins => Set<ChannelJoin>();
+
+    public DbSet<ChannelClaim> ChannelClaims => Set<ChannelClaim>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -226,6 +239,76 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.ToTable("upload_drafts");
             e.HasKey(x => new { x.BotId, x.UserId });
             e.Property(x => x.Items).HasColumnType("jsonb");
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<BotSettings>(e =>
+        {
+            e.ToTable("bot_settings");
+            e.HasKey(x => x.BotId);
+            e.Property(x => x.Order).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Regate).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Texts).HasColumnType("jsonb");
+            e.HasOne<Bot>().WithOne().HasForeignKey<BotSettings>(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Channel>(e =>
+        {
+            e.ToTable("channels");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BotId, x.ChatId }).IsUnique();
+            e.HasIndex(x => new { x.BotId, x.Position });
+            e.Property(x => x.Type).HasMaxLength(16);
+            e.Property(x => x.Title).HasMaxLength(256);
+            e.Property(x => x.Username).HasMaxLength(64);
+            e.Property(x => x.BotStatus).HasMaxLength(16);
+            e.Property(x => x.Health).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.HealthDetail).HasMaxLength(300);
+            e.Property(x => x.InviteLink).HasMaxLength(256);
+            e.Property(x => x.CustomJoinUrl).HasMaxLength(256);
+            e.Property(x => x.ButtonText).HasMaxLength(GateRules.MaxButtonText);
+            e.Ignore(x => x.JoinUrl);
+            e.Ignore(x => x.IsAdmin);
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChannelPhoto>(e =>
+        {
+            e.ToTable("channel_photos");
+            e.HasKey(x => x.ChannelId);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.HasOne<Channel>().WithOne().HasForeignKey<ChannelPhoto>(x => x.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<GateVisit>(e =>
+        {
+            e.ToTable("gates");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Source).HasMaxLength(32);
+            e.HasIndex(x => new { x.BotId, x.CreatedAt });
+            e.HasIndex(x => new { x.BotId, x.UserId, x.CreatedAt });
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Content>().WithMany().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChannelJoin>(e =>
+        {
+            e.ToTable("channel_joins");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ChannelId, x.At });
+            e.HasIndex(x => new { x.BotId, x.At });
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChannelClaim>(e =>
+        {
+            e.ToTable("channel_claims");
+            e.HasKey(x => x.Code);
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.Property(x => x.ChatTitle).HasMaxLength(256);
+            e.Property(x => x.ChatUsername).HasMaxLength(64);
+            e.Property(x => x.ChatType).HasMaxLength(16);
+            e.HasIndex(x => new { x.BotId, x.OpenedBy });
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 

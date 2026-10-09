@@ -19,6 +19,7 @@ export interface ContentRow {
   viewMode: ViewMode;
   viewSeconds: number | null;
   protect: boolean;
+  gated: boolean;
   active: boolean;
   expiresAt: string | null;
   available: boolean;

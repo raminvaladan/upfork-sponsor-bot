@@ -62,6 +62,12 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
                     await FailAsync(message, e.Description, retryAt: null, ct);
                     await MarkBlockedAsync(botId, message.ChatId, ct);
                 }
+                catch (TelegramException e) when (e.ErrorCode == 400 &&
+                    e.Description.Contains("message is not modified", StringComparison.OrdinalIgnoreCase))
+                {
+                    // An edit that changes nothing (a gate already showing the right buttons) is done, not failed.
+                    await MarkSentAsync(message.Id, "true", ct);
+                }
                 catch (TelegramException e) when (e.IsTransient && message.Attempts + 1 < MaxAttempts)
                 {
                     await FailAsync(message, e.Description, clock.GetUtcNow() + Backoff.After(message.Attempts + 1), ct);

@@ -14,6 +14,7 @@ using SponsorBot.Data;
 using SponsorBot.Host.Features.Account;
 using SponsorBot.Host.Features.Auth;
 using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Overview;
 using SponsorBot.Host.Features.Queue;
@@ -124,6 +125,11 @@ builder.Services.AddScoped<UpdateHandler>();
 builder.Services.AddScoped<BotService>();
 builder.Services.AddScoped<DeliveryService>();
 builder.Services.AddScoped<UploadDesk>();
+builder.Services.AddSingleton<Membership>();
+builder.Services.AddScoped<BotProfiles>();
+builder.Services.AddScoped<GateService>();
+builder.Services.AddScoped<ChannelService>();
+builder.Services.AddScoped<ChannelClaims>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -135,6 +141,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService<BotRunner>();
     builder.Services.AddHostedService<Janitor>();
     builder.Services.AddHostedService<DeletionSweeper>();
+    builder.Services.AddHostedService<ChannelWatch>();
 }
 
 var app = builder.Build();
@@ -185,6 +192,7 @@ if (role.ServesApi())
     api.MapBots();
     api.MapOverview();
     api.MapLibrary();
+    api.MapGate();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

@@ -75,12 +75,13 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
   const [seconds, setSeconds] = React.useState<number>(content.viewSeconds ?? 30 * 60);
   const [custom, setCustom] = React.useState(false);
   const [protect, setProtect] = React.useState(content.protect);
+  const [gated, setGated] = React.useState(content.gated);
   const [active, setActive] = React.useState(content.active);
   const [expiry, setExpiry] = React.useState("keep");
   const { data: page } = useContentPage({ bot: content.botId, q: "", category: null, state: "all", page: 1 });
 
   const save = useContentMutation<void>(() => {
-    const body: Record<string, unknown> = { title, category, viewMode: mode, viewSeconds: mode === "timed" ? seconds : null, protect, active };
+    const body: Record<string, unknown> = { title, category, viewMode: mode, viewSeconds: mode === "timed" ? seconds : null, protect, gated, active };
     if (expiry === "never") body.clearExpiry = true;
     else if (expiry !== "keep") body.expiresAt = new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
     return api<ContentRow>(`/content/${content.id}`, { method: "PUT", body });
@@ -93,6 +94,7 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
     mode !== content.viewMode ||
     (mode === "timed" && seconds !== content.viewSeconds) ||
     protect !== content.protect ||
+    gated !== content.gated ||
     active !== content.active ||
     expiry !== "keep";
 
@@ -198,6 +200,11 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
         <FieldRow label="Protection" description="Telegram hides Forward and Save for these files. Screenshots are up to the phone.">
           <label className="flex items-center gap-3 text-[13.5px]">
             <Switch checked={protect} onCheckedChange={setProtect} /> Stop forwarding and saving
+          </label>
+        </FieldRow>
+        <FieldRow label="Gate" description="Off for teasers and free samples: anyone who opens the link gets it, without joining.">
+          <label className="flex items-center gap-3 text-[13.5px]">
+            <Switch checked={gated} onCheckedChange={setGated} /> Visitors join the channels first
           </label>
         </FieldRow>
         <FieldRow label="Link" description="Switched off, the link answers that it isn't active any more.">
@@ -434,6 +441,7 @@ export function ContentDetailView({ id }: { id: string }) {
                 <Lock /> Protected
               </Badge>
             )}
+            {!c.gated && <Badge tone="violet">No gate</Badge>}
           </>
         }
         title={
@@ -488,7 +496,7 @@ export function ContentDetailView({ id }: { id: string }) {
       <PageSection>
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 content-start gap-8">
-            <Settings key={`${c.id}-${c.title}-${c.viewMode}-${c.viewSeconds}-${c.protect}-${c.active}-${c.category}-${c.expiresAt}`} content={c} canManage={canManage} timeZone={me.workspace.timeZone} />
+            <Settings key={`${c.id}-${c.title}-${c.viewMode}-${c.viewSeconds}-${c.protect}-${c.gated}-${c.active}-${c.category}-${c.expiresAt}`} content={c} canManage={canManage} timeZone={me.workspace.timeZone} />
             <Items detail={detail} />
           </div>
           <div className="relative min-w-0 self-start border border-border">

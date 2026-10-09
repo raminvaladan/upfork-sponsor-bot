@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-09 (end of the first session)
+## State on 2026-10-09 (end of the second session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -12,46 +12,52 @@ details and what each delivered, is in [plan.md](plan.md).
 | 2     | Bots (tokens, intake, queues, fake Telegram)      | Done, tested live        | `9bd8ce1` |
 | —     | Live-test fixes: no tokens in logs, warm sends    | Done                     | `d19801f`, `f56ddcc`, `fb68abe` |
 | 3     | Content (uploads, links, delivery, timed views)   | Done, **not tested live** | `fd4a358` |
-| 4     | Channels and the forced-join gate                 | **Next**                 |           |
-| 5–12  | Campaigns, ad shop ×3, statistics, users and broadcasts, team and security, scale and ship | To do | |
+| 4     | Channels and the forced-join gate                 | Done, **not tested live** | see `git log` |
+| 5     | Sponsor campaigns                                 | **Next**                 |           |
+| 6–12  | Ad shop ×3, statistics, users and broadcasts, team and security, scale and ship | To do | |
 
-The backend has 115 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 171 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 4". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 5". Before writing code:
 
-1. Read the phase 4 section of [plan.md](plan.md), then the "What phase 4 needs to know" list below.
+1. Read the phase 5 section of [plan.md](plan.md), then the "What phase 5 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 4 needs to know (learned so far)
+### What phase 5 needs to know (learned so far)
 
-- **The bot must be an admin of a sponsor channel to check membership.** `getChatMember` only works reliably when the
-  bot is an administrator. Phase 4's "add channel" must call `getChat` and `getChatMember(bot)`, then show exactly which
-  right is missing. The right that matters is `can_invite_users`.
-- **Telegram doesn't report channels the bot became admin of before it was connected.** `bot_chats` only fills from
-  `my_chat_member` updates after connection. So channels are added by `@username`, an invite link or a forwarded post,
-  and the live check is the source of truth. `bot_chats` is only a convenience list.
-- **`callback_query` updates already arrive, are stored, and are marked done with no action** (`UpdateHandler`). The gate's
-  "I've joined" button is the first callback to handle. Answer every callback with `answerCallbackQuery` through the
-  outbox (the per-chat limit skips it), or Telegram shows a spinner.
-- **The gate goes in front of `DeliveryService.DeliverAsync`.** Today a `/start <code>` delivers immediately. Phase 4
-  checks the required channels first, shows only the missing ones, then delivers.
-- **Bot texts are constants in `BotTexts.cs`.** Phase 4 makes them editable per bot (welcome, gate, not-available,
-  timed note) with variables and a live Telegram-style preview.
-- **The test channel** is @upfork_sponsor ("Upfork Sponsor", id -1004469119378). Both test bots are admins there with
-  invite, post and delete rights. Use it for the live gate test: someone not in the channel opens a link, gets the
-  gate, joins, taps "I've joined", and receives the file.
+- **A campaign is a gate channel with terms.** Channels already live in `channels` (one row per bot), with health,
+  pinning, order and a per-bot invite link named "Gate · @bot". A campaign should point at a channel row (or several,
+  one per bot it runs on) rather than keep its own copy of the chat.
+- **Attribution needs one invite link per campaign.** Today each channel has a single bot-made link. Phase 5 creates a
+  named link per campaign (`createChatInviteLink`, name ≤ 32 characters) and uses it as that channel's join URL while
+  the campaign runs. `ChannelService.EnsureInviteLinkAsync` is the place it's made now.
+- **`chat_member` updates are already handled** in `GateService.OnChatMemberAsync`: joins warm the membership cache,
+  leaves clear it and drive re-gating. The update carries `invite_link` when someone joined through one, which is how
+  a join gets credited to a campaign. `channel_joins` already records joins the gate caused (with the gate id).
+- **`chat_join_request` updates arrive and are stored but not handled.** Channels with join-request links can be in
+  the gate, but a pending request doesn't count as joined yet. Phase 5 should decide: approve automatically, or count
+  a request as joined for the gate.
+- **The watchdog is half there.** Health flips at once on `my_chat_member` and on failed checks, and `ChannelWatch`
+  re-checks every 3 hours. Phase 5 adds pausing the campaign and an alert in the panel when a channel stops being
+  ready.
+- **The gate picks channels in `GateRules.Pick`** (pinned first, then "per visit" by in-order, spread or random).
+  Campaign priority and "least progress first" belong there.
+- **Stats already kept:** `gates` (who was asked to join what, kept 90 days) and `channel_joins` (kept for good). The
+  sponsor report can be built on them plus per-campaign leaves.
 
 ## Not done yet, or waiting on Ramin
 
-- **Phase 3 live test.** It's waiting on the internet and VPN, and on Ramin sending the file from his own account:
-  1. In the panel, Content → "Invite an uploader to @Upfork_sponser_bot".
-  2. Open the link in Telegram and tap Start.
-  3. Send the bot a short video. The bot answers with the link and a post.
-  4. Forward the post to @upfork_sponsor and tap Watch. The video should arrive protected.
-  5. Optional: set "Disappears → 5 min" on that content and check that it is deleted.
+- **Live tests, both waiting on the VPN** (start `sponsorbot-api-live`, then):
+  - *Phase 3, content:* in the panel, Content → "Invite an uploader to @Upfork_sponser_bot"; open the link in Telegram
+    and tap Start; send the bot a short video; it answers with the link and a post.
+  - *Phase 4, the gate:* Channels → Add a channel → `@upfork_sponsor` (both bots are admins there). Then, from a
+    Telegram account that is **not** in the channel, open the content link: the gate should list Upfork Sponsor with a
+    Join button. Tap "I've joined" before joining (a pop-up), join, tap again: the gate disappears and the video
+    arrives. Optional: Settings → "When someone leaves" → Remove files, then leave the channel: the video is deleted
+    and a reminder arrives.
 - **Rotate the two test tokens.** Both appeared in a dev log before `d19801f`. Ramin should `/revoke` them in
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
 - **Docker compose has never been run** (this laptop has no Docker). That's phase 12, on a server outside Iran, where
@@ -67,28 +73,31 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 | --- | --- |
 | Dev database | `pwsh scripts/dev-db.ps1`: PostgreSQL 18 on port 5434, data in `C:\Ramin\upfork-sponsor-bot\dev-db` |
 | API, fake Telegram | launch config `sponsorbot-api` (port 5470): simulated visitors, demo tokens in the connect dialog |
+| API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, five channels and two weeks of gate history |
 | API, real Telegram | launch config `sponsorbot-api-live`: needs Ramin's system-wide VPN (X-VPN) on, because Telegram is blocked from Iran |
 | Panel | launch config `sponsorbot-panel` (port 4700), proxies `/api` to 5470 |
-| Panel sign-in | `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo |
+| Panel sign-in | `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo (the same account in both databases) |
 | Test bots and TronGrid key | `C:\Ramin\upfork-sponsor-bot\telegram_bot.txt` and `tron_api.txt`, outside the repo. Never print them. |
 
-The dev database holds the two real test bots in polling mode, and Ramin's own /start as their first person. The launch
-configs live in the UpFork repo's `.claude/launch.json` (feat/next).
+The main dev database holds only the two real test bots in polling mode and Ramin's own /start; keep fake traffic out
+of it (use the demo launch config for screenshots). The launch configs live in the UpFork repo's `.claude/launch.json`
+(feat/next).
 
-## Lessons from this session
+## Lessons so far
 
-- **Tests while the API runs:** a running host locks its DLLs. Build the tests elsewhere:
+- **Tests while the API runs:** a running host locks its DLLs. Stop it, or build the tests elsewhere:
   `dotnet test backend/SponsorBot.slnx --artifacts-path <scratch folder>`.
 - **Desktop screenshots:** the preview pane is only 640 px wide, and emulating a larger size just crops it. Use
   headless Chrome through `puppeteer-core` from `C:\Ramin\irinlayer\irinlayer\builder\node_modules`, at 1440 px and
   390 px, light and dark. In Git Bash set `MSYS_NO_PATHCONV=1`, or "/" arguments turn into Windows paths.
-- **Shell quoting:** bash heredocs that contain apostrophes can break the tool's shell. Write edits as a Python script
-  with the file tool, then run it.
+- **Shell quoting:** bash heredocs that contain apostrophes, or `\n` inside Python strings, can break the tool's
+  shell. Write edits as a Python script with the file tool, then run it.
+- **Raw SQL with `unnest`:** `FROM gates, unnest(...) AS id` makes `id` ambiguous; name the column
+  (`AS m(channel_id)`).
 - **Telegram from Iran:** blocked without the VPN. The UpFork server has `AllowTcpForwarding no` on purpose, so don't
   tunnel through it; one-off read-only checks over `ssh upfork` are fine. TronGrid answers directly from Iran.
-- **Security, already fixed:**
-  - HttpClient's default logging wrote Bot API URLs, and with them tokens, to the log. The Telegram client now has
-    `RemoveAllLoggers()`, and a test fails if a token reaches any log line.
-  - Keep both protections when adding new HTTP clients for the Telegram client: no request logging, and the log test.
+- **Security, already fixed:** HttpClient's default logging wrote Bot API URLs, and with them tokens, to the log. The
+  Telegram client has `RemoveAllLoggers()`, and a test fails if a token reaches any log line. Keep both when adding
+  HTTP clients for Telegram.
 - **Live latency:** a cold TLS connection to Telegram costs ~2.5 s through the VPN. Senders warm up with `getMe`, and
   connections stay open for 15 minutes.

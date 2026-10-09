@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SponsorBot.Core.Bots;
+using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Telegram;
@@ -12,12 +15,13 @@ namespace SponsorBot.Host.Features.Bots;
 public sealed record ClaimedUpdate(long Id, Guid BotId, long UpdateId, string Kind, long ChatKey, string Payload, int Attempts);
 
 /// <summary>
-/// What a bot does with each update: remember who started it, hand out content from links, let uploaders add content,
-/// and keep track of who blocked it and which channels it was added to. Phase 4 puts the gate in front of delivery;
-/// later phases hang the ad shop off the same switch. Everything one update does is saved together, or not at all.
+/// What a bot does with each update: remember who started it, hand out content from links behind the gate, let
+/// uploaders add content, and keep track of who blocked it, which channels it was added to, and who left a gate
+/// channel. Later phases hang the ad shop off the same switch. Everything one update does is saved together, or not
+/// at all.
 /// </summary>
 public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, DeliveryService delivery, UploadDesk uploads,
-    TimeProvider clock)
+    GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, TimeProvider clock)
 {
     public async Task HandleAsync(ClaimedUpdate claimed, CancellationToken ct)
     {
@@ -31,11 +35,17 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
             case "message" when update.Message is { } message:
                 await OnMessageAsync(claimed.BotId, message, raw.RootElement.GetProperty("message"), ct);
                 break;
+            case "callback_query" when update.CallbackQuery is { } query:
+                if (await gate.OnCallbackAsync(claimed.BotId, query, ct) is { } passed)
+                    await delivery.DeliverAfterGateAsync(passed, query.From, ct);
+                break;
             case "my_chat_member" when update.MyChatMember is { } change:
                 await OnMyChatMemberAsync(claimed.BotId, change, ct);
                 break;
-            // callback_query (phase 4), chat_member and chat_join_request (phase 5) already arrive and are kept;
-            // until those phases they are marked done without action.
+            case "chat_member" when update.ChatMember is { } change:
+                await gate.OnChatMemberAsync(claimed.BotId, change, ct);
+                break;
+            // chat_join_request (phase 5) already arrives and is kept; until then it's marked done without action.
         }
 
         await db.SaveChangesAsync(ct);
@@ -50,24 +60,32 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
         var isStart = StartCommand.TryParse(message.Text, out var payload);
         var at = FromUnix(message.Date);
         var isInvite = payload?.StartsWith(ContentRules.InvitePrefix, StringComparison.Ordinal) == true;
-        await RememberUserAsync(botId, from, at, isInvite ? null : payload, isStart ? 1 : 0, ct);
+        var isClaim = payload?.StartsWith(ChannelClaim.Prefix, StringComparison.Ordinal) == true;
+        await RememberUserAsync(botId, from, at, isInvite || isClaim ? null : payload, isStart ? 1 : 0, ct);
         var botUsername = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleAsync(ct);
 
         if (isStart)
         {
             if (isInvite)
                 await uploads.ClaimAsync(botId, botUsername, from, payload!, ct);
+            else if (isClaim)
+                await claims.OpenAsync(botId, from, payload!, ct);
             else if (ContentRules.TryParseLink(payload, out var code, out var source) &&
-                     await delivery.DeliverAsync(botId, from.Id, code, source, ct))
+                     await delivery.OpenAsync(botId, from, code, source, ct))
             {
             }
             else if (await uploads.IsUploaderAsync(botId, from.Id, ct))
                 uploads.SendHelp(botId, botUsername, from.Id);
             else
-                outbox.SendMessage(botId, from.Id, BotTexts.Fill(BotTexts.Welcome, from.FirstName),
-                    OutboxPriority.Interactive, "welcome");
+            {
+                var profile = await profiles.GetAsync(botId, ct);
+                outbox.SendHtml(botId, from.Id, profile.For(from, MessageTexts.Welcome), OutboxPriority.Interactive, "welcome");
+            }
             return;
         }
+
+        // A post forwarded to add a private channel from the panel.
+        if (await claims.TakeForwardAsync(botId, from, raw, ct)) return;
 
         // Anything else matters only from uploaders: files become content. Others' messages are just remembered.
         if (await uploads.IsUploaderAsync(botId, from.Id, ct))
@@ -127,6 +145,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 can_post_messages = excluded.can_post_messages, can_delete_messages = excluded.can_delete_messages,
                 updated_at = excluded.updated_at
             """, ct);
+
+        // A gate channel follows the bot's rights at once: lost admin rights stop the gate there, new ones start it.
+        await channels.OnBotRightsChangedAsync(botId, change, ct);
     }
 
     private static DateTimeOffset FromUnix(long seconds) => DateTimeOffset.FromUnixTimeSeconds(seconds);

@@ -63,7 +63,7 @@ export function PasswordInput(props: Omit<InputProps, "type" | "trailing">) {
   );
 }
 
-export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   const field = useField();
   return (
     <textarea className={cn(fieldControl, "min-h-24 px-3 py-2.5 leading-relaxed", className)} {...field} {...props} />

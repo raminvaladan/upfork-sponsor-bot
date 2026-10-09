@@ -362,6 +362,355 @@ namespace SponsorBot.Data.Migrations
                     b.ToTable("bot_users", (string)null);
                 });
 
+            modelBuilder.Entity("SponsorBot.Core.Gating.BotSettings", b =>
+                {
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<bool>("GateOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gate_on");
+
+                    b.Property<string>("Order")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("order");
+
+                    b.Property<int?>("PerVisit")
+                        .HasColumnType("integer")
+                        .HasColumnName("per_visit");
+
+                    b.Property<string>("Regate")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("regate");
+
+                    b.Property<int>("RegateHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("regate_hours");
+
+                    b.Property<string>("Texts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("texts");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("BotId")
+                        .HasName("pk_bot_settings");
+
+                    b.ToTable("bot_settings", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.Channel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<string>("BotStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("bot_status");
+
+                    b.Property<string>("ButtonText")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("button_text");
+
+                    b.Property<bool>("CanDeleteMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_delete_messages");
+
+                    b.Property<bool>("CanInviteUsers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_invite_users");
+
+                    b.Property<bool>("CanPostMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_post_messages");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_id");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("CustomJoinUrl")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("custom_join_url");
+
+                    b.Property<bool>("HasPhoto")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_photo");
+
+                    b.Property<string>("Health")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("health");
+
+                    b.Property<string>("HealthDetail")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("health_detail");
+
+                    b.Property<bool>("InGate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("in_gate");
+
+                    b.Property<string>("InviteLink")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("invite_link");
+
+                    b.Property<int?>("MemberCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("member_count");
+
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pinned");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channels");
+
+                    b.HasIndex("BotId", "ChatId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_channels_bot_id_chat_id");
+
+                    b.HasIndex("BotId", "Position")
+                        .HasDatabaseName("ix_channels_bot_id_position");
+
+                    b.ToTable("channels", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelClaim", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<long?>("ChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_id");
+
+                    b.Property<string>("ChatTitle")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("chat_title");
+
+                    b.Property<string>("ChatType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("chat_type");
+
+                    b.Property<string>("ChatUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("chat_username");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<long?>("OpenedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("opened_by");
+
+                    b.HasKey("Code")
+                        .HasName("pk_channel_claims");
+
+                    b.HasIndex("BotId", "OpenedBy")
+                        .HasDatabaseName("ix_channel_claims_bot_id_opened_by");
+
+                    b.ToTable("channel_claims", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelJoin", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<long?>("GateId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("gate_id");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_joins");
+
+                    b.HasIndex("BotId", "At")
+                        .HasDatabaseName("ix_channel_joins_bot_id_at");
+
+                    b.HasIndex("ChannelId", "At")
+                        .HasDatabaseName("ix_channel_joins_channel_id_at");
+
+                    b.ToTable("channel_joins", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelPhoto", b =>
+                {
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ChannelId")
+                        .HasName("pk_channel_photos");
+
+                    b.ToTable("channel_photos", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.GateVisit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.PrimitiveCollection<Guid[]>("ChannelIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("channel_ids");
+
+                    b.Property<int>("Checks")
+                        .HasColumnType("integer")
+                        .HasColumnName("checks");
+
+                    b.Property<Guid>("ContentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("content_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.PrimitiveCollection<Guid[]>("MissingAtStart")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("missing_at_start");
+
+                    b.Property<DateTimeOffset?>("PassedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("passed_at");
+
+                    b.PrimitiveCollection<Guid[]>("Shown")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("shown");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gates");
+
+                    b.HasIndex("ContentId")
+                        .HasDatabaseName("ix_gates_content_id");
+
+                    b.HasIndex("BotId", "CreatedAt")
+                        .HasDatabaseName("ix_gates_bot_id_created_at");
+
+                    b.HasIndex("BotId", "UserId", "CreatedAt")
+                        .HasDatabaseName("ix_gates_bot_id_user_id_created_at");
+
+                    b.ToTable("gates", (string)null);
+                });
+
             modelBuilder.Entity("SponsorBot.Core.Library.Content", b =>
                 {
                     b.Property<Guid>("Id")
@@ -395,6 +744,10 @@ namespace SponsorBot.Data.Migrations
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<bool>("Gated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gated");
 
                     b.Property<int>("ItemCount")
                         .HasColumnType("integer")
@@ -912,6 +1265,73 @@ namespace SponsorBot.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_bot_users_bots_bot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.BotSettings", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithOne()
+                        .HasForeignKey("SponsorBot.Core.Gating.BotSettings", "BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_bot_settings_bots_bot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.Channel", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channels_bots_bot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelClaim", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_claims_bots_bot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelJoin", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Gating.Channel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_joins_channels_channel_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.ChannelPhoto", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Gating.Channel", null)
+                        .WithOne()
+                        .HasForeignKey("SponsorBot.Core.Gating.ChannelPhoto", "ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_photos_channels_channel_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Gating.GateVisit", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gates_bots_bot_id");
+
+                    b.HasOne("SponsorBot.Core.Library.Content", null)
+                        .WithMany()
+                        .HasForeignKey("ContentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gates_contents_content_id");
                 });
 
             modelBuilder.Entity("SponsorBot.Core.Library.Content", b =>

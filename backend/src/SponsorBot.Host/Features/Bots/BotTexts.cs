@@ -3,23 +3,12 @@ using System.Net;
 namespace SponsorBot.Host.Features.Bots;
 
 /// <summary>
-/// What a bot says by default. Phase 4 makes every text editable per bot, in any language; these stay as the
-/// starting point. Texts sent as HTML escape whatever came from people with <see cref="H"/>.
+/// What a bot says to its uploaders, who are the owner's own team. What it says to visitors is editable per bot and
+/// lives in <see cref="SponsorBot.Core.Bots.MessageTexts"/>. Texts sent as HTML escape whatever came from people with
+/// <see cref="H"/>.
 /// </summary>
 public static class BotTexts
 {
-    public const string Welcome =
-        "Hi {first_name}!\n\nThis bot hands out the files posted in its channels. Tap a post's Watch button and the file arrives right here.";
-
-    public const string NotAvailable =
-        "This link isn't active any more. Check the channel for a newer post.";
-
-    public static string TimedNote(string duration) =>
-        $"⏳ This disappears in <b>{H(duration)}</b>. Watch it now.";
-
-    public static string Fill(string template, string firstName) =>
-        template.Replace("{first_name}", firstName, StringComparison.Ordinal);
-
     /// <summary>Escapes text for Telegram's HTML parse mode.</summary>
     public static string H(string? text) => WebUtility.HtmlEncode(text ?? "");
 

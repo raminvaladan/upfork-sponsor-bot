@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Bots;
+using SponsorBot.Core.Gating;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Workspace;
 
@@ -8,7 +9,8 @@ namespace SponsorBot.Host.Features.Overview;
 public sealed record DayCount(DateOnly Day, int Count);
 
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
-    int Contents, int DeliveriesToday, IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay);
+    int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, IReadOnlyList<DayCount> NewUsersByDay,
+    IReadOnlyList<DayCount> DeliveriesByDay);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -38,10 +40,14 @@ public static class OverviewEndpoints
 
             var deliveries = db.Deliveries.AsNoTracking();
             var contents = db.Contents.AsNoTracking();
+            var channels = db.Channels.AsNoTracking().Where(c => c.InGate && c.Health == ChannelHealth.Ready);
+            var joins = db.ChannelJoins.AsNoTracking();
             if (bot is { } b)
             {
                 deliveries = deliveries.Where(d => d.BotId == b);
                 contents = contents.Where(c => c.BotId == b);
+                channels = channels.Where(c => c.BotId == b);
+                joins = joins.Where(j => j.BotId == b);
             }
 
             var newPerDay = bot is { } id
@@ -70,6 +76,8 @@ public static class OverviewEndpoints
                 totals?.Total ?? 0, totals?.New ?? 0, totals?.Blocked ?? 0,
                 await contents.CountAsync(ct),
                 await deliveries.CountAsync(d => d.CreatedAt >= today, ct),
+                await channels.CountAsync(ct),
+                await joins.CountAsync(j => j.At >= today, ct),
                 FillDays(newPerDay, zone, now),
                 FillDays(deliveredPerDay, zone, now)));
         });

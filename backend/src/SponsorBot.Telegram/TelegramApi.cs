@@ -80,6 +80,32 @@ public sealed partial class TelegramApi(HttpClient http, TelegramOptions options
     public Task<TgFile> GetFileAsync(string token, string fileId, CancellationToken ct) =>
         CallAsync<TgFile>(token, "getFile", new JsonObject { ["file_id"] = fileId }, ct);
 
+    /// <summary>A chat by "@username" or numeric id.</summary>
+    public Task<TgChatFullInfo> GetChatAsync(string token, string chatId, CancellationToken ct) =>
+        CallAsync<TgChatFullInfo>(token, "getChat", new JsonObject { ["chat_id"] = ChatIdNode(chatId) }, ct);
+
+    /// <summary>Someone's membership of a chat. About other people, only reliable when the bot is an admin there.</summary>
+    public Task<TgChatMember> GetChatMemberAsync(string token, long chatId, long userId, CancellationToken ct) =>
+        CallAsync<TgChatMember>(token, "getChatMember", new JsonObject { ["chat_id"] = chatId, ["user_id"] = userId }, ct);
+
+    public Task<int> GetChatMemberCountAsync(string token, long chatId, CancellationToken ct) =>
+        CallAsync<int>(token, "getChatMemberCount", new JsonObject { ["chat_id"] = chatId }, ct);
+
+    /// <summary>A new invite link with a name of up to 32 characters. Needs the "invite users" right.</summary>
+    public Task<TgChatInviteLink> CreateChatInviteLinkAsync(string token, long chatId, string name, CancellationToken ct) =>
+        CallAsync<TgChatInviteLink>(token, "createChatInviteLink", new JsonObject
+        {
+            ["chat_id"] = chatId,
+            ["name"] = name.Length <= 32 ? name : name[..32],
+        }, ct);
+
+    public Task RevokeChatInviteLinkAsync(string token, long chatId, string inviteLink, CancellationToken ct) =>
+        CallAsync<TgChatInviteLink>(token, "revokeChatInviteLink",
+            new JsonObject { ["chat_id"] = chatId, ["invite_link"] = inviteLink }, ct);
+
+    private static JsonNode ChatIdNode(string chatId) =>
+        long.TryParse(chatId, out var id) ? JsonValue.Create(id) : JsonValue.Create(chatId);
+
     /// <summary>Downloads a file Telegram has already prepared with getFile (bots may download up to 20 MB).</summary>
     public async Task<byte[]> DownloadFileAsync(string token, string filePath, long maxBytes, CancellationToken ct)
     {

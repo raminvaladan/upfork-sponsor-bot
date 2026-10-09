@@ -3,14 +3,16 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Copy,
   ExternalLink,
   KeyRound,
-  Megaphone,
+  MessageSquareText,
   MoreHorizontal,
   Pause,
   Play,
   Radio,
+  RadioTower,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -50,7 +52,10 @@ import {
 import { count, relativeTime, shortDate } from "@/lib/format";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { ChannelAvatar } from "@/components/channels/channel-avatar";
 import { UploadersCell } from "@/components/content/uploaders";
+import { useBotScope } from "@/lib/bot-scope";
+import { healthLabels, healthTones, useChannels } from "@/lib/channels";
 import { BotAvatar } from "./bot-avatar";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
@@ -227,42 +232,58 @@ function QueueCell({ detail, canManage }: { detail: BotDetail; canManage: boolea
   );
 }
 
-function ChannelsCell({ detail }: { detail: BotDetail }) {
+function GateCell({ bot }: { bot: BotSummary }) {
+  const { data } = useChannels(bot.id);
+  const { setBotId } = useBotScope();
+  const router = useRouter();
+  const channels = data?.channels ?? [];
+  const arrange = () => {
+    setBotId(bot.id);
+    router.push("/channels");
+  };
   return (
-    <Cell title="Channels and groups">
-      {detail.chats.length === 0 ? (
+    <Cell
+      title="Gate"
+      aside={
+        <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={arrange}>
+          <RadioTower /> Arrange
+        </Button>
+      }
+    >
+      {!data ? (
+        <Skeleton className="h-12" />
+      ) : channels.length === 0 ? (
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Channels and groups @{detail.bot.username} joins from now on show up here, with its rights. Telegram doesn’t
-          report earlier ones, so phase 4 adds those by @username.
+          No channels yet, so links hand out content straight away. Add your channel and your sponsors’ to make visitors join
+          first.
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {detail.chats.map((chat) => (
-            <li key={chat.chatId} className="flex items-center gap-3 py-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground [&_svg]:size-4">
-                {chat.type === "channel" ? <Megaphone /> : <UsersIcon />}
-              </span>
+          {channels.map((channel) => (
+            <li key={channel.id} className={cn("flex items-center gap-3 py-2.5", !channel.inGate && "opacity-60")}>
+              <ChannelAvatar channel={channel} size={28} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-medium">{chat.title ?? `Chat ${chat.chatId}`}</div>
-                <div className="truncate font-mono text-[11.5px] text-muted-foreground">
-                  {chat.username ? `@${chat.username}` : chat.chatId} · {chat.type}
+                <div className="truncate text-[13.5px] font-medium">{channel.title}</div>
+                <div className="truncate text-[11.5px] text-muted-foreground">
+                  {channel.inGate ? healthLabels[channel.health] : "Switched off"} · {count(channel.joinsWeek)} joined in 7 days
                 </div>
               </div>
-              {chat.botStatus === "administrator" || chat.botStatus === "creator" ? (
-                <Tooltip content={chat.canInviteUsers ? "Admin with the right to invite users: ready for sponsor checks." : "Admin, but without the right to invite users."}>
-                  <span>
-                    <Badge tone={chat.canInviteUsers ? "green" : "amber"} dot>
-                      Admin
-                    </Badge>
-                  </span>
-                </Tooltip>
-              ) : (
-                <Badge tone="neutral">{chat.botStatus === "member" ? "Member" : "Removed"}</Badge>
-              )}
+              <StatusDot tone={channel.inGate ? healthTones[channel.health] : "neutral"} />
             </li>
           ))}
         </ul>
       )}
+      <Link
+        href={`/bots/${bot.id}/messages`}
+        className="focus-ring mt-4 flex items-center gap-3 rounded-xl border border-border px-3.5 py-3 transition-colors hover:bg-muted/60"
+      >
+        <MessageSquareText className="size-4 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13.5px] font-medium">Messages</span>
+          <span className="block text-[12px] text-muted-foreground">What @{bot.username} says, in any language</span>
+        </span>
+        <ArrowRight className="size-4 text-subtle" />
+      </Link>
     </Cell>
   );
 }
@@ -536,6 +557,11 @@ export function BotDetailView({ id }: { id: string }) {
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end" className="w-[248px]">
+                  <MenuItem asChild>
+                    <Link href={`/bots/${bot.id}/messages`}>
+                      <MessageSquareText /> Edit messages
+                    </Link>
+                  </MenuItem>
                   <MenuItem onSelect={() => run("refresh", "Name and photo read again from Telegram")}>
                     <RefreshCw /> Read name and photo again
                   </MenuItem>
@@ -614,7 +640,7 @@ export function BotDetailView({ id }: { id: string }) {
               <ConnectionCell detail={detail} />
               <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canManage} />
               <QueueCell detail={detail} canManage={canManage} />
-              <ChannelsCell detail={detail} />
+              <GateCell bot={bot} />
             </div>
           </div>
         </div>

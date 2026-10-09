@@ -9,7 +9,7 @@ namespace SponsorBot.Host.Features.Library;
 
 public sealed record ContentRow(Guid Id, Guid BotId, string BotUsername, string Code, string Link, string Title,
     string? Category, string Kind, int ItemCount, long TotalBytes, ViewMode ViewMode, int? ViewSeconds, bool Protect,
-    bool Active, DateTimeOffset? ExpiresAt, bool Available, DateTimeOffset CreatedAt, int Deliveries,
+    bool Gated, bool Active, DateTimeOffset? ExpiresAt, bool Available, DateTimeOffset CreatedAt, int Deliveries,
     DateTimeOffset? LastDeliveredAt);
 
 public sealed record ContentPage(IReadOnlyList<ContentRow> Items, int Total, int Page, int PageSize,
@@ -25,7 +25,7 @@ public sealed record ContentDetail(ContentRow Content, IReadOnlyList<ItemRow> It
 public sealed record SourceCount(string Source, int Count);
 
 public sealed record ContentUpdate(string? Title, string? Category, ViewMode? ViewMode, int? ViewSeconds, bool? Protect,
-    bool? Active, DateTimeOffset? ExpiresAt, bool ClearExpiry);
+    bool? Gated, bool? Active, DateTimeOffset? ExpiresAt, bool ClearExpiry);
 
 public sealed record UploaderRow(long UserId, string Name, string? Username, DateTimeOffset AddedAt);
 
@@ -187,12 +187,13 @@ public static class LibraryEndpoints
                 ? $"Keep it under {ContentRules.MaxCategoryLength} characters." : null);
         if (errors.Any) return errors.ToResult();
 
-        var before = new { content.Title, content.Category, content.ViewMode, content.ViewSeconds, content.Protect, content.Active, content.ExpiresAt };
+        var before = new { content.Title, content.Category, content.ViewMode, content.ViewSeconds, content.Protect, content.Gated, content.Active, content.ExpiresAt };
         content.Title = title.Trim();
         content.Category = category;
         content.ViewMode = mode;
         content.ViewSeconds = seconds;
         content.Protect = request.Protect ?? content.Protect;
+        content.Gated = request.Gated ?? content.Gated;
         content.Active = request.Active ?? content.Active;
         if (request.ClearExpiry) content.ExpiresAt = null;
         else if (request.ExpiresAt is { } expires) content.ExpiresAt = expires.ToUniversalTime();
@@ -200,7 +201,7 @@ public static class LibraryEndpoints
         Audit.Add(db, http, clock, "content.update", target: id.ToString(), data: new
         {
             before,
-            after = new { content.Title, content.Category, content.ViewMode, content.ViewSeconds, content.Protect, content.Active, content.ExpiresAt },
+            after = new { content.Title, content.Category, content.ViewMode, content.ViewSeconds, content.Protect, content.Gated, content.Active, content.ExpiresAt },
         });
         await db.SaveChangesAsync(ct);
         return Results.Ok((await RowsAsync(db, [content], clock.GetUtcNow(), ct))[0]);
@@ -221,7 +222,7 @@ public static class LibraryEndpoints
             var username = usernames.GetValueOrDefault(c.BotId, "");
             stats.TryGetValue(c.Id, out var s);
             return new ContentRow(c.Id, c.BotId, username, c.Code, UploadDesk.LinkFor(username, c.Code), c.Title,
-                c.Category, c.Kind, c.ItemCount, c.TotalBytes, c.ViewMode, c.ViewSeconds, c.Protect, c.Active,
+                c.Category, c.Kind, c.ItemCount, c.TotalBytes, c.ViewMode, c.ViewSeconds, c.Protect, c.Gated, c.Active,
                 c.ExpiresAt, c.IsAvailable(now), c.CreatedAt, s?.Count ?? 0, s?.Last);
         }).ToList();
     }

@@ -43,21 +43,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: "Bots", href: "/bots", icon: Bot },
       { title: "Content", href: "/content", icon: Clapperboard },
-      {
-        title: "Channels",
-        href: "/channels",
-        icon: RadioTower,
-        planned: {
-          phase: 4,
-          summary: "The channels visitors must join before they get your content: yours and your sponsors'.",
-          points: [
-            "Add by @username, invite link or a forwarded post",
-            "Checks the bot is an admin with the right permissions",
-            "How many sponsors show at once and in what order",
-            "Every bot message editable, with a live preview",
-          ],
-        },
-      },
+      { title: "Channels", href: "/channels", icon: RadioTower },
     ],
   },
   {

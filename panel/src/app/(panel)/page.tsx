@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bot, Check, Clapperboard, Database, Home, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { ActivityChart } from "@/components/overview/activity-chart";
@@ -249,6 +249,24 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {overview && overview.campaignsAttention > 0 && (
+        <PageSection className="pb-0">
+          <Link
+            href="/campaigns"
+            className="focus-ring flex items-center gap-3 rounded-xl border border-rose/25 bg-rose-soft px-5 py-3.5 text-[13.5px] text-rose-text transition-colors hover:border-rose/40"
+          >
+            <AlertTriangle className="size-4 shrink-0" />
+            <span className="flex-1">
+              <span className="font-medium">
+                {overview.campaignsAttention === 1 ? "A campaign is paused" : `${overview.campaignsAttention} campaigns are paused`}
+              </span>
+              : a bot lost its admin rights in a sponsor’s channel.
+            </span>
+            <ArrowRight className="size-4" />
+          </Link>
+        </PageSection>
+      )}
 
       <PageSection className="pb-0">
         <div className="relative grid grid-cols-2 border border-border xl:grid-cols-4">

@@ -45,7 +45,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
             case "chat_member" when update.ChatMember is { } change:
                 await gate.OnChatMemberAsync(claimed.BotId, change, ct);
                 break;
-            // chat_join_request (phase 5) already arrives and is kept; until then it's marked done without action.
+            case "chat_join_request" when update.ChatJoinRequest is { } request:
+                await gate.OnJoinRequestAsync(claimed.BotId, request, ct);
+                break;
         }
 
         await db.SaveChangesAsync(ct);

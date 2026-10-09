@@ -13,6 +13,8 @@ export interface Overview {
   deliveriesToday: number;
   gateChannels: number;
   joinsToday: number;
+  campaignsRunning: number;
+  campaignsAttention: number;
   newUsersByDay: { day: string; count: number }[];
   deliveriesByDay: { day: string; count: number }[];
 }

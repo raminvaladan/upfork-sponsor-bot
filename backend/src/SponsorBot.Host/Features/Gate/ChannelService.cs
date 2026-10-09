@@ -168,17 +168,8 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
 
     public async Task RemoveAsync(Channel channel, CancellationToken ct)
     {
-        if (channel.InviteLink is { } link && await directory.GetAsync(channel.BotId, ct) is { Status: BotStatus.Active } bot)
-        {
-            try
-            {
-                await api.RevokeChatInviteLinkAsync(bot.Token, channel.ChatId, link, ct);
-            }
-            catch (TelegramException e)
-            {
-                logger.LogInformation("Couldn't revoke the invite link of {Channel}: {Error}", channel.Title, e.Description);
-            }
-        }
+        if (channel.InviteLink is { } link) await RevokeAsync(channel, link, ct);
+        if (channel.CampaignLink is { } campaignLink) await RevokeAsync(channel, campaignLink, ct);
         db.Channels.Remove(channel);
         await db.SaveChangesAsync(ct);
     }
@@ -207,13 +198,79 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         if (channel.InviteLink is not null || !channel.IsAdmin || !channel.CanInviteUsers) return;
         try
         {
-            var link = await Telegram(() => api.CreateChatInviteLinkAsync(bot.Token, channel.ChatId, $"Gate · @{bot.Username}", ct));
+            var link = await Telegram(() => api.CreateChatInviteLinkAsync(bot.Token, channel.ChatId, $"Gate · @{bot.Username}", ct,
+                channel.CountRequests));
             channel.InviteLink = link.InviteLink;
         }
         catch (TelegramException e)
         {
             logger.LogInformation("Bot {BotId}: couldn't make an invite link for {Channel}: {Error}", bot.Id, channel.Title,
                 e.Description);
+        }
+    }
+
+    /// <summary>
+    /// A link of the campaign's own, named after it, so joins through it are credited to it. Throws a
+    /// <see cref="BotProblem"/> when Telegram can't be reached; other refusals leave the bot's own link in place.
+    /// </summary>
+    public async Task EnsureCampaignLinkAsync(Channel channel, string campaignName, CancellationToken ct)
+    {
+        if (channel.CampaignLink is not null || !channel.IsAdmin || !channel.CanInviteUsers) return;
+        if (await directory.GetAsync(channel.BotId, ct) is not { Status: BotStatus.Active } bot) return;
+        try
+        {
+            var link = await Telegram(() => api.CreateChatInviteLinkAsync(bot.Token, channel.ChatId, campaignName, ct,
+                channel.CountRequests));
+            channel.CampaignLink = link.InviteLink;
+        }
+        catch (TelegramException e)
+        {
+            logger.LogInformation("Bot {BotId}: couldn't make a campaign link for {Channel}: {Error}", bot.Id, channel.Title,
+                e.Description);
+        }
+    }
+
+    /// <summary>Revokes a finished campaign's link (best effort) and forgets it.</summary>
+    public async Task DropCampaignLinkAsync(Channel channel, CancellationToken ct)
+    {
+        if (channel.CampaignLink is not { } link) return;
+        await RevokeAsync(channel, link, ct);
+        channel.CampaignLink = null;
+    }
+
+    /// <summary>
+    /// Switches a channel to (or from) join requests: the bot's links are made again to ask to join, or to join
+    /// straight away.
+    /// </summary>
+    public async Task SetCountRequestsAsync(Channel channel, bool countRequests, string? campaignName, CancellationToken ct)
+    {
+        if (channel.CountRequests == countRequests) return;
+        channel.CountRequests = countRequests;
+        if (await directory.GetAsync(channel.BotId, ct) is not { Status: BotStatus.Active } bot) return;
+        if (channel.InviteLink is { } old)
+        {
+            await RevokeAsync(channel, old, ct);
+            channel.InviteLink = null;
+        }
+        await EnsureInviteLinkAsync(channel, bot, ct);
+        if (channel.CampaignLink is { } campaignLink && campaignName is not null)
+        {
+            await RevokeAsync(channel, campaignLink, ct);
+            channel.CampaignLink = null;
+            await EnsureCampaignLinkAsync(channel, campaignName, ct);
+        }
+    }
+
+    private async Task RevokeAsync(Channel channel, string link, CancellationToken ct)
+    {
+        if (await directory.GetAsync(channel.BotId, ct) is not { Status: BotStatus.Active } bot) return;
+        try
+        {
+            await api.RevokeChatInviteLinkAsync(bot.Token, channel.ChatId, link, ct);
+        }
+        catch (TelegramException e)
+        {
+            logger.LogInformation("Couldn't revoke a link of {Channel}: {Error}", channel.Title, e.Description);
         }
     }
 

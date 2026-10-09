@@ -88,3 +88,58 @@ export function browserZone() {
     return "UTC";
   }
 }
+
+export interface WallClock {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+/** An instant as the clock on the wall shows it in a zone. */
+export function wallClock(timeZone: string, date: Date): WallClock {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute") };
+}
+
+/** The instant a wall-clock time in a zone stands for (daylight-saving shifts settle in two passes). */
+export function zonedInstant(timeZone: string, wall: WallClock) {
+  const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
+  let guess = naive;
+  for (let i = 0; i < 2; i++) guess = naive - offsetMinutes(timeZone, new Date(guess)) * 60_000;
+  return new Date(guess);
+}
+
+/** "Oct 9, 14:30" in a zone, with the year when it isn't this year. */
+export function dateTime(value: string | Date, timeZone: string) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  const sameYear = wallClock(timeZone, date).year === wallClock(timeZone, new Date()).year;
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+/** "in 3 days", "in 5 h", "2 days ago": a moment relative to now, coarse. */
+export function fromNow(value: string | Date, now = Date.now()) {
+  const at = typeof value === "string" ? new Date(value).getTime() : value.getTime();
+  const minutes = Math.round((at - now) / 60_000);
+  const abs = Math.abs(minutes);
+  const span = abs < 60 ? `${abs} min` : abs < 36 * 60 ? `${Math.round(abs / 60)} h` : `${Math.round(abs / 1440)} days`;
+  return minutes >= 0 ? `in ${span}` : `${span} ago`;
+}

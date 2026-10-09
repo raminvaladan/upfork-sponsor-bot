@@ -14,7 +14,11 @@ public sealed record ChannelRow(Guid Id, Guid BotId, string BotUsername, long Ch
     string? Username, int? MemberCount, bool HasPhoto, string BotStatus, bool CanInviteUsers, bool CanPostMessages,
     bool CanDeleteMessages, ChannelHealth Health, string? HealthDetail, string? JoinUrl, string? InviteLink,
     string? CustomJoinUrl, string? ButtonText, bool InGate, bool Pinned, int Position, DateTimeOffset AddedAt,
-    DateTimeOffset CheckedAt, int JoinsToday, int JoinsWeek, int JoinsTotal, int ShownWeek);
+    DateTimeOffset CheckedAt, int JoinsToday, int JoinsWeek, int JoinsTotal, int ShownWeek, bool CountRequests,
+    ChannelCampaign? Campaign);
+
+/// <summary>The campaign a sponsor's channel belongs to: the channel is in the gate only while it runs.</summary>
+public sealed record ChannelCampaign(Guid Id, string Name, CampaignStatus Status, int Progress, int? Target);
 
 /// <summary>A chat Telegram told the bot about (it was made admin there) that isn't a gate channel yet.</summary>
 public sealed record AvailableChat(Guid BotId, string BotUsername, long ChatId, string Type, string? Title, string? Username,
@@ -27,7 +31,8 @@ public sealed record ChannelDetail(ChannelRow Channel, IReadOnlyList<DayCount> J
 public sealed record LookupRequest(string? Query, long? ChatId, Guid[]? Bots);
 
 /// <summary>Null leaves a field as it is; an empty string clears a text.</summary>
-public sealed record ChannelUpdate(bool? InGate, bool? Pinned, string? ButtonText, string? CustomJoinUrl);
+public sealed record ChannelUpdate(bool? InGate, bool? Pinned, string? ButtonText, string? CustomJoinUrl,
+    bool? CountRequests, bool Detach = false);
 
 public sealed record OrderRequest(Guid[]? Ids);
 
@@ -243,8 +248,8 @@ public static class GateEndpoints
         return Results.Ok(new ChannelDetail(row, OverviewEndpoints.FillDays(perDay, zone, now)));
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, ChannelUpdate request, SponsorBotDbContext db, HttpContext http,
-        TimeProvider clock, CancellationToken ct)
+    private static Task<IResult> UpdateAsync(Guid id, ChannelUpdate request, SponsorBotDbContext db, ChannelService service,
+        HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
     {
         var channel = await db.Channels.SingleOrDefaultAsync(c => c.Id == id, ct);
         if (channel is null) return NotFound();
@@ -264,15 +269,31 @@ public static class GateEndpoints
         channel.Pinned = request.Pinned ?? channel.Pinned;
         channel.ButtonText = buttonText;
         channel.CustomJoinUrl = joinUrl;
+        if (request.CountRequests is { } countRequests)
+        {
+            var campaignName = channel.CampaignId is { } campaignId
+                ? await db.Campaigns.Where(c => c.Id == campaignId).Select(c => c.Name).SingleOrDefaultAsync(ct)
+                : null;
+            await service.SetCountRequestsAsync(channel, countRequests, campaignName, ct);
+        }
+        if (request.Detach && channel.CampaignId is { } detached)
+        {
+            // A sponsor's channel whose campaign is over becomes one of the owner's own: in the gate for good.
+            var open = await db.Campaigns.AnyAsync(c => c.Id == detached && c.Status != CampaignStatus.Finished, ct);
+            if (open) return ApiResults.Error(400, "invalid", "Its campaign is still open. End the campaign first.");
+            channel.CampaignId = null;
+            channel.CampaignLink = null;
+        }
         if (channel.Health != ChannelHealth.Gone) channel.Assess();
         channel.UpdatedAt = clock.GetUtcNow();
         Audit.Add(db, http, clock, "channel.update", target: channel.ChatId.ToString(), data: new
         {
-            channel.Title, channel.InGate, channel.Pinned, channel.ButtonText, channel.CustomJoinUrl,
+            channel.Title, channel.InGate, channel.Pinned, channel.ButtonText, channel.CustomJoinUrl, channel.CountRequests,
+            request.Detach,
         });
         await db.SaveChangesAsync(ct);
         return Results.Ok((await RowsAsync(db, clock, [channel], ct))[0]);
-    }
+    });
 
     private static async Task<IResult> PhotoAsync(Guid id, SponsorBotDbContext db, HttpContext http, CancellationToken ct)
     {
@@ -310,6 +331,9 @@ public static class GateEndpoints
                 GROUP BY m.channel_id
                 """).ToListAsync(ct))
             .ToDictionary(s => s.ChannelId, s => s.Count);
+        var campaignIds = channels.Where(c => c.CampaignId != null).Select(c => c.CampaignId!.Value).Distinct().ToList();
+        var campaigns = await db.Campaigns.AsNoTracking().Where(k => campaignIds.Contains(k.Id))
+            .ToDictionaryAsync(k => k.Id, k => new ChannelCampaign(k.Id, k.Name, k.Status, k.CountNet ? k.Joins - k.LeftCount : k.Joins, k.Target), ct);
 
         return channels.Select(c =>
         {
@@ -318,7 +342,8 @@ public static class GateEndpoints
                 c.Username, c.MemberCount, c.HasPhoto, c.BotStatus, c.CanInviteUsers, c.CanPostMessages,
                 c.CanDeleteMessages, c.Health, c.HealthDetail, c.JoinUrl, c.InviteLink, c.CustomJoinUrl, c.ButtonText,
                 c.InGate, c.Pinned, c.Position, c.AddedAt, c.CheckedAt, j?.Today ?? 0, j?.Week ?? 0, j?.Total ?? 0,
-                shown.GetValueOrDefault(c.Id));
+                shown.GetValueOrDefault(c.Id), c.CountRequests,
+                c.CampaignId is { } campaignId ? campaigns.GetValueOrDefault(campaignId) : null);
         }).ToList();
     }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Copy, ExternalLink, Lock, Pin, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, Copy, ExternalLink, Lock, Pin, RefreshCw, Target, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { healthAdvice, healthLabels, healthTones, useChannel, useGateMutation, type ChannelRow } from "@/lib/channels";
+import { channelState, healthAdvice, healthLabels, useChannel, useGateMutation, type ChannelRow } from "@/lib/channels";
 import { count, relativeTime } from "@/lib/format";
 import { renderPlain } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
@@ -124,7 +125,7 @@ export function ChannelDialog({
               {channel.memberCount !== null ? `${count(channel.memberCount)} members` : channel.type}
               <span className="text-border-strong">·</span>
               <span className="font-mono">@{channel.botUsername}</span>
-              <Badge tone={healthTones[channel.health]} dot>{healthLabels[channel.health]}</Badge>
+              <Badge tone={channelState(channel).tone} dot>{channelState(channel).label}</Badge>
             </span>
           ) : undefined
         }
@@ -180,7 +181,13 @@ export function ChannelDialog({
                 <Field
                   label="Join link"
                   error={fieldError("customJoinUrl")}
-                  hint={channel.inviteLink ? "Empty: the bot’s own invite link, which counts its joins." : "Empty: the public link."}
+                  hint={
+                    channel.campaign && channel.campaign.status !== "finished"
+                      ? "Empty: the campaign’s own link, which credits its joins."
+                      : channel.inviteLink
+                        ? "Empty: the bot’s own invite link, which counts its joins."
+                        : "Empty: the public link."
+                  }
                   aside={
                     channel.joinUrl && (
                       <button type="button" onClick={() => copy(channel.joinUrl!, "Join link")} className="focus-ring inline-flex items-center gap-1 rounded text-[12px] text-muted-foreground hover:text-foreground">
@@ -189,13 +196,39 @@ export function ChannelDialog({
                     )
                   }
                 >
-                  <Input value={joinUrl} onChange={(e) => setJoinUrl(e.target.value)} placeholder={channel.inviteLink ?? (channel.username ? `https://t.me/${channel.username}` : "https://t.me/+…")} disabled={!canManage} />
+                  <Input value={joinUrl} onChange={(e) => setJoinUrl(e.target.value)} placeholder={(channel.customJoinUrl ? null : channel.joinUrl) ?? channel.inviteLink ?? (channel.username ? `https://t.me/${channel.username}` : "https://t.me/+…")} disabled={!canManage} />
                 </Field>
                 <Field label="Button" error={fieldError("buttonText")} hint="Empty: the bot’s Join text. {channel} is the channel’s name.">
                   <Input value={buttonText} onChange={(e) => setButtonText(e.target.value)} placeholder={renderPlain(defaultButton, { channel: channel.title })} disabled={!canManage} maxLength={64} />
                 </Field>
               </div>
             </div>
+
+            {channel.campaign && (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
+                <Target className="size-4 text-muted-foreground" />
+                <div className="min-w-0 flex-1 text-[13px]">
+                  <div className="font-medium">A sponsor’s channel: “{channel.campaign.name}”</div>
+                  <div className="text-muted-foreground">
+                    {channel.campaign.status === "running"
+                      ? "In the gate while its campaign runs, with the campaign’s own invite link."
+                      : channel.campaign.status === "finished"
+                        ? "Its campaign is over, so nobody is asked to join it."
+                        : "In the gate only while its campaign runs."}
+                  </div>
+                </div>
+                {canManage && channel.campaign.status === "finished" && (
+                  <Button size="sm" variant="secondary" loading={save.isPending} onClick={() => save.mutate({ detach: true }, { onSuccess: () => toast.success("It’s one of your own channels now", { description: "In the gate for good." }), onError: (e) => toast.error(errorMessage(e)) })}>
+                    Keep it in the gate
+                  </Button>
+                )}
+                <Button asChild size="sm" variant="ghost">
+                  <Link href={`/campaigns/${channel.campaign.id}`}>
+                    Campaign <ArrowRight />
+                  </Link>
+                </Button>
+              </div>
+            )}
 
             {canManage && (
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-border px-4 py-3">
@@ -209,6 +242,21 @@ export function ChannelDialog({
                     <Pin className="size-3.5" /> Always show
                   </span>
                 </label>
+                <Tooltip content="For channels that take join requests: the bot's links ask to join, and asking counts, so people get their file without waiting to be accepted.">
+                  <label className="flex items-center gap-3 text-[13.5px]">
+                    <Switch
+                      checked={channel.countRequests}
+                      disabled={save.isPending}
+                      onCheckedChange={(countRequests) =>
+                        save.mutate({ countRequests }, {
+                          onSuccess: () => toast.success(countRequests ? "Join requests count now" : "Only real joins count now", { description: "The bot’s links were made again to match." }),
+                          onError: (e) => toast.error(errorMessage(e)),
+                        })
+                      }
+                    />
+                    Join requests count
+                  </label>
+                </Tooltip>
               </div>
             )}
           </div>

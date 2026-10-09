@@ -14,6 +14,7 @@ using SponsorBot.Data;
 using SponsorBot.Host.Features.Account;
 using SponsorBot.Host.Features.Auth;
 using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Overview;
@@ -75,6 +76,10 @@ builder.Services.AddRateLimiter(o =>
                 .GetValue("RateLimits:SignInPerMinute", 10),
             Window = TimeSpan.FromMinutes(1),
         }));
+    // Sponsor report pages are public: generous, but not unlimited.
+    o.AddPolicy(CampaignEndpoints.ReportLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
 });
 
 if (config.GetValue("Http:TrustProxy", false))
@@ -130,6 +135,8 @@ builder.Services.AddScoped<BotProfiles>();
 builder.Services.AddScoped<GateService>();
 builder.Services.AddScoped<ChannelService>();
 builder.Services.AddScoped<ChannelClaims>();
+builder.Services.AddScoped<CampaignService>();
+builder.Services.AddSingleton<CampaignClock>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -142,6 +149,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService<Janitor>();
     builder.Services.AddHostedService<DeletionSweeper>();
     builder.Services.AddHostedService<ChannelWatch>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<CampaignClock>());
 }
 
 var app = builder.Build();
@@ -193,6 +201,7 @@ if (role.ServesApi())
     api.MapOverview();
     api.MapLibrary();
     api.MapGate();
+    api.MapCampaigns();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

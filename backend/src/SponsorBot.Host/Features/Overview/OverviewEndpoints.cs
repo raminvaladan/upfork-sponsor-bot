@@ -9,8 +9,8 @@ namespace SponsorBot.Host.Features.Overview;
 public sealed record DayCount(DateOnly Day, int Count);
 
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
-    int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, IReadOnlyList<DayCount> NewUsersByDay,
-    IReadOnlyList<DayCount> DeliveriesByDay);
+    int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, int CampaignsRunning, int CampaignsAttention,
+    IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -40,14 +40,19 @@ public static class OverviewEndpoints
 
             var deliveries = db.Deliveries.AsNoTracking();
             var contents = db.Contents.AsNoTracking();
-            var channels = db.Channels.AsNoTracking().Where(c => c.InGate && c.Health == ChannelHealth.Ready);
+            // In the gate right now: the owner's own channels, and sponsors' whose campaign runs.
+            var running = db.Campaigns.Where(k => k.Status == CampaignStatus.Running).Select(k => (Guid?)k.Id);
+            var channels = db.Channels.AsNoTracking().Where(c => c.InGate && c.Health == ChannelHealth.Ready &&
+                                                                 (c.CampaignId == null || running.Contains(c.CampaignId)));
             var joins = db.ChannelJoins.AsNoTracking();
+            var campaigns = db.Campaigns.AsNoTracking();
             if (bot is { } b)
             {
                 deliveries = deliveries.Where(d => d.BotId == b);
                 contents = contents.Where(c => c.BotId == b);
                 channels = channels.Where(c => c.BotId == b);
                 joins = joins.Where(j => j.BotId == b);
+                campaigns = campaigns.Where(k => k.BotIds.Contains(b));
             }
 
             var newPerDay = bot is { } id
@@ -78,6 +83,8 @@ public static class OverviewEndpoints
                 await deliveries.CountAsync(d => d.CreatedAt >= today, ct),
                 await channels.CountAsync(ct),
                 await joins.CountAsync(j => j.At >= today, ct),
+                await campaigns.CountAsync(k => k.Status == CampaignStatus.Running, ct),
+                await campaigns.CountAsync(k => k.Status == CampaignStatus.Paused && k.PausedFor == PauseReason.LostRights, ct),
                 FillDays(newPerDay, zone, now),
                 FillDays(deliveredPerDay, zone, now)));
         });

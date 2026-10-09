@@ -49,21 +49,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "Revenue",
     items: [
-      {
-        title: "Campaigns",
-        href: "/campaigns",
-        icon: Target,
-        planned: {
-          phase: 5,
-          summary: "Sponsor slots you sold: join targets, schedules, prices and proof the joins were real.",
-          points: [
-            "A named invite link per campaign, so every join is credited",
-            "Finishes on its own at the target or the end date",
-            "Pauses and alerts you if the bot loses its admin rights",
-            "A private report link to send the sponsor",
-          ],
-        },
-      },
+      { title: "Campaigns", href: "/campaigns", icon: Target },
       {
         title: "Rate cards",
         href: "/ad-shop/rate-cards",

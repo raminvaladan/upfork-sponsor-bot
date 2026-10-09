@@ -22,13 +22,14 @@ import {
 } from "@/components/ui/menu";
 import { navGroups, settingsItem, type NavItem } from "@/content/nav";
 import { roleLabels, useMe, useSignOut } from "@/lib/session";
+import { useCampaignAttention } from "@/lib/campaigns";
 import { cn } from "@/lib/utils";
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
+function NavLink({ item, active, onNavigate, badge }: { item: NavItem; active: boolean; onNavigate?: () => void; badge?: number }) {
   const Icon = item.icon;
   return (
     <Link
@@ -52,6 +53,14 @@ function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean;
       {item.planned && (
         <span className="relative ml-auto font-mono text-[10px] tracking-wide text-subtle">P{item.planned.phase}</span>
       )}
+      {badge ? (
+        <span
+          aria-label={`${badge} need attention`}
+          className="relative ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose px-1 font-mono text-[10.5px] font-medium text-white"
+        >
+          {badge}
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -111,6 +120,7 @@ function UserMenu() {
 }
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: attention } = useCampaignAttention();
   const pathname = usePathname();
   const { data: me } = useMe();
 
@@ -133,7 +143,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <ul className="grid gap-0.5">
               {group.items.map((item) => (
                 <li key={item.href}>
-                  <NavLink item={item} active={isActive(pathname, item.href)} onNavigate={onNavigate} />
+                  <NavLink
+                    item={item}
+                    active={isActive(pathname, item.href)}
+                    onNavigate={onNavigate}
+                    badge={item.href === "/campaigns" ? attention?.count : undefined}
+                  />
                 </li>
               ))}
             </ul>

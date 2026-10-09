@@ -55,6 +55,12 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
 
     public DbSet<ChannelClaim> ChannelClaims => Set<ChannelClaim>();
 
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
+
+    public DbSet<CampaignJoin> CampaignJoins => Set<CampaignJoin>();
+
+    public DbSet<JoinRequest> JoinRequests => Set<JoinRequest>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<PanelUser>(e =>
@@ -267,6 +273,9 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.InviteLink).HasMaxLength(256);
             e.Property(x => x.CustomJoinUrl).HasMaxLength(256);
             e.Property(x => x.ButtonText).HasMaxLength(GateRules.MaxButtonText);
+            e.Property(x => x.CampaignLink).HasMaxLength(256);
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.SetNull);
             e.Ignore(x => x.JoinUrl);
             e.Ignore(x => x.IsAdmin);
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
@@ -309,6 +318,48 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.ChatUsername).HasMaxLength(64);
             e.Property(x => x.ChatType).HasMaxLength(16);
             e.HasIndex(x => new { x.BotId, x.OpenedBy });
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Campaign>(e =>
+        {
+            e.ToTable("campaigns");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(CampaignRules.MaxNameLength);
+            e.Property(x => x.ChatTitle).HasMaxLength(256);
+            e.Property(x => x.ChatUsername).HasMaxLength(64);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.PausedFor).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.FinishedFor).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Currency).HasMaxLength(8);
+            e.Property(x => x.Price).HasPrecision(18, 6);
+            e.Property(x => x.ReportToken).HasMaxLength(32);
+            e.HasIndex(x => x.ReportToken).IsUnique();
+            e.HasIndex(x => new { x.Status, x.StartsAt });
+            e.HasIndex(x => x.ChatId);
+            e.Ignore(x => x.Progress);
+            e.Ignore(x => x.IsOpen);
+        });
+
+        model.Entity<CampaignJoin>(e =>
+        {
+            e.ToTable("campaign_joins");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Via).HasMaxLength(16);
+            // One person counts once per campaign, however many bots or routes reported the join.
+            e.HasIndex(x => new { x.CampaignId, x.UserId }).IsUnique();
+            e.HasIndex(x => new { x.CampaignId, x.JoinedAt });
+            e.HasIndex(x => x.UserId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<JoinRequest>(e =>
+        {
+            e.ToTable("join_requests");
+            e.HasKey(x => new { x.BotId, x.ChatId, x.UserId });
+            e.Property(x => x.InviteLink).HasMaxLength(256);
+            e.HasIndex(x => x.At);
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 

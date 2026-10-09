@@ -14,8 +14,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  | `9bd8ce1` |
 | 3     | Content: upload through Telegram, deep links, delivery, timed views      | Done  | `fd4a358` |
 | 4     | Channels and the forced-join gate                                        | Done  | `99e4914` |
-| 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Next  |           |
-| 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
+| 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Done  |           |
+| 6     | Ad shop 1: rate cards and the availability calendar                      | Next  |           |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |
 | 8     | Ad shop 3: TRON payments and running the ads                             |       |           |
 | 9     | Statistics                                                               |       |           |
@@ -415,6 +415,48 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - The sponsor report: a private link, no sign-in needed, showing joins over time, how many stayed after 1 and 7 days,
   and progress to the target.
 - The campaign list, with progress bars, revenue, and duplicate, pause and stop.
+
+**Done 2026-10-10.** What phase 5 delivered, and where it differs from the list above:
+
+- **A campaign** is a sponsor's channel in the gate of one or more bots, with a name, a start (now or later), a join
+  target and/or an end date (whichever comes first), an optional daily cap, a price in USDT, USD, TON or Toman, a
+  priority, and content categories it shows for (empty: all). Making one checks the channel live and adds it to each
+  chosen bot that doesn't have it yet.
+- **In the gate only while it runs.** A sponsor's channel row points at its campaign; the gate takes it only while the
+  campaign runs, hasn't hit today's cap (in the workspace's day), and the content's category matches. When it ends,
+  the channel stays listed but out of the gate; "Keep it in the gate" makes it one of the owner's own.
+- **Priority** weighs the gate's picks when only some channels show per visit: first in "in order", more often in
+  "spread" (a weighted ring) and "random" (weighted sampling), roughly in proportion 1 : 2 : 3.
+- **Attribution.** Each campaign gets its own named invite link per bot, used as the Join button while it runs. A
+  join is credited when a `chat_member` update carries that link, or when someone joins while the gate asks; each
+  person counts once per campaign, however many bots or routes report it (one SQL statement with a unique key).
+  Leaves are noted from `chat_member`; coming back undoes the leave. "Count only people who stay" makes the target
+  net of leaves.
+- **Join requests** (from phase 4's open question): a channel can be set to count them. The bot's links (and the
+  campaign's) are made again to ask to join, a `chat_join_request` is recorded, and asking counts as joined for the
+  gate and for the campaign, so visitors get their file without waiting to be accepted.
+- **The clock** (every 30 s, one worker by lease) starts scheduled campaigns, ends them at their end date, finishes
+  them at their target (also on the spot, as the last join is credited), revokes the links of finished ones, and
+  retries links Telegram couldn't make.
+- **The watchdog** is the same clock: a running campaign whose bot can no longer check members (the channel's health
+  isn't ready) pauses with "lost rights", and resumes on its own when the rights are back. The sidebar shows a red
+  count, and the Campaigns page and the Overview say which.
+- **The sponsor's report** is a public page at `/r/<token>` (24 random characters, rate-limited, renewable): the
+  channel, joins against the target, pace, joins per day, who is still in, and who stayed a day and a week. It shows
+  no bot names and no price, and refreshes every minute.
+- **The panel.** The Campaigns list (open, finished, all) with progress dashes, pace, schedule, joins today and price,
+  plus running, joins today, booked in 30 days and needing attention; a campaign's page (progress hero with pace, the
+  report link with QR, joins today, leaves, retention, cost per join, joins per day, links per bot, how people
+  joined, terms); the form for new, changed and "run it again" campaigns with a themed date-and-time picker in the
+  workspace's time zone; campaign chips on the Channels page and a sponsor's card in the channel dialog.
+- **Checks.** 186 backend tests, including: one count per person through link and gate, leaving and coming back,
+  links from elsewhere ignored, the target finishing it and its link revoked, scheduled start and end, the watchdog
+  pausing and resuming, owner pause, resume, stop and freeing the channel, daily caps and categories, the public
+  report (and nothing private on it), join requests counted, priority weights. The panel was checked in headless
+  Chrome at 1440 px light and dark and at 390 px, creating, pausing and resuming a campaign through the form against a
+  demo database.
+- **Not done here:** retention counts leaves only while the bot is an admin of the sponsor's channel; a sponsor who
+  removes the bot afterwards looks better than they are. There was no live test with the real Telegram this session.
 
 ### Phase 6: Ad shop 1, rate cards and the calendar
 

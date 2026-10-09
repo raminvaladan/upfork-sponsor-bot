@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/toggle";
 import { api, errorMessage } from "@/lib/api";
 import type { BotSummary } from "@/lib/bots";
-import { orderLabels, useGateMutation, useGateSettings, useTexts, type ChannelRow, type GateOrder, type GateSettings, type RegateMode } from "@/lib/channels";
+import { inGateNow, orderLabels, useGateMutation, useGateSettings, useTexts, type ChannelRow, type GateOrder, type GateSettings, type RegateMode } from "@/lib/channels";
 import { renderPlain, samples } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
 
@@ -135,7 +135,7 @@ export function GatePreview({ bot, channels }: { bot: BotSummary; channels: Chan
   const [scene, setScene] = React.useState<Scene>("gate");
   const text = (key: string) => texts?.find((t) => t.key === key)?.value ?? "";
 
-  const ready = channels.filter((c) => c.inGate && c.health === "ready");
+  const ready = channels.filter(inGateNow);
   const sample = ready.length === 0;
   const pool = sample
     ? [{ id: "a", title: "Cinema Club", buttonText: null, pinned: false }, { id: "b", title: "Film Facts", buttonText: null, pinned: false }]

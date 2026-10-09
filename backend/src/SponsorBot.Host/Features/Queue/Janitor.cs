@@ -52,6 +52,7 @@ public sealed class Janitor(NpgsqlDataSource dataSource, LeaseStore leases, Time
             DELETE FROM leases WHERE expires_at < @leases;
             DELETE FROM channel_claims WHERE expires_at < @leases;
             DELETE FROM gates WHERE created_at < @gates;
+            DELETE FROM join_requests WHERE at < @failed;
             """);
         command.Parameters.AddWithValue("done", now - KeepDone);
         command.Parameters.AddWithValue("failed", now - KeepFailed);

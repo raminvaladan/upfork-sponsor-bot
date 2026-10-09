@@ -218,8 +218,11 @@ public sealed class FakeTelegram : HttpMessageHandler
         // Development: any public username is a channel where every bot is a full admin, so the panel can be tried out.
         var title = string.Join(' ', username.Split('_', StringSplitOptions.RemoveEmptyEntries)
             .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
-        var chat = AddChat(-1_000_000_000_000 - Random.Shared.NextInt64(1_000_000_000, 9_000_000_000), title, username,
-            members: Random.Shared.Next(800, 90_000));
+        // The id comes from the name, so the same channel keeps its id when the development server restarts.
+        var hash = 2166136261u;
+        foreach (var c in username.ToLowerInvariant()) hash = (hash ^ c) * 16777619u;
+        var chat = AddChat(-1_000_000_000_000 - (1_000_000_000L + hash), title, username,
+            members: 800 + (int)(hash % 89_000));
         chat.AnyBotIsAdmin = true;
         return chat;
     }
@@ -283,7 +286,8 @@ public sealed class FakeTelegram : HttpMessageHandler
         chat.InviteLinks.Enqueue(link);
         return Ok(new JsonObject
         {
-            ["invite_link"] = link, ["name"] = payload["name"]?.DeepClone(), ["creates_join_request"] = false,
+            ["invite_link"] = link, ["name"] = payload["name"]?.DeepClone(),
+            ["creates_join_request"] = payload["creates_join_request"]?.GetValue<bool>() ?? false,
             ["is_primary"] = false, ["is_revoked"] = false,
             ["creator"] = new JsonObject { ["id"] = bot.Id, ["is_bot"] = true, ["first_name"] = bot.Name },
         });
@@ -511,19 +515,46 @@ public static class Updates
         },
     };
 
-    /// <summary>Someone's membership of a channel changing (only bots that are admins there get these).</summary>
+    /// <summary>
+    /// Someone's membership of a channel changing (only bots that are admins there get these), with the invite link they
+    /// came through, if any.
+    /// </summary>
     public static JsonObject ChatMember(long chatId, long userId, string oldStatus, string newStatus, string title = "Channel",
-        string chatType = "channel") => new()
+        string chatType = "channel", string? inviteLink = null)
     {
-        ["chat_member"] = new JsonObject
+        var change = new JsonObject
         {
             ["chat"] = new JsonObject { ["id"] = chatId, ["type"] = chatType, ["title"] = title },
             ["from"] = User(userId, "Someone"),
             ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             ["old_chat_member"] = new JsonObject { ["status"] = oldStatus, ["user"] = User(userId, "Someone") },
             ["new_chat_member"] = new JsonObject { ["status"] = newStatus, ["user"] = User(userId, "Someone") },
-        },
-    };
+        };
+        if (inviteLink is not null)
+            change["invite_link"] = new JsonObject
+            {
+                ["invite_link"] = inviteLink, ["creates_join_request"] = false, ["is_primary"] = false, ["is_revoked"] = false,
+            };
+        return new JsonObject { ["chat_member"] = change };
+    }
+
+    /// <summary>Someone asking to join a channel that takes requests, through one of its links.</summary>
+    public static JsonObject JoinRequest(long chatId, long userId, string firstName, string? inviteLink = null)
+    {
+        var request = new JsonObject
+        {
+            ["chat"] = new JsonObject { ["id"] = chatId, ["type"] = "channel", ["title"] = "Channel" },
+            ["from"] = User(userId, firstName),
+            ["user_chat_id"] = userId,
+            ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        if (inviteLink is not null)
+            request["invite_link"] = new JsonObject
+            {
+                ["invite_link"] = inviteLink, ["creates_join_request"] = true, ["is_primary"] = false, ["is_revoked"] = false,
+            };
+        return new JsonObject { ["chat_join_request"] = request };
+    }
 
     /// <summary>A channel post someone forwarded to the bot.</summary>
     public static JsonObject Forwarded(long userId, string firstName, long fromChatId, string title, string? username = null)

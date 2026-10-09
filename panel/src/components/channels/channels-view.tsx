@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GripVertical, Lock, Pin, Plus, RadioTower, Users } from "lucide-react";
+import { ArrowRight, GripVertical, Lock, Pin, Plus, RadioTower, Target, Users } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
 import Link from "next/link";
 import * as React from "react";
@@ -18,7 +18,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/api";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots, type BotSummary } from "@/lib/bots";
-import { healthAdvice, healthLabels, healthTones, useChannels, useGateMutation, useTexts, type AvailableChat, type ChannelRow } from "@/lib/channels";
+import { channelState, healthAdvice, inGateNow, useChannels, useGateMutation, useTexts, type AvailableChat, type ChannelRow } from "@/lib/channels";
 import { count, plural } from "@/lib/format";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -90,13 +90,27 @@ function ChannelLine({
           {advice && <span className={cn("mt-1 block text-[12px] leading-snug", channel.health === "noJoinLink" ? "text-amber-text" : "text-rose-text")}>{advice}</span>}
         </span>
       </button>
+      {channel.campaign && (
+        <Link
+          href={`/campaigns/${channel.campaign.id}`}
+          className="focus-ring hidden max-w-[180px] items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11.5px] text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground sm:inline-flex"
+        >
+          <Target className="size-3 shrink-0" />
+          <span className="truncate">{channel.campaign.name}</span>
+          {channel.campaign.target && (
+            <span className="shrink-0 font-mono text-[10.5px] text-subtle">
+              {count(channel.campaign.progress)}/{count(channel.campaign.target)}
+            </span>
+          )}
+        </Link>
+      )}
       <div className="hidden w-[84px] text-right md:block">
         <div className="font-display tabular text-[19px] leading-none">{count(channel.joinsWeek)}</div>
         <div className="mt-1 text-[11px] text-muted-foreground">joined · 7d</div>
       </div>
       <div className="hidden w-[132px] justify-end lg:flex">
-        <Badge tone={channel.inGate ? healthTones[channel.health] : "neutral"} dot>
-          {channel.inGate ? healthLabels[channel.health] : "Switched off"}
+        <Badge tone={channelState(channel).tone} dot>
+          {channelState(channel).label}
         </Badge>
       </div>
       <Tooltip content={channel.inGate ? "Visitors must join it" : "Not required right now"}>
@@ -191,12 +205,12 @@ function BotGate({ bot, channels, available, canManage, onAdd, onOpen }: {
     reorder.mutate(ids, { onError: (e) => toast.error(errorMessage(e)) });
   };
 
-  const ready = channels.filter((c) => c.inGate && c.health === "ready");
+  const ready = channels.filter(inGateNow);
   const joinsToday = channels.reduce((n, c) => n + c.joinsToday, 0);
   const joinsWeek = channels.reduce((n, c) => n + c.joinsWeek, 0);
   const shownWeek = channels.reduce((n, c) => n + c.shownWeek, 0);
   const stats = [
-    { label: "In the gate", value: count(ready.length), hint: channels.length === ready.length ? "Every channel works" : `of ${plural(channels.length, "channel")}`, tone: "green" as const },
+    { label: "In the gate", value: count(ready.length), hint: channels.length === ready.length ? "Every channel is asked for" : `of ${plural(channels.length, "channel")}`, tone: "green" as const },
     { label: "Joined today", value: count(joinsToday), hint: "Through the gate", tone: "blue" as const },
     { label: "Joined in 7 days", value: count(joinsWeek), hint: "Visitors who weren’t members", tone: "neutral" as const },
     {
@@ -296,7 +310,7 @@ function AllGates({ bots, channels, canManage, onOpen, onArrange }: {
         <div className="divide-y divide-border border border-border">
           {bots.map((bot) => {
             const own = channels.filter((c) => c.botId === bot.id);
-            const ready = own.filter((c) => c.inGate && c.health === "ready").length;
+            const ready = own.filter(inGateNow).length;
             return (
               <section key={bot.id}>
                 <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-5 py-3.5">
@@ -342,7 +356,7 @@ export function ChannelsView() {
 
   const channels = data?.channels ?? [];
   const available = data?.available ?? [];
-  const ready = channels.filter((c) => c.inGate && c.health === "ready").length;
+  const ready = channels.filter(inGateNow).length;
   const startAdd = (chat?: AvailableChat) => {
     setAddChat(chat ?? null);
     setAdding(true);

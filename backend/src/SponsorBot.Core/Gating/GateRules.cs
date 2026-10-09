@@ -62,25 +62,65 @@ public static class GateRules
 
     /// <summary>
     /// The channels one visitor must be in: every pinned one, then up to <paramref name="perVisit"/> of the rest, in the
-    /// order the owner chose. <paramref name="channels"/> come in gate order; so does the result.
+    /// order the owner chose. <paramref name="channels"/> come in gate order; so does the result. A channel's
+    /// <paramref name="weight"/> (its campaign's priority) makes it come first in order, and shows it more often when
+    /// spread or random.
     /// </summary>
     public static List<Channel> Pick(IReadOnlyList<Channel> channels, int? perVisit, GateOrder order, long userId,
-        Random random)
+        Random random, Func<Channel, int>? weight = null)
     {
         var pinned = channels.Where(c => c.Pinned).ToList();
         var rest = channels.Where(c => !c.Pinned).ToList();
         if (perVisit is not { } n || n >= rest.Count) return [.. pinned, .. rest];
         if (n <= 0) return pinned;
+        var w = weight ?? (_ => 1);
 
-        IEnumerable<Channel> chosen = order switch
+        IEnumerable<Channel> chosen;
+        switch (order)
         {
-            // A window of n channels starting at the visitor's own place in the list: over many visitors each channel
-            // sits in exactly n of every rest.Count windows, so they're all shown equally often.
-            GateOrder.Spread => Enumerable.Range(0, n).Select(i => rest[(int)((Spot(userId, rest.Count) + i) % rest.Count)]),
-            GateOrder.Random => rest.OrderBy(_ => random.Next()).Take(n),
-            _ => rest.Take(n),
-        };
+            case GateOrder.Spread:
+                // Windows of n over a ring where each channel appears as often as its weight: with equal weights every
+                // channel sits in exactly n of every rest.Count windows, so they're all shown equally often.
+                var ring = Ring(rest, w);
+                var start = Spot(userId, ring.Count);
+                var window = new List<Channel>(n);
+                for (var i = 0; i < ring.Count && window.Count < n; i++)
+                {
+                    var next = ring[(start + i) % ring.Count];
+                    if (!window.Contains(next)) window.Add(next);
+                }
+                chosen = window;
+                break;
+            case GateOrder.Random:
+                // Weighted sampling without replacement (Efraimidis–Spirakis).
+                chosen = rest.OrderByDescending(c => Math.Pow(random.NextDouble(), 1.0 / Math.Max(1, w(c)))).Take(n);
+                break;
+            default:
+                chosen = rest.OrderByDescending(w).Take(n); // stable: equal weights keep the gate order
+                break;
+        }
         return [.. pinned, .. chosen.OrderBy(c => c.Position)];
+    }
+
+    /// <summary>Each channel as many times as its weight, spread out evenly (smooth weighted round robin).</summary>
+    private static List<Channel> Ring(List<Channel> channels, Func<Channel, int> weight)
+    {
+        var weights = channels.Select(c => Math.Max(1, weight(c))).ToArray();
+        var total = weights.Sum();
+        var current = new int[channels.Count];
+        var ring = new List<Channel>(total);
+        for (var step = 0; step < total; step++)
+        {
+            var best = 0;
+            for (var i = 0; i < channels.Count; i++)
+            {
+                current[i] += weights[i];
+                if (current[i] > current[best]) best = i;
+            }
+            current[best] -= total;
+            ring.Add(channels[best]);
+        }
+        return ring;
     }
 
     /// <summary>A steady, well-mixed place for a visitor in a list (ids that are close together land far apart).</summary>

@@ -55,7 +55,7 @@ import { cn } from "@/lib/utils";
 import { ChannelAvatar } from "@/components/channels/channel-avatar";
 import { UploadersCell } from "@/components/content/uploaders";
 import { useBotScope } from "@/lib/bot-scope";
-import { healthLabels, healthTones, useChannels } from "@/lib/channels";
+import { channelState, useChannels } from "@/lib/channels";
 import { BotAvatar } from "./bot-avatar";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
@@ -265,10 +265,10 @@ function GateCell({ bot }: { bot: BotSummary }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13.5px] font-medium">{channel.title}</div>
                 <div className="truncate text-[11.5px] text-muted-foreground">
-                  {channel.inGate ? healthLabels[channel.health] : "Switched off"} · {count(channel.joinsWeek)} joined in 7 days
+                  {channelState(channel).label} · {count(channel.joinsWeek)} joined in 7 days
                 </div>
               </div>
-              <StatusDot tone={channel.inGate ? healthTones[channel.health] : "neutral"} />
+              <StatusDot tone={channelState(channel).tone} />
             </li>
           ))}
         </ul>

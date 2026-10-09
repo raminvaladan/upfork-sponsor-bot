@@ -55,8 +55,23 @@ public sealed class Channel
     /// <summary>An invite link the bot made for itself, named after the bot, so joins through the gate can be told apart.</summary>
     public string? InviteLink { get; set; }
 
-    /// <summary>The owner's own join link (a join-request link, say), used instead of the bot's.</summary>
+    /// <summary>The owner's own join link, used instead of the bot's.</summary>
     public string? CustomJoinUrl { get; set; }
+
+    /// <summary>
+    /// The campaign this channel belongs to (a sponsor's channel). It is in the gate only while that campaign runs. Null:
+    /// the owner's own channel, in the gate for good.
+    /// </summary>
+    public Guid? CampaignId { get; set; }
+
+    /// <summary>The running campaign's own invite link, which credits joins to it.</summary>
+    public string? CampaignLink { get; set; }
+
+    /// <summary>
+    /// The channel takes join requests: the bot's links ask to join, and a request counts as joined for the gate, so
+    /// people get their content without waiting for the request to be accepted.
+    /// </summary>
+    public bool CountRequests { get; set; }
 
     /// <summary>The Join button's text for this channel. Null: the bot's "Join {channel}" text.</summary>
     public string? ButtonText { get; set; }
@@ -76,8 +91,11 @@ public sealed class Channel
 
     public DateTimeOffset CheckedAt { get; set; }
 
-    /// <summary>Where a Join button takes people: the owner's link, else the bot's invite link, else the public link.</summary>
-    public string? JoinUrl => CustomJoinUrl ?? InviteLink ?? (Username is null ? null : $"https://t.me/{Username}");
+    /// <summary>
+    /// Where a Join button takes people: the owner's link, else the running campaign's, else the bot's invite link, else
+    /// the public link.
+    /// </summary>
+    public string? JoinUrl => CustomJoinUrl ?? CampaignLink ?? InviteLink ?? (Username is null ? null : $"https://t.me/{Username}");
 
     public bool IsAdmin => BotStatus is "administrator" or "creator";
 

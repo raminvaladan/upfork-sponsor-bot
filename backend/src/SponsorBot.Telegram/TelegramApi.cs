@@ -91,12 +91,17 @@ public sealed partial class TelegramApi(HttpClient http, TelegramOptions options
     public Task<int> GetChatMemberCountAsync(string token, long chatId, CancellationToken ct) =>
         CallAsync<int>(token, "getChatMemberCount", new JsonObject { ["chat_id"] = chatId }, ct);
 
-    /// <summary>A new invite link with a name of up to 32 characters. Needs the "invite users" right.</summary>
-    public Task<TgChatInviteLink> CreateChatInviteLinkAsync(string token, long chatId, string name, CancellationToken ct) =>
+    /// <summary>
+    /// A new invite link with a name of up to 32 characters, optionally one that asks to join instead of joining.
+    /// Needs the "invite users" right.
+    /// </summary>
+    public Task<TgChatInviteLink> CreateChatInviteLinkAsync(string token, long chatId, string name, CancellationToken ct,
+        bool createsJoinRequest = false) =>
         CallAsync<TgChatInviteLink>(token, "createChatInviteLink", new JsonObject
         {
             ["chat_id"] = chatId,
             ["name"] = name.Length <= 32 ? name : name[..32],
+            ["creates_join_request"] = createsJoinRequest,
         }, ct);
 
     public Task RevokeChatInviteLinkAsync(string token, long chatId, string inviteLink, CancellationToken ct) =>

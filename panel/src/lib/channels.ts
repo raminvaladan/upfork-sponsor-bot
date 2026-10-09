@@ -36,6 +36,9 @@ export interface ChannelRow {
   joinsWeek: number;
   joinsTotal: number;
   shownWeek: number;
+  countRequests: boolean;
+  /** The campaign a sponsor's channel belongs to: it's in the gate only while that runs. */
+  campaign: { id: string; name: string; status: "scheduled" | "running" | "paused" | "finished"; progress: number; target: number | null } | null;
 }
 
 export interface AvailableChat {
@@ -176,6 +179,27 @@ export function healthAdvice(channel: Pick<ChannelRow, "health" | "botUsername" 
       return `Telegram doesn’t show this ${where} to @${channel.botUsername} any more. It may have been deleted, or the bot was removed.`;
     default:
       return null;
+  }
+}
+
+/** Whether visitors are asked to join it right now. */
+export function inGateNow(c: Pick<ChannelRow, "inGate" | "health" | "campaign">) {
+  return c.inGate && c.health === "ready" && (!c.campaign || c.campaign.status === "running");
+}
+
+/** The channel's state in a few words, for badges. */
+export function channelState(c: Pick<ChannelRow, "inGate" | "health" | "campaign">): { label: string; tone: "green" | "amber" | "rose" | "blue" | "neutral" } {
+  if (!c.inGate) return { label: "Switched off", tone: "neutral" };
+  if (c.health !== "ready") return { label: healthLabels[c.health], tone: healthTones[c.health] };
+  switch (c.campaign?.status) {
+    case "scheduled":
+      return { label: "Campaign not started", tone: "blue" };
+    case "paused":
+      return { label: "Campaign paused", tone: "amber" };
+    case "finished":
+      return { label: "Campaign over", tone: "neutral" };
+    default:
+      return { label: healthLabels.ready, tone: "green" };
   }
 }
 

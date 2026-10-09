@@ -25,7 +25,12 @@ In the UpFork repo's `.claude/launch.json`, the same two servers are `sponsorbot
 `sponsorbot-api-demo` runs the host with the fake Telegram on a separate database, `sponsorbot_demo`, so screenshots
 and click-throughs never add made-up visitors to the bots in the main dev database. Create it once with
 `CREATE DATABASE sponsorbot_demo OWNER sponsorbot` (as `postgres` on port 5434); the host sets it up on start. With
-the fake, any public `@username` is a channel where every bot is a full admin, which is enough to try the gate pages.
+the fake, any public `@username` is a channel where every bot is a full admin, which is enough to try the gate pages;
+its id comes from the name, so it stays the same across restarts. To start the demo over, drop and recreate
+`sponsorbot_demo` and sign up again with the dev owner's account.
+
+Campaigns run on a clock in the worker (every 30 s). Tests switch it off (`Campaigns:Clock=false`) and tick it by hand
+through `CampaignClock.TickAsync`.
 
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
 

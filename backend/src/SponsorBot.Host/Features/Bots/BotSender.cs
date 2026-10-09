@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
 using NpgsqlTypes;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Queue;
+using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Telegram;
 
@@ -41,6 +43,8 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
                 {
                     var result = await api.CallRawAsync(bot.Token, message.Method, JsonNode.Parse(message.Payload), ct);
                     await MarkSentAsync(message.Id, result.GetRawText(), ct);
+                    if (message.DeliveryId is { } deliveryId)
+                        await RecordDeliveredAsync(botId, message.ChatId, deliveryId, result, ct);
                 }
                 catch (TelegramException e) when (e.IsTooManyRequests)
                 {
@@ -94,12 +98,35 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
         }
     }
 
-    private sealed record Pending(long Id, long ChatId, string Method, string Payload, int Attempts);
+    private sealed record Pending(long Id, long ChatId, string Method, string Payload, int Attempts, long? DeliveryId);
+
+    /// <summary>
+    /// Remembers the message ids a delivery produced, for its timed view. If the deletion time already passed (a long
+    /// queue), they're deleted straight away.
+    /// </summary>
+    private async Task RecordDeliveredAsync(Guid botId, long chatId, long deliveryId, JsonElement result,
+        CancellationToken ct)
+    {
+        long[] ids = result.ValueKind switch
+        {
+            JsonValueKind.Array => result.EnumerateArray().Select(m => m.GetProperty("message_id").GetInt64()).ToArray(),
+            JsonValueKind.Object when result.TryGetProperty("message_id", out var id) => [id.GetInt64()],
+            _ => [],
+        };
+        if (ids.Length == 0) return;
+
+        await using var command = dataSource.CreateCommand(
+            "UPDATE deliveries SET message_ids = message_ids || @ids WHERE id = @id RETURNING deleted_at IS NOT NULL");
+        command.Parameters.AddWithValue("ids", ids);
+        command.Parameters.AddWithValue("id", deliveryId);
+        if (await command.ExecuteScalarAsync(ct) is true)
+            await DeletionSweeper.QueueDeletionAsync(dataSource, botId, chatId, ids, clock.GetUtcNow(), ct);
+    }
 
     private async Task<List<Pending>> NextAsync(Guid botId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
-            SELECT id, chat_id, method, payload::text, attempts FROM outbox
+            SELECT id, chat_id, method, payload::text, attempts, delivery_id FROM outbox
             WHERE bot_id = @bot AND status = 'Pending' AND not_before <= @now
             ORDER BY priority, id
             LIMIT 50
@@ -110,7 +137,7 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
             list.Add(new Pending(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3),
-                reader.GetInt32(4)));
+                reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetInt64(5)));
         return list;
     }
 

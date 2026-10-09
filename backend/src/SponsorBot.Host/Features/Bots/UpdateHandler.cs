@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Telegram;
 
@@ -10,20 +12,24 @@ namespace SponsorBot.Host.Features.Bots;
 public sealed record ClaimedUpdate(long Id, Guid BotId, long UpdateId, string Kind, long ChatKey, string Payload, int Attempts);
 
 /// <summary>
-/// What a bot does with each update. Phase 2: remember who started it and greet them, and keep track of who blocked
-/// it and which channels it was added to. Later phases hang content, the gate and the ad shop off the same switch.
+/// What a bot does with each update: remember who started it, hand out content from links, let uploaders add content,
+/// and keep track of who blocked it and which channels it was added to. Phase 4 puts the gate in front of delivery;
+/// later phases hang the ad shop off the same switch. Everything one update does is saved together, or not at all.
 /// </summary>
-public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, TimeProvider clock)
+public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, DeliveryService delivery, UploadDesk uploads,
+    TimeProvider clock)
 {
     public async Task HandleAsync(ClaimedUpdate claimed, CancellationToken ct)
     {
-        var update = JsonSerializer.Deserialize<TgUpdate>(claimed.Payload, TelegramJson.Options)
+        using var raw = JsonDocument.Parse(claimed.Payload);
+        var update = raw.RootElement.Deserialize<TgUpdate>(TelegramJson.Options)
             ?? throw new InvalidDataException("The update was empty.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         switch (claimed.Kind)
         {
             case "message" when update.Message is { } message:
-                await OnMessageAsync(claimed.BotId, message, ct);
+                await OnMessageAsync(claimed.BotId, message, raw.RootElement.GetProperty("message"), ct);
                 break;
             case "my_chat_member" when update.MyChatMember is { } change:
                 await OnMyChatMemberAsync(claimed.BotId, change, ct);
@@ -33,20 +39,39 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, TimePro
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await outbox.FlushAsync(ct);
     }
 
-    private async Task OnMessageAsync(Guid botId, TgMessage message, CancellationToken ct)
+    private async Task OnMessageAsync(Guid botId, TgMessage message, JsonElement raw, CancellationToken ct)
     {
         if (message.Chat.Type != "private" || message.From is not { IsBot: false } from) return;
 
-        var isStart = StartCommand.TryParse(message.Text, out var source);
+        var isStart = StartCommand.TryParse(message.Text, out var payload);
         var at = FromUnix(message.Date);
-        await RememberUserAsync(botId, from, at, source, isStart ? 1 : 0, ct);
+        var isInvite = payload?.StartsWith(ContentRules.InvitePrefix, StringComparison.Ordinal) == true;
+        await RememberUserAsync(botId, from, at, isInvite ? null : payload, isStart ? 1 : 0, ct);
+        var botUsername = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleAsync(ct);
 
         if (isStart)
-            outbox.SendMessage(botId, from.Id, BotTexts.Fill(BotTexts.Welcome, from.FirstName),
-                OutboxPriority.Interactive, "welcome");
+        {
+            if (isInvite)
+                await uploads.ClaimAsync(botId, botUsername, from, payload!, ct);
+            else if (ContentRules.TryParseLink(payload, out var code, out var source) &&
+                     await delivery.DeliverAsync(botId, from.Id, code, source, ct))
+            {
+            }
+            else if (await uploads.IsUploaderAsync(botId, from.Id, ct))
+                uploads.SendHelp(botId, botUsername, from.Id);
+            else
+                outbox.SendMessage(botId, from.Id, BotTexts.Fill(BotTexts.Welcome, from.FirstName),
+                    OutboxPriority.Interactive, "welcome");
+            return;
+        }
+
+        // Anything else matters only from uploaders: files become content. Others' messages are just remembered.
+        if (await uploads.IsUploaderAsync(botId, from.Id, ct))
+            await uploads.HandleAsync(botId, botUsername, from, raw, ct);
     }
 
     /// <summary>Adds the person, or refreshes their name and last visit. The first source is kept from the first visit.</summary>

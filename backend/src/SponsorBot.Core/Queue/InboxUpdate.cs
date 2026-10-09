@@ -73,6 +73,9 @@ public sealed class OutboxMessage
     /// <summary>What the message is for (welcome, delivery, gate…), for the panel and statistics.</summary>
     public required string Purpose { get; set; }
 
+    /// <summary>The delivery this message belongs to: its message ids are recorded there once sent (for timed views).</summary>
+    public long? DeliveryId { get; set; }
+
     public OutboxStatus Status { get; set; }
 
     public int Attempts { get; set; }

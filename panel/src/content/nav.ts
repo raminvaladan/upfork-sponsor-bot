@@ -42,21 +42,7 @@ export const navGroups: NavGroup[] = [
     label: "Bots",
     items: [
       { title: "Bots", href: "/bots", icon: Bot },
-      {
-        title: "Content",
-        href: "/content",
-        icon: Clapperboard,
-        planned: {
-          phase: 3,
-          summary: "Send files to your bot from Telegram and get a ready deep link and channel post back.",
-          points: [
-            "Upload from any Telegram app, any size",
-            "Packs: several files behind one link",
-            "Protected delivery, with optional timed views up to 48 hours",
-            "Search, edit and copy links from the library",
-          ],
-        },
-      },
+      { title: "Content", href: "/content", icon: Clapperboard },
       {
         title: "Channels",
         href: "/channels",

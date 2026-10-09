@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/shell/planned-page";
+import { ContentView } from "@/components/content/content-view";
 
 export const metadata: Metadata = { title: "Content" };
 
 export default function Page() {
-  return <PlannedPage />;
+  return <ContentView />;
 }

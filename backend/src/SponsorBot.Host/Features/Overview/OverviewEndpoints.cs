@@ -8,7 +8,7 @@ namespace SponsorBot.Host.Features.Overview;
 public sealed record DayCount(DateOnly Day, int Count);
 
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
-    IReadOnlyList<DayCount> NewUsersByDay);
+    int Contents, int DeliveriesToday, IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -36,7 +36,15 @@ public static class OverviewEndpoints
                 })
                 .SingleOrDefaultAsync(ct);
 
-            var perDay = bot is { } id
+            var deliveries = db.Deliveries.AsNoTracking();
+            var contents = db.Contents.AsNoTracking();
+            if (bot is { } b)
+            {
+                deliveries = deliveries.Where(d => d.BotId == b);
+                contents = contents.Where(c => c.BotId == b);
+            }
+
+            var newPerDay = bot is { } id
                 ? await db.Database.SqlQuery<DayCount>($"""
                     SELECT (first_seen_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
                     FROM bot_users WHERE first_seen_at >= {from} AND bot_id = {id} GROUP BY 1
@@ -46,17 +54,35 @@ public static class OverviewEndpoints
                     FROM bot_users WHERE first_seen_at >= {from} GROUP BY 1
                     """).ToListAsync(ct);
 
-            var lastDay = WorkspaceClock.Today(zone, now);
-            var byDay = perDay.ToDictionary(d => d.Day, d => d.Count);
-            var series = Enumerable.Range(0, Days)
-                .Select(i => lastDay.AddDays(i - (Days - 1)))
-                .Select(day => new DayCount(day, byDay.GetValueOrDefault(day)))
-                .ToList();
+            var deliveredPerDay = bot is { } botId
+                ? await db.Database.SqlQuery<DayCount>($"""
+                    SELECT (created_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
+                    FROM deliveries WHERE created_at >= {from} AND bot_id = {botId} GROUP BY 1
+                    """).ToListAsync(ct)
+                : await db.Database.SqlQuery<DayCount>($"""
+                    SELECT (created_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
+                    FROM deliveries WHERE created_at >= {from} GROUP BY 1
+                    """).ToListAsync(ct);
 
             return Results.Ok(new OverviewResponse(
                 await db.Bots.CountAsync(ct),
-                await db.Bots.CountAsync(b => b.Status == BotStatus.Active, ct),
-                totals?.Total ?? 0, totals?.New ?? 0, totals?.Blocked ?? 0, series));
+                await db.Bots.CountAsync(x => x.Status == BotStatus.Active, ct),
+                totals?.Total ?? 0, totals?.New ?? 0, totals?.Blocked ?? 0,
+                await contents.CountAsync(ct),
+                await deliveries.CountAsync(d => d.CreatedAt >= today, ct),
+                FillDays(newPerDay, zone, now),
+                FillDays(deliveredPerDay, zone, now)));
         });
+    }
+
+    /// <summary>The last <see cref="Days"/> days, oldest first, with zero for days that had nothing.</summary>
+    public static List<DayCount> FillDays(IEnumerable<DayCount> counts, string zone, DateTimeOffset now)
+    {
+        var lastDay = WorkspaceClock.Today(zone, now);
+        var byDay = counts.ToDictionary(d => d.Day, d => d.Count);
+        return Enumerable.Range(0, Days)
+            .Select(i => lastDay.AddDays(i - (Days - 1)))
+            .Select(day => new DayCount(day, byDay.GetValueOrDefault(day)))
+            .ToList();
     }
 }

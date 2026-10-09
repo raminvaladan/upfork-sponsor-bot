@@ -6,11 +6,12 @@ import * as React from "react";
 import { ActivityChart } from "@/components/overview/activity-chart";
 import { PageHeader, PageSection, SectionTitle } from "@/components/shell/page";
 import { useSystemStatus } from "@/components/shell/system-status";
-import { Badge, StatusDot } from "@/components/ui/badge";
+import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CalendarChip, ProgressDashes, Stat } from "@/components/ui/data";
 import { Corners, IconTile } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
@@ -36,17 +37,18 @@ function useNow() {
 const steps = [
   { key: "workspace", title: "Create your workspace", href: "/settings", icon: Home, phase: 1 },
   { key: "bot", title: "Connect a bot", text: "Paste a token from @BotFather; the panel does the rest.", href: "/bots?connect=1", icon: Bot, phase: 2 },
-  { key: "content", title: "Add content", text: "Send a file to your bot and get its link and post back.", href: "/content", icon: Clapperboard, phase: 3 },
+  { key: "content", title: "Add content", text: "Invite yourself as an uploader, then send your bot a file.", href: "/content", icon: Clapperboard, phase: 3 },
   { key: "channels", title: "Add sponsor channels", text: "Choose the channels visitors join before they get the file.", href: "/channels", icon: RadioTower, phase: 4 },
   { key: "shop", title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON.", href: "/ad-shop/rate-cards", icon: Store, phase: 6 },
 ] as const;
 
-function GettingStarted({ workspace, timeZone, bots }: { workspace: string; timeZone: string; bots: string[] }) {
+function GettingStarted({ workspace, timeZone, bots, contents }: { workspace: string; timeZone: string; bots: string[]; contents: number }) {
   // Steps unlock in order: each later one is done once its phase is built and used.
-  const done = bots.length > 0 ? 2 : 1;
+  const done = bots.length === 0 ? 1 : contents === 0 ? 2 : 3;
   const doneText: Record<string, string> = {
     workspace: `“${workspace}”, with times in ${timeZone}.`,
     bot: bots.length === 1 ? `@${bots[0]} is connected.` : `${bots.length} bots connected: ${bots.map((b) => `@${b}`).join(", ")}.`,
+    content: `${plural(contents, "piece", "pieces")} of content so far.`,
   };
   return (
     <div className="flex h-full flex-col">
@@ -199,6 +201,7 @@ export default function OverviewPage() {
   const { botId } = useBotScope();
   const { data: list } = useBots();
   const { data: overview, isLoading } = useOverview(botId);
+  const [series, setSeries] = React.useState<"people" | "deliveries">("people");
   if (!me) return null;
 
   const bots = list?.bots ?? [];
@@ -250,8 +253,8 @@ export default function OverviewPage() {
         <div className="relative grid grid-cols-2 border border-border xl:grid-cols-4">
           <Corners />
           {[
-            { label: "Bot users", value: value(overview?.botUsers), hint: scoped ? `People who started @${scoped.username}` : "People who started any of your bots", tone: "neutral" as const },
-            { label: "New today", value: value(overview?.newToday), hint: overview?.blocked ? `${plural(overview.blocked, "person", "people")} blocked a bot so far` : "First visits since midnight, your time", tone: "blue" as const },
+            { label: "Bot users", value: value(overview?.botUsers), hint: overview ? `${plural(overview.newToday, "new person", "new people")} today${overview.blocked ? `, ${count(overview.blocked)} blocked` : ""}` : "People who started your bots", tone: "neutral" as const },
+            { label: "Deliveries today", value: value(overview?.deliveriesToday), hint: overview ? `From ${plural(overview.contents, "piece", "pieces")} of content` : "Files handed out after the gate", tone: "blue" as const },
             { label: "Sponsor joins today", value: "0", hint: "Joins credited through your invite links", tone: "green" as const },
             { label: "Ad revenue, 30 days", value: "0", unit: "USDT", hint: "Paid orders from the ad shop", tone: "violet" as const },
           ].map((stat, i) => (
@@ -280,7 +283,7 @@ export default function OverviewPage() {
         <div className="relative grid grid-cols-1 border border-border lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Corners />
           <Reveal className="border-b border-border pb-2 lg:border-r lg:border-b-0">
-            <GettingStarted workspace={workspace} timeZone={timeZone} bots={bots.map((b) => b.username)} />
+            <GettingStarted workspace={workspace} timeZone={timeZone} bots={bots.map((b) => b.username)} contents={overview?.contents ?? 0} />
           </Reveal>
           <Reveal delay={0.08}>
             <SystemCard timeZone={timeZone} now={now} />
@@ -290,20 +293,38 @@ export default function OverviewPage() {
 
       <PageSection>
         <SectionTitle
-          title="New people"
-          description={`First visits per day over the last two weeks${scoped ? ` to @${scoped.username}` : ""}, in your workspace's time zone.`}
-          actions={<Badge tone="outline">Last 14 days</Badge>}
+          title={series === "people" ? "New people" : "Deliveries"}
+          description={
+            series === "people"
+              ? `First visits per day over the last two weeks${scoped ? ` to @${scoped.username}` : ""}, in your workspace's time zone.`
+              : `Content handed out per day over the last two weeks${scoped ? ` by @${scoped.username}` : ""}, in your workspace's time zone.`
+          }
+          actions={
+            <Segmented
+              label="Chart"
+              size="sm"
+              value={series}
+              onChange={setSeries}
+              options={[
+                { value: "people", label: "New people" },
+                { value: "deliveries", label: "Deliveries" },
+              ]}
+            />
+          }
         />
         <div className="relative border border-border px-4 pt-6 pb-2 sm:px-6">
           <Corners />
           <ActivityChart
-            series={overview?.newUsersByDay ?? []}
-            unit={["new person", "new people"]}
-            emptyTitle={bots.length === 0 ? "No bots yet" : "Nobody new yet"}
+            key={series}
+            series={(series === "people" ? overview?.newUsersByDay : overview?.deliveriesByDay) ?? []}
+            unit={series === "people" ? ["new person", "new people"] : ["delivery", "deliveries"]}
+            emptyTitle={bots.length === 0 ? "No bots yet" : series === "people" ? "Nobody new yet" : "Nothing handed out yet"}
             emptyText={
               bots.length === 0
                 ? "Connect a bot and every first visit shows up here."
-                : "The line climbs as people open your bots from channel posts."
+                : series === "people"
+                  ? "The line climbs as people open your bots from channel posts."
+                  : "Every time a link hands out its files, it counts here."
             }
           />
         </div>

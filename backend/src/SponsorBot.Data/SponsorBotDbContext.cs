@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Accounts;
 using SponsorBot.Core.Audit;
 using SponsorBot.Core.Bots;
+using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Core.Workspace;
 
@@ -28,6 +29,18 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     public DbSet<Lease> Leases => Set<Lease>();
+
+    public DbSet<Content> Contents => Set<Content>();
+
+    public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
+
+    public DbSet<Uploader> Uploaders => Set<Uploader>();
+
+    public DbSet<UploaderInvite> UploaderInvites => Set<UploaderInvite>();
+
+    public DbSet<UploadDraft> UploadDrafts => Set<UploadDraft>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -147,6 +160,73 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.HasKey(x => x.Name);
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.Owner).HasMaxLength(200);
+        });
+
+        model.Entity<Content>(e =>
+        {
+            e.ToTable("contents");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.HasIndex(x => new { x.BotId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.BotId, x.CreatedAt });
+            e.Property(x => x.Title).HasMaxLength(ContentRules.MaxTitleLength);
+            e.Property(x => x.Category).HasMaxLength(ContentRules.MaxCategoryLength);
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.ViewMode).HasConversion<string>().HasMaxLength(16);
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ContentItem>(e =>
+        {
+            e.ToTable("content_items");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ContentId, x.Position });
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.FileId).HasMaxLength(256);
+            e.Property(x => x.FileUniqueId).HasMaxLength(64);
+            e.Property(x => x.FileName).HasMaxLength(256);
+            e.Property(x => x.MimeType).HasMaxLength(128);
+            e.Property(x => x.MediaGroupId).HasMaxLength(64);
+            e.Property(x => x.Entities).HasColumnType("jsonb");
+        });
+
+        model.Entity<Delivery>(e =>
+        {
+            e.ToTable("deliveries");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Source).HasMaxLength(32);
+            e.HasIndex(x => new { x.ContentId, x.CreatedAt });
+            e.HasIndex(x => new { x.BotId, x.CreatedAt });
+            // Only the deliveries still waiting to be deleted: the timed-view sweeper reads nothing else.
+            e.HasIndex(x => x.DeleteAt).HasFilter("deleted_at IS NULL AND delete_at IS NOT NULL");
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Content>().WithMany().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Uploader>(e =>
+        {
+            e.ToTable("uploaders");
+            e.HasKey(x => new { x.BotId, x.UserId });
+            e.Property(x => x.Name).HasMaxLength(256);
+            e.Property(x => x.Username).HasMaxLength(64);
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<UploaderInvite>(e =>
+        {
+            e.ToTable("uploader_invites");
+            e.HasKey(x => x.Code);
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<UploadDraft>(e =>
+        {
+            e.ToTable("upload_drafts");
+            e.HasKey(x => new { x.BotId, x.UserId });
+            e.Property(x => x.Items).HasColumnType("jsonb");
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 
         SnakeCase.Apply(model);

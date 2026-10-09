@@ -12,8 +12,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 0     | Repo, README, this plan                                                  | Done  | `df7ed49` |
 | 1     | Foundation and the design system                                         | Done  | `702758c` |
 | 2     | Bots: tokens, update intake, bot users, a fake Telegram for tests        | Done  | `9bd8ce1` |
-| 3     | Content: upload through Telegram, deep links, delivery, timed views      | Next  |           |
-| 4     | Channels and the forced-join gate                                        |       |           |
+| 3     | Content: upload through Telegram, deep links, delivery, timed views      | Done  |           |
+| 4     | Channels and the forced-join gate                                        | Next  |           |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          |       |           |
 | 6     | Ad shop 1: rate cards and the availability calendar                      |       |           |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      |       |           |
@@ -297,6 +297,51 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - Delivery with `copyMessage` and `protect_content`. A timed view schedules a deletion (at most 48 hours, survives
   restarts) and sends a "this will be deleted in N minutes" note.
 - The content library: search, filters, edit, copy the link, generate the post text.
+
+**Done 2026-10-09.** What phase 3 delivered, and where it differs from the list above:
+
+- **Uploaders join by invite, not by typing ids.** The panel makes a one-time link (`t.me/<bot>?start=up_XXXXXXXX`,
+  valid 30 minutes) with a QR code. Whoever opens it becomes an uploader, and the dialog notices on its own. Uploaders
+  are listed and removable on the bot's page.
+- **Delivery sends by file_id** (sendVideo, sendPhoto, sendMediaGroup…), not by copying the uploader's message. The
+  link keeps working even if the uploader clears their chat.
+  - Albums go out as albums again, 10 per call.
+  - Captions and their formatting are kept.
+  - `protect_content` is on by default.
+- **Uploading in the bot.**
+  - A file, photo, video or album becomes a content at once; the rest of an album joins the content its first item
+    made.
+  - Plain text only counts inside `/pack … /done`, so a stray message doesn't become content.
+  - `/list` shows the latest links, `/help` the commands.
+  - After an upload the bot sends the link, then a ready post with a ▶️ Watch button to forward to the channel.
+- **Links.**
+  - Codes are 8 characters from an alphabet without look-alikes.
+  - `code-tag` links record a source tag per delivery; the content page builds them per channel and shows deliveries
+    by tag.
+  - Payloads that were never codes (`?start=promo`) get the welcome, with their source remembered, instead of
+    "not active".
+- **Timed views.** A delivery stores its delete time; the sent message ids are recorded as Telegram confirms them. A
+  sweeper queues `deleteMessages` when the time is up, and keeps doing so after restarts. Views are capped at 47
+  hours, inside Telegram's 48-hour limit.
+- **One transaction per update.** Everything an update does (person, delivery, outbox) is saved together or not at
+  all, so a retry never delivers twice.
+- **The library.**
+  - The list has search, a Live/Off/Timed switch, categories, pages and copy-link.
+  - Each content's page has its settings (title, category with "create", stays or disappears with presets, protection,
+    live, ends), the link and per-channel tags, the post preview with copyable text, deliveries per day and by tag,
+    and the items in order.
+- **The Overview** shows deliveries today, the chart switches between new people and deliveries, and the third
+  getting-started step ticks itself.
+- **Checks.** 115 backend tests, including:
+  - invites (once only, expiry);
+  - upload → link → post → protected delivery;
+  - albums;
+  - packs and their order;
+  - text needing a pack;
+  - switched-off and unknown links;
+  - strangers unable to upload;
+  - a timed view deleted only when its time is up;
+  - the library API.
 
 ### Phase 4: Channels and the gate
 

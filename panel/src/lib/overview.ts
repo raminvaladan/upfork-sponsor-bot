@@ -9,7 +9,10 @@ export interface Overview {
   botUsers: number;
   newToday: number;
   blocked: number;
+  contents: number;
+  deliveriesToday: number;
   newUsersByDay: { day: string; count: number }[];
+  deliveriesByDay: { day: string; count: number }[];
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

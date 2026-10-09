@@ -103,6 +103,9 @@ public sealed class FakeTelegram : HttpMessageHandler
             {
                 ["file_id"] = payload["file_id"]?.GetValue<string>(), ["file_unique_id"] = "u", ["file_path"] = "photos/file_0.png",
             }),
+            "sendMediaGroup" => Ok(new JsonArray(Enumerable.Range(0, payload["media"]?.AsArray().Count ?? 0)
+                .Select(_ => (JsonNode?)Sent(bot, method, payload)).ToArray())),
+            "deleteMessages" or "deleteMessage" or "answerCallbackQuery" => Ok(Recorded(bot, method, payload)),
             _ => Ok(Sent(bot, method, payload)),
         };
     }
@@ -179,6 +182,13 @@ public sealed class FakeTelegram : HttpMessageHandler
             ["chat"] = new JsonObject { ["id"] = payload["chat_id"]?.DeepClone(), ["type"] = "private" },
             ["text"] = payload["text"]?.DeepClone(),
         };
+    }
+
+    /// <summary>Records a call that doesn't produce a message (deletions, callback answers) and answers true.</summary>
+    private static JsonNode Recorded(FakeBot bot, string method, JsonObject payload)
+    {
+        bot.Sent.Enqueue(new FakeSent(method, payload, 0));
+        return JsonValue.Create(true);
     }
 
     private Exception? TakeFailure(string method)
@@ -275,6 +285,37 @@ public static class Updates
                 ["text"] = text,
             },
         };
+    }
+
+    /// <summary>A file message from someone: video, document, audio… (photo has its own shape, see <see cref="Photo"/>).</summary>
+    public static JsonObject File(long userId, string firstName, string kind, string fileId, string? caption = null,
+        string? mediaGroupId = null, string? fileName = null, long size = 1_000_000)
+    {
+        var update = PrivateText(userId, firstName, "");
+        var message = update["message"]!.AsObject();
+        message.Remove("text");
+        message[kind] = new JsonObject
+        {
+            ["file_id"] = fileId, ["file_unique_id"] = "u" + fileId, ["file_size"] = size, ["file_name"] = fileName,
+            ["mime_type"] = kind == "video" ? "video/mp4" : "application/octet-stream", ["duration"] = 90,
+        };
+        if (caption is not null) message["caption"] = caption;
+        if (mediaGroupId is not null) message["media_group_id"] = mediaGroupId;
+        return update;
+    }
+
+    public static JsonObject Photo(long userId, string firstName, string fileId, string? caption = null,
+        string? mediaGroupId = null)
+    {
+        var update = PrivateText(userId, firstName, "");
+        var message = update["message"]!.AsObject();
+        message.Remove("text");
+        message["photo"] = new JsonArray(
+            new JsonObject { ["file_id"] = fileId + "-small", ["file_unique_id"] = "s" + fileId, ["width"] = 90, ["height"] = 90 },
+            new JsonObject { ["file_id"] = fileId, ["file_unique_id"] = "u" + fileId, ["width"] = 1280, ["height"] = 720, ["file_size"] = 200_000 });
+        if (caption is not null) message["caption"] = caption;
+        if (mediaGroupId is not null) message["media_group_id"] = mediaGroupId;
+        return update;
     }
 
     /// <summary>The bot's own membership changing: a user blocking it, or the bot made admin of a channel.</summary>

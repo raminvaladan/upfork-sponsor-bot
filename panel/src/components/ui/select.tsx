@@ -1,7 +1,7 @@
 "use client";
 
 import { Command } from "cmdk";
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { Popover, Select as S } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,7 @@ export function Combobox({
   emptyText = "Nothing matches.",
   className,
   disabled,
+  onCreate,
 }: {
   value: string | undefined;
   onValueChange: (value: string) => void;
@@ -94,14 +95,25 @@ export function Combobox({
   emptyText?: string;
   className?: string;
   disabled?: boolean;
+  /** Offers to create what was typed when nothing matches it exactly (new categories, tags). */
+  onCreate?: (value: string) => void;
 }) {
   const field = useField();
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
-  const selected = options.find((o) => o.value === value);
+  const [search, setSearch] = React.useState("");
+  const selected = options.find((o) => o.value === value) ?? (value ? { value, label: value } : undefined);
+  const typed = search.trim();
+  const canCreate = !!onCreate && typed.length > 0 && !options.some((o) => o.label.toLowerCase() === typed.toLowerCase());
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch("");
+      }}
+    >
       <Popover.Trigger asChild disabled={disabled}>
         <button
           type="button"
@@ -131,6 +143,7 @@ export function Combobox({
           <Command
             loop
             filter={(itemValue, search) => {
+              if (itemValue.startsWith("__create__")) return 1;
               const option = options.find((o) => o.value === itemValue);
               const haystack = `${option?.label ?? itemValue} ${option?.hint ?? ""} ${itemValue}`.toLowerCase();
               return search
@@ -145,12 +158,32 @@ export function Combobox({
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <Command.Input
                 autoFocus
+                value={search}
+                onValueChange={setSearch}
                 placeholder={searchPlaceholder}
                 className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-subtle"
               />
             </div>
             <Command.List id={listId} className="max-h-[300px] overflow-y-auto overscroll-contain p-1">
-              <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyText}</Command.Empty>
+              {!canCreate && (
+                <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyText}</Command.Empty>
+              )}
+              {canCreate && (
+                <Command.Item
+                  value={`__create__${typed}`}
+                  onSelect={() => {
+                    onCreate!(typed);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  className={optionRow}
+                >
+                  <Plus className="text-muted-foreground" />
+                  <span className="truncate">
+                    Create <span className="font-medium">“{typed}”</span>
+                  </span>
+                </Command.Item>
+              )}
               {options.map((option) => (
                 <Command.Item
                   key={option.value}

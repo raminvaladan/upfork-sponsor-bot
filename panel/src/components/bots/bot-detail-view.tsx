@@ -50,6 +50,7 @@ import {
 import { count, relativeTime, shortDate } from "@/lib/format";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { UploadersCell } from "@/components/content/uploaders";
 import { BotAvatar } from "./bot-avatar";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
@@ -611,6 +612,7 @@ export function BotDetailView({ id }: { id: string }) {
             <PeopleCell detail={detail} />
             <div className="grid content-start divide-y divide-border bg-background">
               <ConnectionCell detail={detail} />
+              <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canManage} />
               <QueueCell detail={detail} canManage={canManage} />
               <ChannelsCell detail={detail} />
             </div>

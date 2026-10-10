@@ -226,7 +226,7 @@ export function TextsView({ id }: { id: string }) {
   const { data: detail } = useBot(id);
   const { data: texts, isLoading } = useTexts(id);
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const [active, setActive] = React.useState("gate");
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const [serverErrors, setServerErrors] = React.useState<Record<string, string>>({});

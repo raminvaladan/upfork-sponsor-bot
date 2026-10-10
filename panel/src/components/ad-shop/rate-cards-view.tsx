@@ -247,7 +247,7 @@ export function RateCardsView() {
   const [startKind, setStartKind] = React.useState<AdKind | undefined>();
   const [rules, setRules] = React.useState(false);
   const [arranging, setArranging] = React.useState(false);
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.everything;
   const bots = botList?.bots ?? [];
   const scoped = bots.find((b) => b.id === botId);
   const all = data?.cards ?? [];

@@ -153,10 +153,11 @@ export function useSlotOptions(id: string, enabled: boolean) {
 }
 
 /** Orders waiting for review, and refunds to send: the sidebar's badge. */
-export function useOrderAttention() {
+export function useOrderAttention(enabled = true) {
   return useQuery({
     queryKey: [...ordersKey, "attention"],
     queryFn: ({ signal }) => api<{ review: number; refunds: number }>("/ad-shop/orders/attention", { signal }),
+    enabled,
     refetchInterval: 30_000,
   });
 }

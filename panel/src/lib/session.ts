@@ -11,9 +11,38 @@ export interface Workspace {
   timeZone: string;
 }
 
+/**
+ * What the signed-in user may do, worked out by the server: run everything (manage), handle content, orders and channel
+ * posts (operate), see more than the Overview and Statistics (staff), and change workspace-wide things such as the
+ * team, the audit log, the ad shop and payments (everything: an owner or admin without bot limits).
+ */
+export interface Permissions {
+  manage: boolean;
+  operate: boolean;
+  staff: boolean;
+  everything: boolean;
+}
+
 export interface Me {
-  user: { id: string; name: string; email: string; role: Role };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: Role;
+    /** The bots this member is limited to; empty for all of them. */
+    bots: string[];
+    twoStep: boolean;
+    can: Permissions;
+  };
   workspace: Workspace;
+}
+
+const nothing: Permissions = { manage: false, operate: false, staff: false, everything: false };
+
+/** What the signed-in user may do; nothing while it loads. */
+export function useCan(): Permissions {
+  const { data } = useMe();
+  return data?.user.can ?? nothing;
 }
 
 export const meKey = ["me"] as const;
@@ -61,4 +90,11 @@ export const roleLabels: Record<Role, string> = {
   admin: "Admin",
   operator: "Operator",
   viewer: "Viewer",
+};
+
+export const roleDescriptions: Record<Role, string> = {
+  owner: "Everything, including the team and its admins.",
+  admin: "Everything except managing other admins.",
+  operator: "Content, channel posts and orders. No users, broadcasts or settings.",
+  viewer: "The Overview and Statistics, nothing else.",
 };

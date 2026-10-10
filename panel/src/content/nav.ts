@@ -7,11 +7,13 @@ import {
   LayoutGrid,
   Megaphone,
   Palette,
+  ScrollText,
   RadioTower,
   Send,
   Settings2,
   Tags,
   Target,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
@@ -23,10 +25,14 @@ export interface Planned {
   points: string[];
 }
 
+/** Who sees an item: everyone (unset), operators and up (staff), owners and admins (manage), or those without bot limits (everything). */
+export type NavAccess = "staff" | "manage" | "everything";
+
 export interface NavItem {
   title: string;
   href: string;
   icon: LucideIcon;
+  access?: NavAccess;
   /** Set while the page is still to be built: which phase builds it and what it will do. */
   planned?: Planned;
 }
@@ -43,27 +49,27 @@ export const navGroups: NavGroup[] = [
   {
     label: "Bots",
     items: [
-      { title: "Bots", href: "/bots", icon: Bot },
-      { title: "Content", href: "/content", icon: Clapperboard },
-      { title: "Channels", href: "/channels", icon: RadioTower },
+      { title: "Bots", href: "/bots", icon: Bot, access: "staff" },
+      { title: "Content", href: "/content", icon: Clapperboard, access: "staff" },
+      { title: "Channels", href: "/channels", icon: RadioTower, access: "staff" },
     ],
   },
   {
     label: "Revenue",
     items: [
-      { title: "Campaigns", href: "/campaigns", icon: Target },
-      { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags },
-      { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays },
-      { title: "Orders", href: "/ad-shop/orders", icon: Inbox },
-      { title: "Payments", href: "/ad-shop/payments", icon: Wallet },
+      { title: "Campaigns", href: "/campaigns", icon: Target, access: "staff" },
+      { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags, access: "staff" },
+      { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays, access: "staff" },
+      { title: "Orders", href: "/ad-shop/orders", icon: Inbox, access: "staff" },
+      { title: "Payments", href: "/ad-shop/payments", icon: Wallet, access: "staff" },
     ],
   },
   {
     label: "Audience",
     items: [
-      { title: "Users", href: "/users", icon: Users },
-      { title: "Broadcasts", href: "/broadcasts", icon: Send },
-      { title: "Channel posts", href: "/channel-posts", icon: Megaphone },
+      { title: "Users", href: "/users", icon: Users, access: "manage" },
+      { title: "Broadcasts", href: "/broadcasts", icon: Send, access: "manage" },
+      { title: "Channel posts", href: "/channel-posts", icon: Megaphone, access: "staff" },
     ],
   },
   {
@@ -72,7 +78,21 @@ export const navGroups: NavGroup[] = [
       { title: "Statistics", href: "/statistics", icon: BarChart3 },
     ],
   },
+  {
+    label: "Workspace",
+    items: [
+      { title: "Team", href: "/team", icon: UserCog, access: "everything" },
+      { title: "Audit log", href: "/audit", icon: ScrollText, access: "everything" },
+    ],
+  },
 ];
+
+/** The groups and items these permissions open, without the groups left empty. */
+export function visibleGroups(can: { staff: boolean; manage: boolean; everything: boolean }) {
+  return navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.access || can[item.access]) }))
+    .filter((group) => group.items.length > 0);
+}
 
 export const settingsItem: NavItem = { title: "Settings", href: "/settings", icon: Settings2 };
 

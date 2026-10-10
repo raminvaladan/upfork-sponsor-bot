@@ -20,8 +20,8 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { navGroups, settingsItem, type NavItem } from "@/content/nav";
-import { roleLabels, useMe, useSignOut } from "@/lib/session";
+import { settingsItem, visibleGroups, type NavItem } from "@/content/nav";
+import { roleLabels, useCan, useMe, useSignOut } from "@/lib/session";
 import { useCampaignAttention } from "@/lib/campaigns";
 import { useOrderAttention } from "@/lib/orders";
 import { cn } from "@/lib/utils";
@@ -121,10 +121,12 @@ function UserMenu() {
 }
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { data: attention } = useCampaignAttention();
-  const { data: orders } = useOrderAttention();
+  const can = useCan();
+  const { data: attention } = useCampaignAttention(can.staff);
+  const { data: orders } = useOrderAttention(can.staff);
   const pathname = usePathname();
   const { data: me } = useMe();
+  const groups = visibleGroups(can);
 
   return (
     <div className="flex h-full flex-col">
@@ -137,7 +139,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
-        {navGroups.map((group, index) => (
+        {groups.map((group, index) => (
           <div key={group.label ?? index} className={cn(index > 0 && "mt-6")}>
             {group.label && (
               <div className="mb-1.5 px-2.5 text-[11px] font-medium tracking-[0.1em] text-subtle uppercase">{group.label}</div>

@@ -9,8 +9,10 @@ using SponsorBot.Host.Infrastructure;
 namespace SponsorBot.Host.Features.Auth;
 
 /// <summary>
-/// The panel's session: an HttpOnly, SameSite=Strict cookie. The panel and the API share one origin, so there is no
-/// CORS and no cross-site request can carry it.
+/// The panel's session: an HttpOnly, SameSite=Strict cookie that names a server-side session. The panel and the API share
+/// one origin, so there is no CORS and no cross-site request can carry it. Every request checks the session is still
+/// open and reads the user's role and bot limits afresh, so signing out elsewhere, a password change, a new role or
+/// being removed from the team counts at once.
 /// </summary>
 public static class SessionCookie
 {
@@ -18,6 +20,12 @@ public static class SessionCookie
 
     public static readonly TimeSpan RememberFor = TimeSpan.FromDays(30);
     public static readonly TimeSpan SessionFor = TimeSpan.FromHours(12);
+
+    /// <summary>How often a session's "last seen" is written: not on every request.</summary>
+    public static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(5);
+
+    private sealed record Check(string Stamp, PanelRole Role, Guid[] BotIds, DateTimeOffset ExpiresAt, DateTimeOffset LastSeenAt,
+        bool Persistent);
 
     public static void Configure(CookieAuthenticationOptions o)
     {
@@ -41,49 +49,97 @@ public static class SessionCookie
             return ctx.Response.WriteAsJsonAsync(new ApiError("forbidden", "Your role can't do this."));
         };
 
-        // A password change rotates the user's stamp; sessions carrying the old one end here.
         o.Events.OnValidatePrincipal = async ctx =>
         {
-            var id = ctx.Principal?.UserId();
+            var userId = ctx.Principal?.UserId();
+            var sessionId = ctx.Principal?.SessionId();
             var stamp = ctx.Principal?.FindFirstValue(ClaimsExtensions.StampClaim);
-            if (id is null || stamp is null)
+            var http = ctx.HttpContext;
+            if (userId is null || sessionId is null || stamp is null)
             {
-                ctx.RejectPrincipal();
+                await RejectAsync(ctx);
                 return;
             }
 
-            var db = ctx.HttpContext.RequestServices.GetRequiredService<SponsorBotDbContext>();
-            var current = await db.PanelUsers.AsNoTracking()
-                .Where(u => u.Id == id)
-                .Select(u => u.SecurityStamp)
-                .SingleOrDefaultAsync(ctx.HttpContext.RequestAborted);
-
-            if (current is null || current != stamp)
+            var db = http.RequestServices.GetRequiredService<SponsorBotDbContext>();
+            var clock = http.RequestServices.GetRequiredService<TimeProvider>();
+            var now = clock.GetUtcNow();
+            var current = await (from s in db.PanelSessions.AsNoTracking()
+                                 join u in db.PanelUsers.AsNoTracking() on s.UserId equals u.Id
+                                 where s.Id == sessionId && s.UserId == userId && s.RevokedAt == null
+                                 select new Check(u.SecurityStamp, u.Role, u.BotIds, s.ExpiresAt, s.LastSeenAt, s.Persistent))
+                .SingleOrDefaultAsync(http.RequestAborted);
+            if (current is null || current.Stamp != stamp || current.ExpiresAt <= now)
             {
-                ctx.RejectPrincipal();
-                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                await RejectAsync(ctx);
+                return;
             }
+
+            if (now - current.LastSeenAt >= TouchEvery)
+            {
+                var expires = now + (current.Persistent ? RememberFor : SessionFor);
+                var ip = http.Connection.RemoteIpAddress?.ToString();
+                await db.PanelSessions.Where(s => s.Id == sessionId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now).SetProperty(x => x.ExpiresAt, expires)
+                        .SetProperty(x => x.Ip, ip), http.RequestAborted);
+            }
+
+            // The request runs with the role and limits as they are now, whatever the cookie was issued with.
+            ctx.ReplacePrincipal(Principal(userId.Value, sessionId.Value, stamp, current.Role, current.BotIds));
         };
     }
 
-    public static Task SignInAsync(HttpContext http, PanelUser user, bool remember, DateTimeOffset now)
+    private static async Task RejectAsync(CookieValidatePrincipalContext ctx)
     {
-        var identity = new ClaimsIdentity(
-        [
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(ClaimTypes.Role, user.Role.ToString()),
-            new Claim(ClaimsExtensions.StampClaim, user.SecurityStamp),
-        ], CookieAuthenticationDefaults.AuthenticationScheme);
+        ctx.RejectPrincipal();
+        await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    }
+
+    private static ClaimsPrincipal Principal(Guid userId, Guid sessionId, string stamp, PanelRole role, Guid[] bots)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, userId.ToString()),
+            new(ClaimsExtensions.SessionClaim, sessionId.ToString()),
+            new(ClaimsExtensions.StampClaim, stamp),
+            new(ClaimTypes.Role, role.ToString()),
+        };
+        claims.AddRange(bots.Select(b => new Claim(ClaimsExtensions.BotClaim, b.ToString())));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    }
+
+    /// <summary>Opens a session for the user in this browser and sets its cookie.</summary>
+    public static async Task SignInAsync(HttpContext http, SponsorBotDbContext db, PanelUser user, bool remember,
+        DateTimeOffset now)
+    {
+        var agent = http.Request.Headers.UserAgent.ToString();
+        var session = new PanelSession
+        {
+            UserId = user.Id,
+            CreatedAt = now,
+            LastSeenAt = now,
+            ExpiresAt = now + (remember ? RememberFor : SessionFor),
+            Persistent = remember,
+            Ip = http.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = agent.Length > 256 ? agent[..256] : agent,
+        };
+        db.PanelSessions.Add(session);
+        await db.SaveChangesAsync(http.RequestAborted);
 
         var properties = new AuthenticationProperties
         {
             IsPersistent = remember,
             IssuedUtc = now,
-            ExpiresUtc = now + (remember ? RememberFor : SessionFor),
+            ExpiresUtc = session.ExpiresAt,
             AllowRefresh = true,
         };
-
-        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
-            properties);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            Principal(user.Id, session.Id, user.SecurityStamp, user.Role, user.BotIds), properties);
     }
+
+    /// <summary>Ends sessions of a user: all of them, or all but <paramref name="keep"/>. Returns how many.</summary>
+    public static Task<int> RevokeAsync(SponsorBotDbContext db, Guid userId, DateTimeOffset now, Guid? keep = null,
+        CancellationToken ct = default) =>
+        db.PanelSessions.Where(s => s.UserId == userId && s.RevokedAt == null && s.Id != keep)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
 }

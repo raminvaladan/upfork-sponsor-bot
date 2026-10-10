@@ -70,6 +70,36 @@ Every table's CSV comes from the API (`/api/statistics/export/{table}` and `/api
 browser, so a file always has every row.
 
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
+Keep two-step sign-in off on it: scripts sign in with the password alone. To try two-step sign-in or the other roles,
+invite someone on the Team page (any made-up address; open the link in a private window), and remove them after.
+
+## Team, sessions and limits
+
+Sign-ins are rows in `panel_sessions`, checked on every request, so a role, a bot limit or a removal counts on the
+next click. Cookies from before phase 11 carry no session and are refused: sign in once more after upgrading.
+
+A member limited to some bots works inside them for the whole request: `BotScope.Current` (set by `UseBotScope` after
+authentication) feeds the EF query filters on every bot-owned table. Raw SQL is outside those filters: pass
+`BotScope.Effective(bot)` to it, as the Overview and Statistics do. Background jobs run with no scope and see
+everything.
+
+The API's rate limits come from configuration: `RateLimits:ApiPerMinute` (600), `RateLimits:SensitivePerMinute`
+(20: test sends, one-off messages, exports), `RateLimits:JoinPerMinute` (10) and `RateLimits:SignInPerMinute`. The
+tests raise them (`ApiFactory`) and turn them down again where they check them.
+
+## Backups
+
+`deploy/backup.sh` runs in the `backup` service of the Docker setup; [backups.md](backups.md) is the guide. To try it
+here against the demo database (Git Bash, PostgreSQL's programs on the path; relative folders, because GNU tar takes
+`C:` for a remote host):
+
+```bash
+PGHOST=localhost PGPORT=5434 PGUSER=sponsorbot PGPASSWORD=sponsorbot_dev PGDATABASE=sponsorbot_demo \
+  BACKUP_DIR=backups KEYS_DIR=keys KEEP_DAILY=2 sh backup.sh once
+```
+
+run from a scratch folder holding a copy of the script and of `backend/src/SponsorBot.Host/data/keys`. Each run writes
+the `backup` row of `app_settings`, which Settings → Backups reads; delete it afterwards.
 
 ## Telegram in development
 
@@ -121,8 +151,8 @@ dotnet ef migrations add <Name> --project src/SponsorBot.Data --startup-project 
 dotnet run --project backend/src/SponsorBot.Host -- reset-password someone@example.com
 ```
 
-This prints a new one-off password, unlocks the account, and signs that user out everywhere. In production, run the
-same command inside the api container:
+This prints a new one-off password, unlocks the account, and signs that user out everywhere. Add `--two-step-off` when
+they lost their phone and their recovery codes too. In production, run the same command inside the api container:
 
 ```bash
 docker compose exec api dotnet SponsorBot.Host.dll reset-password someone@example.com

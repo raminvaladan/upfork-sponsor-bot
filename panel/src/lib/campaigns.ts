@@ -142,10 +142,11 @@ export function useCampaign(id: string) {
 }
 
 /** Campaigns paused because a bot lost its admin rights: the sidebar's badge. */
-export function useCampaignAttention() {
+export function useCampaignAttention(enabled = true) {
   return useQuery({
     queryKey: [...campaignsKey, "attention"],
     queryFn: ({ signal }) => api<{ count: number }>("/campaigns/attention", { signal }),
+    enabled,
     refetchInterval: 30_000,
   });
 }

@@ -64,20 +64,22 @@ public static class OverviewEndpoints
                 rateCards = rateCards.Where(c => c.BotIds.Contains(b));
             }
 
-            var newPerDay = bot is { } id
+            // Raw SQL: one bot, a limited member's bots, or all.
+            var scope = BotScope.Effective(bot);
+            var newPerDay = scope is { } ids
                 ? await db.Database.SqlQuery<DayCount>($"""
                     SELECT (first_seen_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
-                    FROM bot_users WHERE first_seen_at >= {from} AND bot_id = {id} GROUP BY 1
+                    FROM bot_users WHERE first_seen_at >= {from} AND bot_id = ANY({ids}) GROUP BY 1
                     """).ToListAsync(ct)
                 : await db.Database.SqlQuery<DayCount>($"""
                     SELECT (first_seen_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
                     FROM bot_users WHERE first_seen_at >= {from} GROUP BY 1
                     """).ToListAsync(ct);
 
-            var deliveredPerDay = bot is { } botId
+            var deliveredPerDay = scope is { } botIds
                 ? await db.Database.SqlQuery<DayCount>($"""
                     SELECT (created_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"
-                    FROM deliveries WHERE created_at >= {from} AND bot_id = {botId} GROUP BY 1
+                    FROM deliveries WHERE created_at >= {from} AND bot_id = ANY({botIds}) GROUP BY 1
                     """).ToListAsync(ct)
                 : await db.Database.SqlQuery<DayCount>($"""
                     SELECT (created_at AT TIME ZONE {zone})::date AS "Day", count(*)::int AS "Count"

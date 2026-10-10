@@ -20,11 +20,13 @@
 		reverse_proxy panel:3000
 	}
 
+	# The host and the panel send their own security headers (Content-Security-Policy and the rest); these fill in only
+	# what an answer lacks ("?"), and HTTPS is pinned for a year.
 	header {
 		Strict-Transport-Security "max-age=31536000"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "same-origin"
 		-Server
 	}
 }

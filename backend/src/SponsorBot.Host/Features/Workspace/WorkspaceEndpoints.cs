@@ -9,7 +9,17 @@ public sealed record WorkspaceRequest(string? Name, string? TimeZone);
 
 public static class WorkspaceEndpoints
 {
+    /// <summary>Owners and admins (limited to some bots or not): runs what's theirs.</summary>
     public const string ManagePolicy = "manage-workspace";
+
+    /// <summary>Owners, admins and operators: content, ad orders and channel posts.</summary>
+    public const string OperatePolicy = "operate";
+
+    /// <summary>Everyone but viewers: the pages beyond the Overview and Statistics.</summary>
+    public const string StaffPolicy = "staff";
+
+    /// <summary>Owners and admins without bot limits: workspace-wide settings, bots, the shop, payments, the team, the audit log.</summary>
+    public const string FullPolicy = "manage-everything";
 
     public static void MapWorkspace(this RouteGroupBuilder api)
     {
@@ -35,6 +45,6 @@ public static class WorkspaceEndpoints
             // Ad slots are wall-clock times: "10:00" means 10:00 in the new zone from now on.
             if (before.TimeZone != after.TimeZone) await calendar.SyncAsync(null, ct);
             return Results.Ok(after);
-        }).RequireAuthorization(ManagePolicy);
+        }).RequireAuthorization(FullPolicy);
     }
 }

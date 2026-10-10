@@ -346,7 +346,7 @@ export function ChannelsView() {
   const { data: list } = useBots();
   const { data, isLoading } = useChannels(botId);
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const bots = list?.bots ?? [];
   const scoped = botId ? bots.find((b) => b.id === botId) : bots.length === 1 ? bots[0] : undefined;
   const { data: texts } = useTexts(scoped?.id ?? null);

@@ -106,7 +106,7 @@ public static class UserEndpoints
             await db.SaveChangesAsync(ct);
             await outbox.FlushAsync(ct);
             return Results.NoContent();
-        }).RequireAuthorization(manage);
+        }).RequireAuthorization(manage).RequireRateLimiting(Policies.SensitiveLimit);
     }
 
     private static IResult NotFound() =>

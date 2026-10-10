@@ -27,6 +27,20 @@ public sealed class PanelUser
 
     public DateTimeOffset? LastSignInAt { get; set; }
 
+    /// <summary>The bots this member may work with; empty for all of them.</summary>
+    public Guid[] BotIds { get; set; } = [];
+
+    /// <summary>The authenticator app's key, encrypted with the install's key ring. Set while turning it on, too.</summary>
+    public byte[]? TotpSecret { get; set; }
+
+    /// <summary>When two-step sign-in was turned on; null while it's off.</summary>
+    public DateTimeOffset? TotpEnabledAt { get; set; }
+
+    /// <summary>The step of the last code used, so no code works twice.</summary>
+    public long? TotpLastStep { get; set; }
+
+    public Guid? InvitedBy { get; set; }
+
     public static string NewStamp() => Convert.ToHexString(Guid.NewGuid().ToByteArray());
 
     public static string Normalize(string email) => email.Trim().ToUpperInvariant();

@@ -390,7 +390,7 @@ export function ContentDetailView({ id }: { id: string }) {
   const router = useRouter();
   const { data: detail, isLoading, error } = useContentDetail(id);
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.operate;
   const [removing, setRemoving] = React.useState(false);
   const remove = useContentMutation<void, void>(() => api<void>(`/content/${id}`, { method: "DELETE" }));
 

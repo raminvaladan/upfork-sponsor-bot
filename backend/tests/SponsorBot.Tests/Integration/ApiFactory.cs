@@ -48,6 +48,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", Connection);
         builder.UseSetting("RateLimits:SignInPerMinute", "1000");
+        // Tests run fast and from one address; RateLimitTests turns these down again where it checks them.
+        builder.UseSetting("RateLimits:ApiPerMinute", "100000");
+        builder.UseSetting("RateLimits:SensitivePerMinute", "1000");
+        builder.UseSetting("RateLimits:JoinPerMinute", "1000");
         builder.UseSetting("PublicUrl", PublicUrl);
         builder.UseSetting("Campaigns:Clock", "false");
         builder.UseSetting("AdShop:Clock", "false");

@@ -460,7 +460,9 @@ export function BotDetailView({ id }: { id: string }) {
   const { data: detail, isLoading, error } = useBot(id);
   const { data: list } = useBots();
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
+  const canRemove = !!me?.user.can.everything;
+  const canUpload = !!me?.user.can.operate;
   const [tokenOpen, setTokenOpen] = React.useState(false);
   const [removeOpen, setRemoveOpen] = React.useState(false);
 
@@ -580,10 +582,14 @@ export function BotDetailView({ id }: { id: string }) {
                   <MenuItem onSelect={() => setTokenOpen(true)}>
                     <KeyRound /> Replace the token
                   </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem tone="danger" onSelect={() => setRemoveOpen(true)}>
-                    <Trash2 /> Remove bot
-                  </MenuItem>
+                  {canRemove && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem tone="danger" onSelect={() => setRemoveOpen(true)}>
+                        <Trash2 /> Remove bot
+                      </MenuItem>
+                    </>
+                  )}
                 </MenuContent>
               </Menu>
             )}
@@ -644,7 +650,7 @@ export function BotDetailView({ id }: { id: string }) {
             <PeopleCell detail={detail} canManage={canManage} />
             <div className="grid content-start divide-y divide-border bg-background">
               <ConnectionCell detail={detail} />
-              <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canManage} />
+              <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canUpload} />
               <QueueCell detail={detail} canManage={canManage} />
               <GateCell bot={bot} />
             </div>

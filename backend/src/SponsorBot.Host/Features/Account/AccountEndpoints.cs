@@ -12,7 +12,26 @@ public sealed record ProfileRequest(string? Name, string? Email, string? Current
 
 public sealed record PasswordRequest(string? CurrentPassword, string? NewPassword);
 
-/// <summary>The signed-in user's own name, e-mail and password.</summary>
+public sealed record PasswordCheckRequest(string? Password);
+
+public sealed record CodeRequest(string? Code);
+
+public sealed record DisableTwoStepRequest(string? Password, string? Code);
+
+public sealed record SessionRow(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt,
+    bool Persistent, string? Ip, string? UserAgent, bool Current);
+
+public sealed record TwoStepStatus(bool Enabled, DateTimeOffset? EnabledAt, int RecoveryLeft);
+
+public sealed record TwoStepSetup(string Key, string Uri);
+
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes);
+
+/// <summary>
+/// The signed-in user's own account: name, e-mail and password, the browsers they're signed in on, and two-step sign-in
+/// with an authenticator app. Anything that changes how they sign in asks for the password again, so a session left
+/// open somewhere can't lock its owner out or take the second step away.
+/// </summary>
 public static class AccountEndpoints
 {
     public static void MapAccount(this RouteGroupBuilder api)
@@ -20,7 +39,135 @@ public static class AccountEndpoints
         var account = api.MapGroup("/account");
         account.MapPut("/profile", UpdateProfileAsync);
         account.MapPut("/password", ChangePasswordAsync).RequireRateLimiting(AuthEndpoints.SignInLimit);
+
+        account.MapGet("/sessions", async (HttpContext http, SponsorBotDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var now = clock.GetUtcNow();
+            var current = http.User.SessionId();
+            var sessions = await db.PanelSessions.AsNoTracking()
+                .Where(s => s.UserId == http.User.UserId() && s.RevokedAt == null && s.ExpiresAt > now)
+                .OrderByDescending(s => s.LastSeenAt).ToListAsync(ct);
+            return Results.Ok(sessions.Select(s => new SessionRow(s.Id, s.CreatedAt, s.LastSeenAt, s.ExpiresAt, s.Persistent, s.Ip,
+                s.UserAgent, s.Id == current)).OrderByDescending(s => s.Current).ToList());
+        });
+
+        account.MapDelete("/sessions/{id:guid}", async (Guid id, HttpContext http, SponsorBotDbContext db, TimeProvider clock,
+            CancellationToken ct) =>
+        {
+            var now = clock.GetUtcNow();
+            var ended = await db.PanelSessions.Where(s => s.Id == id && s.UserId == http.User.UserId() && s.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
+            if (ended == 0) return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That session has ended already.");
+            Audit.Add(db, http, clock, "account.session-ended", target: id.ToString());
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
+        account.MapPost("/sessions/sign-out-others", async (HttpContext http, SponsorBotDbContext db, TimeProvider clock,
+            CancellationToken ct) =>
+        {
+            var ended = await SessionCookie.RevokeAsync(db, http.User.UserId()!.Value, clock.GetUtcNow(), http.User.SessionId(), ct);
+            Audit.Add(db, http, clock, "account.signed-out-elsewhere", data: new { sessions = ended });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { ended });
+        });
+
+        account.MapGet("/two-step", async (HttpContext http, SponsorBotDbContext db, CancellationToken ct) =>
+        {
+            var userId = http.User.UserId();
+            var enabledAt = await db.PanelUsers.Where(u => u.Id == userId).Select(u => u.TotpEnabledAt).SingleAsync(ct);
+            var left = enabledAt is null ? 0 : await db.RecoveryCodes.CountAsync(r => r.UserId == userId && r.UsedAt == null, ct);
+            return Results.Ok(new TwoStepStatus(enabledAt is not null, enabledAt, left));
+        });
+
+        // Starting: a new key to scan. Nothing changes at sign-in until a first code turns it on.
+        account.MapPost("/two-step/setup", async (PasswordCheckRequest request, HttpContext http, SponsorBotDbContext db,
+            IPasswordHasher<PanelUser> hasher, TwoStep twoStep, CancellationToken ct) =>
+        {
+            if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
+            if (user.TotpEnabledAt is not null)
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", "Two-step sign-in is already on.");
+            var key = Totp.NewKey();
+            user.TotpSecret = twoStep.Protect(key);
+            user.TotpLastStep = null;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new TwoStepSetup(Totp.Base32(key), Totp.KeyUri(TwoStep.Issuer, user.Email, key)));
+        }).RequireRateLimiting(AuthEndpoints.SignInLimit);
+
+        // Turning it on with a first code: recovery codes, shown once, and every other browser signed out.
+        account.MapPost("/two-step/enable", async (CodeRequest request, HttpContext http, SponsorBotDbContext db,
+            TwoStep twoStep, TimeProvider clock, CancellationToken ct) =>
+        {
+            var user = await db.PanelUsers.SingleAsync(u => u.Id == http.User.UserId(), ct);
+            if (user.TotpEnabledAt is not null)
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", "Two-step sign-in is already on.");
+            if (user.TotpSecret is null || twoStep.Unprotect(user.TotpSecret) is not { } key)
+                return ApiResults.Error(StatusCodes.Status409Conflict, "no_key", "Start again: enter your password for a new key.");
+            var now = clock.GetUtcNow();
+            if (Totp.Match(key, request.Code, now, null) is not { } step)
+                return ApiResults.Invalid(new Dictionary<string, string>
+                {
+                    ["code"] = "That code isn't right. Enter the 6-digit code the app shows now for Sponsor Bot.",
+                });
+
+            user.TotpEnabledAt = now;
+            user.TotpLastStep = step;
+            await db.RecoveryCodes.Where(r => r.UserId == user.Id).ExecuteDeleteAsync(ct);
+            var codes = twoStep.AddRecoveryCodes(user.Id);
+            Audit.Add(db, http, clock, "account.two-step-on");
+            await db.SaveChangesAsync(ct);
+            await SessionCookie.RevokeAsync(db, user.Id, now, http.User.SessionId(), ct);
+            return Results.Ok(new RecoveryCodesResponse(codes));
+        }).RequireRateLimiting(AuthEndpoints.SignInLimit);
+
+        account.MapPost("/two-step/disable", async (DisableTwoStepRequest request, HttpContext http, SponsorBotDbContext db,
+            IPasswordHasher<PanelUser> hasher, TwoStep twoStep, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
+            if (user.TotpEnabledAt is null)
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", "Two-step sign-in is already off.");
+            if (await twoStep.TooManyFailuresAsync(user.Id, ct))
+                return ApiResults.Error(StatusCodes.Status429TooManyRequests, "too_many_codes", TwoStep.TooManyMessage);
+            var result = await twoStep.UseAsync(user, request.Code, ct);
+            if (result is not (TwoStepCode.App or TwoStepCode.Recovery))
+            {
+                Audit.Add(db, http, clock, TwoStep.FailedAction);
+                await db.SaveChangesAsync(ct);
+                return ApiResults.Invalid(new Dictionary<string, string> { ["code"] = TwoStep.WrongMessage(result) });
+            }
+            await twoStep.TurnOffAsync(user.Id, ct);
+            Audit.Add(db, http, clock, "account.two-step-off");
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireRateLimiting(AuthEndpoints.SignInLimit);
+
+        account.MapPost("/two-step/recovery-codes", async (PasswordCheckRequest request, HttpContext http, SponsorBotDbContext db,
+            IPasswordHasher<PanelUser> hasher, TwoStep twoStep, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
+            if (user.TotpEnabledAt is null)
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", "Turn on two-step sign-in first.");
+            await db.RecoveryCodes.Where(r => r.UserId == user.Id).ExecuteDeleteAsync(ct);
+            var codes = twoStep.AddRecoveryCodes(user.Id);
+            Audit.Add(db, http, clock, "account.recovery-codes");
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new RecoveryCodesResponse(codes));
+        }).RequireRateLimiting(AuthEndpoints.SignInLimit);
     }
+
+    /// <summary>The signed-in user, once their password is checked again; null when it's wrong.</summary>
+    private static async Task<PanelUser?> WithPasswordAsync(HttpContext http, SponsorBotDbContext db,
+        IPasswordHasher<PanelUser> hasher, string? password, CancellationToken ct)
+    {
+        var user = await db.PanelUsers.SingleOrDefaultAsync(u => u.Id == http.User.UserId(), ct);
+        return user is not null && !string.IsNullOrEmpty(password) &&
+               hasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Failed
+            ? user
+            : null;
+    }
+
+    private static IResult WrongPassword() =>
+        ApiResults.Invalid(new Dictionary<string, string> { ["password"] = "That isn't your password." });
 
     private static async Task<IResult> UpdateProfileAsync(ProfileRequest request, HttpContext http,
         SponsorBotDbContext db, IPasswordHasher<PanelUser> hasher, TimeProvider clock)
@@ -92,9 +239,10 @@ public static class AccountEndpoints
         Audit.Add(db, http, clock, "account.password", user.Id);
         await db.SaveChangesAsync(ct);
 
-        // Every other session ends with the old stamp; this one carries on with the new one.
+        // Every session ends, this one included; this browser carries on in a new one.
         var current = await http.AuthenticateAsync();
-        await SessionCookie.SignInAsync(http, user, current.Properties?.IsPersistent ?? false, now);
+        await SessionCookie.RevokeAsync(db, user.Id, now, ct: ct);
+        await SessionCookie.SignInAsync(http, db, user, current.Properties?.IsPersistent ?? false, now);
         return Results.NoContent();
     }
 }

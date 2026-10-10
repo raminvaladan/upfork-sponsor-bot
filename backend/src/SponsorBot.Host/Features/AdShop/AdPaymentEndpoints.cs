@@ -36,7 +36,6 @@ public static class AdPaymentEndpoints
 {
     public static void MapAdPayments(this RouteGroupBuilder api)
     {
-        var manage = WorkspaceEndpoints.ManagePolicy;
         var payments = api.MapGroup("/ad-shop/payments");
 
         payments.MapGet("/settings", async (PaymentStore store, CancellationToken ct) => Results.Ok(Row(await store.GetAsync(ct))));
@@ -68,7 +67,7 @@ public static class AdPaymentEndpoints
             });
             await db.SaveChangesAsync(ct);
             return Results.Ok(Row(settings));
-        }).RequireAuthorization(manage);
+        }).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
         payments.MapPost("/settings/test", async (PaymentTestInput input, PaymentStore store, TronGridClient tron, CancellationToken ct) =>
         {
@@ -88,7 +87,7 @@ public static class AdPaymentEndpoints
             {
                 return ApiResults.Error(502, "tron_unreachable", $"{e.Message} Try again in a moment.");
             }
-        }).RequireAuthorization(manage);
+        }).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
         payments.MapGet("/revenue", RevenueAsync);
 

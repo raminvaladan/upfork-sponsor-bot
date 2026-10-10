@@ -81,7 +81,7 @@ export function CampaignsView() {
   const { data: contentPage } = useContentPage({ bot: botId, q: "", category: null, state: "all", page: 1 });
   const [creating, setCreating] = React.useState(false);
   const now = useNow();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const bots = list?.bots ?? [];
   const scoped = bots.find((b) => b.id === botId);
   const timeZone = me?.workspace.timeZone ?? "UTC";

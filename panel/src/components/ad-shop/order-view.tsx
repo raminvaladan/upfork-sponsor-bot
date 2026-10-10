@@ -519,7 +519,7 @@ export function OrderView({ id }: { id: string }) {
   }, [detail]);
 
   const timeZone = me?.workspace.timeZone ?? "UTC";
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.operate;
 
   if (error)
     return (

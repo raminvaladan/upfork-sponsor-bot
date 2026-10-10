@@ -1,83 +1,48 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, Monitor, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
+import { Building2, Database, KeyRound, Laptop, Monitor, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import * as React from "react";
 import { toast } from "sonner";
+import { Panel, SaveFooter } from "@/components/settings/panel";
+import { BackupSettings, SessionSettings, TwoStepSettings } from "@/components/settings/security";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldRow } from "@/components/ui/field";
 import { Input, PasswordInput } from "@/components/ui/input";
-import { Corners } from "@/components/ui/marks";
 import { PasswordMeter } from "@/components/ui/password-meter";
 import { Segmented } from "@/components/ui/segmented";
 import { Combobox } from "@/components/ui/select";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { useBots } from "@/lib/bots";
 import { useMounted } from "@/lib/hooks";
-import { meKey, roleLabels, useMe, type Me, type Workspace } from "@/lib/session";
+import { meKey, roleDescriptions, roleLabels, useMe, type Me, type Workspace } from "@/lib/session";
 import { clock, zoneOptions } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-const sections = [
+const allSections = [
   { id: "workspace", title: "Workspace", icon: Building2 },
   { id: "account", title: "Account", icon: UserRound },
-  { id: "security", title: "Security", icon: ShieldCheck },
+  { id: "security", title: "Password", icon: KeyRound },
+  { id: "two-step", title: "Two-step sign-in", icon: ShieldCheck },
+  { id: "sessions", title: "Sessions", icon: Laptop },
+  { id: "backups", title: "Backups", icon: Database },
   { id: "appearance", title: "Appearance", icon: Palette },
-] as const;
+];
+
+type Section = (typeof allSections)[number];
 
 function fieldsOf(error: unknown) {
   return error instanceof ApiError ? error.fields : {};
 }
 
-/** A bordered settings block: a heading, rows, and a footer that saves. */
-function Panel({
-  id,
-  title,
-  description,
-  children,
-  footer,
-}: {
-  id: string;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="relative scroll-mt-24 border border-border">
-      <Corners />
-      <div className="border-b border-border px-6 py-5 sm:px-8">
-        <h2 id={`${id}-title`} className="font-display text-[24px] font-medium">
-          {title}
-        </h2>
-        <p className="mt-1 text-[13.5px] text-muted-foreground">{description}</p>
-      </div>
-      <div className="divide-y divide-border">{children}</div>
-      {footer && (
-        <div className="flex items-center justify-between gap-4 border-t border-border bg-muted/40 px-6 py-3.5 sm:px-8">{footer}</div>
-      )}
-    </section>
-  );
-}
-
-function SaveFooter({ dirty, saving, onSave, note }: { dirty: boolean; saving: boolean; onSave: () => void; note?: string }) {
-  return (
-    <>
-      <span className="text-[12.5px] text-muted-foreground">{note ?? (dirty ? "You have unsaved changes." : "Everything is saved.")}</span>
-      <Button size="sm" onClick={onSave} disabled={!dirty} loading={saving}>
-        Save changes
-      </Button>
-    </>
-  );
-}
-
 function WorkspaceSettings({ me }: { me: Me }) {
   const client = useQueryClient();
-  const canEdit = me.user.role === "owner" || me.user.role === "admin";
+  const canEdit = me.user.can.everything;
   const [name, setName] = React.useState(me.workspace.name);
   const [timeZone, setTimeZone] = React.useState(me.workspace.timeZone);
   const zones = React.useMemo(() => zoneOptions(), []);
@@ -130,6 +95,8 @@ function WorkspaceSettings({ me }: { me: Me }) {
 
 function AccountSettings({ me }: { me: Me }) {
   const client = useQueryClient();
+  const { data: list } = useBots();
+  const limitedTo = (list?.bots ?? []).filter((b) => me.user.bots.includes(b.id));
   const [name, setName] = React.useState(me.user.name);
   const [email, setEmail] = React.useState(me.user.email);
   const [currentPassword, setCurrentPassword] = React.useState("");
@@ -182,18 +149,25 @@ function AccountSettings({ me }: { me: Me }) {
           </motion.div>
         )}
       </AnimatePresence>
-      <FieldRow label="Role" description="What you can do in this workspace.">
-        <div>
+      <FieldRow label="Role" description="What you can do in this workspace. The owner changes it on the Team page.">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone="blue" dot>
             {roleLabels[me.user.role]}
           </Badge>
+          {me.user.bots.length > 0 && (
+            <span className="text-[13px] text-muted-foreground">
+              in {limitedTo.length > 0 ? limitedTo.map((b) => `@${b.username}`).join(", ") : `${me.user.bots.length} bots`} only
+            </span>
+          )}
         </div>
+        <p className="text-[12.5px] text-muted-foreground">{roleDescriptions[me.user.role]}</p>
       </FieldRow>
     </Panel>
   );
 }
 
 function SecuritySettings() {
+  const client = useQueryClient();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const save = useMutation({
@@ -201,6 +175,7 @@ function SecuritySettings() {
     onSuccess: () => {
       setCurrentPassword("");
       setNewPassword("");
+      client.invalidateQueries({ queryKey: ["account", "sessions"] });
       toast.success("Password changed", { description: "Every other session was signed out." });
     },
     onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
@@ -210,16 +185,9 @@ function SecuritySettings() {
   return (
     <Panel
       id="security"
-      title="Security"
-      description="Your password. Changing it signs you out everywhere else."
-      footer={
-        <SaveFooter
-          dirty={!!currentPassword && !!newPassword}
-          saving={save.isPending}
-          onSave={() => save.mutate()}
-          note="Two-step sign-in arrives in phase 11."
-        />
-      }
+      title="Password"
+      description="Changing it signs you out everywhere else."
+      footer={<SaveFooter dirty={!!currentPassword && !!newPassword} saving={save.isPending} onSave={() => save.mutate()} />}
     >
       <FieldRow label="Current password" error={errors.currentPassword}>
         <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
@@ -321,7 +289,7 @@ function AppearanceSettings() {
   );
 }
 
-function SectionNav() {
+function SectionNav({ sections }: { sections: Section[] }) {
   const [active, setActive] = React.useState<string>(sections[0].id);
   React.useEffect(() => {
     const observer = new IntersectionObserver(
@@ -336,7 +304,7 @@ function SectionNav() {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, []);
+  }, [sections]);
 
   return (
     <nav aria-label="Settings sections" className="sticky top-24 hidden self-start lg:block">
@@ -368,17 +336,23 @@ function SectionNav() {
 
 export default function SettingsPage() {
   const { data: me } = useMe();
+  const everything = !!me?.user.can.everything;
+  const sections = React.useMemo(() => allSections.filter((s) => s.id !== "backups" || everything), [everything]);
   if (!me) return null;
+  const timeZone = me.workspace.timeZone;
   return (
     <>
-      <PageHeader title="Settings" description="Your workspace, your account, and how the panel looks." />
+      <PageHeader title="Settings" description="Your workspace, your account and its security, and how the panel looks." />
       <PageSection>
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <SectionNav />
+          <SectionNav sections={sections} />
           <div className="grid min-w-0 gap-8">
             <WorkspaceSettings me={me} />
             <AccountSettings me={me} />
             <SecuritySettings />
+            <TwoStepSettings timeZone={timeZone} />
+            <SessionSettings timeZone={timeZone} />
+            {everything && <BackupSettings timeZone={timeZone} />}
             <AppearanceSettings />
           </div>
         </div>

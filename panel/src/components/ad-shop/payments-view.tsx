@@ -83,7 +83,7 @@ export function PaymentsView() {
   const [editing, setEditing] = React.useState(false);
   const now = useNow();
   const timeZone = me?.workspace.timeZone ?? "UTC";
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.everything;
   const amount = (n: number | undefined) => (n === undefined ? "–" : usdt(n).replace(" USDT", ""));
 
   const stats = [

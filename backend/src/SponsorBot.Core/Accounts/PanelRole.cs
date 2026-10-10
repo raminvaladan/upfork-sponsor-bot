@@ -1,6 +1,6 @@
 namespace SponsorBot.Core.Accounts;
 
-/// <summary>What a panel user may do. Phase 11 adds per-bot limits; until then everyone signed in is the owner or an admin.</summary>
+/// <summary>What a panel user may do (see <see cref="Access"/>), each optionally limited to some bots.</summary>
 public enum PanelRole
 {
     Owner,

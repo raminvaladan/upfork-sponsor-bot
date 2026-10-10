@@ -74,7 +74,7 @@ export function BroadcastsView() {
   const [tab, setTab] = React.useState<BroadcastTab>("all");
   const { data, isLoading, isPlaceholderData } = useBroadcasts(tab, botId);
   const { data: all } = useBroadcasts("active", botId);
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const sending = all?.filter((b) => b.status === "sending").length ?? 0;
 

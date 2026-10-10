@@ -44,7 +44,7 @@ const steps = [
   { key: "shop", title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON.", href: "/ad-shop/rate-cards", icon: Store, phase: 6 },
 ] as const;
 
-function GettingStarted({ workspace, timeZone, bots, contents, gateChannels, rateCards, openPlaces }: { workspace: string; timeZone: string; bots: string[]; contents: number; gateChannels: number; rateCards: number; openPlaces: number }) {
+function GettingStarted({ workspace, timeZone, bots, contents, gateChannels, rateCards, openPlaces, canAct }: { workspace: string; timeZone: string; bots: string[]; contents: number; gateChannels: number; rateCards: number; openPlaces: number; canAct: boolean }) {
   // Steps unlock in order: each later one is done once its phase is built and used.
   const done = bots.length === 0 ? 1 : contents === 0 ? 2 : gateChannels === 0 ? 3 : rateCards === 0 || openPlaces === 0 ? 4 : 5;
   const doneText: Record<string, string> = {
@@ -93,7 +93,7 @@ function GettingStarted({ workspace, timeZone, bots, contents, gateChannels, rat
                 <span className="grid size-7 place-items-center rounded-full bg-green-soft text-green-text" aria-label="Done">
                   <Check className="size-4" strokeWidth={2.5} />
                 </span>
-              ) : state === "next" ? (
+              ) : state === "next" && canAct ? (
                 <Button asChild variant="secondary" size="sm">
                   <Link href={step.href}>
                     Start <ArrowRight />
@@ -251,6 +251,7 @@ export default function OverviewPage() {
   const [series, setSeries] = React.useState<"people" | "deliveries">("people");
   if (!me) return null;
 
+  const staff = me.user.can.staff;
   const bots = list?.bots ?? [];
   const scoped = bots.find((b) => b.id === botId);
   const value = (n: number | undefined) => (isLoading || n === undefined ? "–" : count(n));
@@ -287,16 +288,18 @@ export default function OverviewPage() {
                 <Settings2 /> Settings
               </Link>
             </Button>
-            <Button asChild>
-              <Link href="/bots?connect=1">
-                <Plus /> Connect a bot
-              </Link>
-            </Button>
+            {me.user.can.everything && (
+              <Button asChild>
+                <Link href="/bots?connect=1">
+                  <Plus /> Connect a bot
+                </Link>
+              </Button>
+            )}
           </>
         }
       />
 
-      {overview && overview.ordersInReview > 0 && (
+      {staff && overview && overview.ordersInReview > 0 && (
         <PageSection className="pb-0">
           <Link
             href="/ad-shop/orders"
@@ -314,7 +317,7 @@ export default function OverviewPage() {
         </PageSection>
       )}
 
-      {overview && overview.runsWaiting > 0 && (
+      {staff && overview && overview.runsWaiting > 0 && (
         <PageSection className="pb-0">
           <Link
             href="/ad-shop/orders"
@@ -332,7 +335,7 @@ export default function OverviewPage() {
         </PageSection>
       )}
 
-      {overview && overview.refundsDue > 0 && (
+      {staff && overview && overview.refundsDue > 0 && (
         <PageSection className="pb-0">
           <Link
             href="/ad-shop/payments"
@@ -348,7 +351,7 @@ export default function OverviewPage() {
         </PageSection>
       )}
 
-      {overview && overview.campaignsAttention > 0 && (
+      {staff && overview && overview.campaignsAttention > 0 && (
         <PageSection className="pb-0">
           <Link
             href="/campaigns"
@@ -408,6 +411,7 @@ export default function OverviewPage() {
               gateChannels={overview?.gateChannels ?? 0}
               rateCards={overview?.rateCards ?? 0}
               openPlaces={overview?.openPlaces ?? 0}
+              canAct={me.user.can.everything}
             />
           </Reveal>
           <Reveal delay={0.08}>

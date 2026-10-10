@@ -186,7 +186,7 @@ export function UserProfileView({ botId, userId }: { botId: string; userId: stri
   const [banning, setBanning] = React.useState(false);
   const [writing, setWriting] = React.useState(false);
   const unban = useUserMutation((everywhere: boolean) => unbanUser(botId, Number(userId), everywhere));
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const timeZone = me?.workspace.timeZone ?? "UTC";
 
   if (isLoading || (!profile && !error))

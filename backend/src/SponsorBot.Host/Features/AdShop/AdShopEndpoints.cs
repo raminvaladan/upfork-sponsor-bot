@@ -72,7 +72,8 @@ public static class AdShopEndpoints
 {
     public static void MapAdShop(this RouteGroupBuilder api)
     {
-        var manage = WorkspaceEndpoints.ManagePolicy;
+        // The shop's cards, calendar and rules are workspace-wide.
+        var manage = WorkspaceEndpoints.FullPolicy;
         var shop = api.MapGroup("/ad-shop");
 
         shop.MapGet("/settings", async (SponsorBotDbContext db, CancellationToken ct) => Results.Ok(await AdShopStore.GetAsync(db, ct)));

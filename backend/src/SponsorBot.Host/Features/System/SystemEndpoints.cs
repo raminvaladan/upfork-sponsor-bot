@@ -56,6 +56,25 @@ public static class SystemEndpoints
         });
     }
 
+    /// <summary>The key deploy/backup.sh writes its last result under.</summary>
+    public const string BackupKey = "backup";
+
+    /// <summary>
+    /// How the last nightly backup went (Settings → Backups), as deploy/backup.sh wrote it. Late means the last good one
+    /// is more than a day and a bit old, so a night was missed.
+    /// </summary>
+    public static void MapBackups(this RouteGroupBuilder api)
+    {
+        api.MapGet("/system/backup", async (SponsorBotDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var row = await db.AppSettings.AsNoTracking().SingleOrDefaultAsync(s => s.Key == BackupKey, ct);
+            if (row is null) return Results.Ok(new BackupStatus(false, null, false));
+            var last = JsonSerializer.Deserialize<BackupRun>(row.Value, JsonSerializerOptions.Web);
+            var late = last is null || clock.GetUtcNow() - last.At > TimeSpan.FromHours(26);
+            return Results.Ok(new BackupStatus(true, last, late));
+        }).RequireAuthorization(Workspace.WorkspaceEndpoints.FullPolicy);
+    }
+
     private static async Task<(bool Ok, double? LatencyMs)> PingAsync(SponsorBotDbContext db, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
@@ -70,3 +89,9 @@ public static class SystemEndpoints
         }
     }
 }
+
+public sealed record BackupRun(DateTimeOffset At, bool Ok, string? File, long? Bytes, int? Kept, int? KeepDaily, int? KeepWeekly,
+    string? Time, string? Error);
+
+/// <summary>Configured: the backup service has run at least once.</summary>
+public sealed record BackupStatus(bool Configured, BackupRun? Last, bool Late);

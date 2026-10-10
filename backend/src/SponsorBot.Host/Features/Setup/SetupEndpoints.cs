@@ -65,7 +65,7 @@ public static class SetupEndpoints
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        await SessionCookie.SignInAsync(http, owner, remember: true, now);
+        await SessionCookie.SignInAsync(http, db, owner, remember: true, now);
         return Results.Ok(await MeResponse.LoadAsync(db, owner.Id, ct));
     }
 }

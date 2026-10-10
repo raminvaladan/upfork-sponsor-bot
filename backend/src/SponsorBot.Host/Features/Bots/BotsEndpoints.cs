@@ -52,8 +52,9 @@ public static class BotsEndpoints
         var manage = WorkspaceEndpoints.ManagePolicy;
 
         bots.MapGet("/", ListAsync);
-        bots.MapGet("/{id:guid}", DetailAsync);
-        bots.MapGet("/{id:guid}/health", HealthAsync);
+        // A bot's page lists its newest people: more than a viewer sees. The list and photos serve the bot picker.
+        bots.MapGet("/{id:guid}", DetailAsync).RequireAuthorization(WorkspaceEndpoints.StaffPolicy);
+        bots.MapGet("/{id:guid}/health", HealthAsync).RequireAuthorization(WorkspaceEndpoints.StaffPolicy);
         bots.MapGet("/{id:guid}/photo", PhotoAsync);
 
         bots.MapPost("/inspect", async (TokenRequest request, BotService service, CancellationToken ct) =>
@@ -67,7 +68,7 @@ public static class BotsEndpoints
                     name = me.LastName is null ? me.FirstName : $"{me.FirstName} {me.LastName}",
                     alreadyConnected = await service.IsConnectedAsync(me.Id, ct),
                 });
-            })).RequireAuthorization(manage);
+            })).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
         bots.MapPost("/", async (ConnectRequest request, BotService service, SponsorBotDbContext db, HttpContext http,
             TimeProvider clock, CancellationToken ct) => await Run(async () =>
@@ -76,7 +77,7 @@ public static class BotsEndpoints
             Audit.Add(db, http, clock, "bot.connect", target: bot.Id.ToString(), data: new { bot.Username, bot.Mode });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { id = bot.Id });
-        })).RequireAuthorization(manage);
+        })).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
         bots.MapPut("/{id:guid}/mode", (Guid id, ModeRequest request, BotService service, SponsorBotDbContext db,
             HttpContext http, TimeProvider clock, CancellationToken ct) =>
@@ -126,7 +127,7 @@ public static class BotsEndpoints
             Audit.Add(db, http, clock, "bot.remove", target: id.ToString(), data: new { bot.Username });
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).RequireAuthorization(manage);
+        }).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
     }
 
     private static async Task<IResult> ListAsync(SponsorBotDbContext db, BotService service, TelegramOptions telegram,

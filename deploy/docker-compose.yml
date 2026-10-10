@@ -49,6 +49,29 @@ services:
     <<: *host
     command: ["--role", "worker"]
 
+  # Nightly pg_dump plus the key ring into ./backups, with rotation (backup.sh; restoring: docs/backups.md). The postgres
+  # image, so pg_dump matches the server. Back up now: docker compose run --rm backup once
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: sponsorbot
+      PGDATABASE: sponsorbot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      KEYS_DIR: /data/keys
+      BACKUP_AT: ${BACKUP_AT:-03:30}
+      KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - keys:/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   panel:
     build: ../panel
     image: sponsorbot-panel:local

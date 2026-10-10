@@ -4,11 +4,17 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Accounts;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.Account;
 using SponsorBot.Host.Infrastructure;
 
 namespace SponsorBot.Host.Features.Auth;
 
 public sealed record SignInRequest(string? Email, string? Password, bool Remember);
+
+public sealed record TwoStepSignInRequest(string? Challenge, string? Code);
+
+/// <summary>The password was right and the account has two-step sign-in: the code comes next, with this challenge.</summary>
+public sealed record TwoStepNeeded(bool TwoStep, string Challenge);
 
 public static class AuthEndpoints
 {
@@ -25,11 +31,16 @@ public static class AuthEndpoints
         var auth = api.MapGroup("/auth");
 
         auth.MapPost("/sign-in", SignInAsync).AllowAnonymous().RequireRateLimiting(SignInLimit);
+        auth.MapPost("/sign-in/two-step", TwoStepAsync).AllowAnonymous().RequireRateLimiting(SignInLimit);
 
         auth.MapPost("/sign-out", async (HttpContext http, SponsorBotDbContext db, TimeProvider clock) =>
         {
             if (http.User.UserId() is { } id)
             {
+                var now = clock.GetUtcNow();
+                if (http.User.SessionId() is { } session)
+                    await db.PanelSessions.Where(s => s.Id == session && s.UserId == id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), http.RequestAborted);
                 Audit.Add(db, http, clock, "auth.sign-out", id);
                 await db.SaveChangesAsync(http.RequestAborted);
             }
@@ -47,7 +58,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> SignInAsync(SignInRequest request, HttpContext http, SponsorBotDbContext db,
-        IPasswordHasher<PanelUser> hasher, TimeProvider clock)
+        IPasswordHasher<PanelUser> hasher, TwoStep twoStep, TimeProvider clock)
     {
         var errors = new FieldErrors()
             .Check("email", string.IsNullOrWhiteSpace(request.Email) ? "Enter your e-mail address." : null)
@@ -82,11 +93,47 @@ public static class AuthEndpoints
         if (check == PasswordVerificationResult.SuccessRehashNeeded)
             user.PasswordHash = hasher.HashPassword(user, request.Password!);
 
+        if (user.TotpEnabledAt is not null)
+        {
+            // The password was right; the code comes next. Wrong passwords stop counting from here.
+            user.FailedSignIns = 0;
+            Audit.Add(db, http, clock, "auth.password-ok", user.Id);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new TwoStepNeeded(true, twoStep.NewChallenge(user, request.Remember)));
+        }
+
         SignInPolicy.RegisterSuccess(user, now);
         Audit.Add(db, http, clock, "auth.sign-in", user.Id);
         await db.SaveChangesAsync(ct);
 
-        await SessionCookie.SignInAsync(http, user, request.Remember, now);
+        await SessionCookie.SignInAsync(http, db, user, request.Remember, now);
+        return Results.Ok(await MeResponse.LoadAsync(db, user.Id, ct));
+    }
+
+    /// <summary>The second step: a code from the authenticator app, or a recovery code, with the challenge from the first.</summary>
+    private static async Task<IResult> TwoStepAsync(TwoStepSignInRequest request, HttpContext http, SponsorBotDbContext db,
+        TwoStep twoStep, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        if (await twoStep.ReadChallengeAsync(request.Challenge, ct) is not { } found)
+            return ApiResults.Error(StatusCodes.Status401Unauthorized, "challenge_expired", "That took too long. Sign in again.");
+        var (user, remember) = found;
+        if (await twoStep.TooManyFailuresAsync(user.Id, ct))
+            return ApiResults.Error(StatusCodes.Status429TooManyRequests, "too_many_codes", TwoStep.TooManyMessage);
+
+        var result = await twoStep.UseAsync(user, request.Code, ct);
+        if (result is not (TwoStepCode.App or TwoStepCode.Recovery))
+        {
+            Audit.Add(db, http, clock, TwoStep.FailedAction, user.Id);
+            await db.SaveChangesAsync(ct);
+            return ApiResults.Invalid(new Dictionary<string, string> { ["code"] = TwoStep.WrongMessage(result) });
+        }
+
+        var now = clock.GetUtcNow();
+        SignInPolicy.RegisterSuccess(user, now);
+        Audit.Add(db, http, clock, result == TwoStepCode.Recovery ? "auth.sign-in-recovery-code" : "auth.sign-in", user.Id);
+        await db.SaveChangesAsync(ct);
+        await SessionCookie.SignInAsync(http, db, user, remember, now);
         return Results.Ok(await MeResponse.LoadAsync(db, user.Id, ct));
     }
 

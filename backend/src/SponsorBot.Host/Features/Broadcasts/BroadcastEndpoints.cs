@@ -56,12 +56,14 @@ public static class BroadcastEndpoints
 
         broadcasts.MapGet("/{id:guid}", (Guid id, SponsorBotDbContext db, CancellationToken ct) => DetailAsync(id, db, ct));
 
-        broadcasts.MapPost("/audience", async (AudienceInput input, BroadcastService service, CancellationToken ct) =>
+        broadcasts.MapPost("/audience", async (AudienceInput input, BroadcastService service, SponsorBotDbContext db, CancellationToken ct) =>
         {
             var segment = input.Segment ?? Segment.Everyone;
             if (BroadcastRules.CheckSegment(segment) is { } problem)
                 return ApiResults.Invalid(new Dictionary<string, string> { ["segment"] = problem });
-            var bots = input.Bots ?? [];
+            // Only bots this member may see count (the count is raw SQL, outside the model's filters).
+            var asked = (input.Bots ?? []).Distinct().ToArray();
+            var bots = await db.Bots.Where(b => asked.Contains(b.Id)).Select(b => b.Id).ToArrayAsync(ct);
             var perBot = new List<object>();
             foreach (var bot in bots)
                 perBot.Add(new { botId = bot, count = await service.CountAsync([bot], segment, ct) });
@@ -219,7 +221,7 @@ public static class BroadcastEndpoints
             Audit.Add(db, http, clock, "broadcast.test", target: id.ToString(), data: new { input.BotId, input.UserId });
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).RequireAuthorization(manage);
+        }).RequireAuthorization(manage).RequireRateLimiting(Policies.SensitiveLimit);
 
         broadcasts.MapPost("/{id:guid}/duplicate", async (Guid id, SponsorBotDbContext db, HttpContext http, TimeProvider clock,
             CancellationToken ct) =>

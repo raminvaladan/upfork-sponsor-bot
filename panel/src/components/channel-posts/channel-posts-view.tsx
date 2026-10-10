@@ -42,7 +42,7 @@ function ChannelPostsPage() {
   const { botId } = useBotScope();
   const [tab, setTab] = React.useState<PostTab>("all");
   const { data, isLoading, isPlaceholderData } = useChannelPosts(tab, botId);
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.operate;
   const timeZone = me?.workspace.timeZone ?? "UTC";
   // The content page's "Post to a channel" opens the dialog with its content picked.
   const [creating, setCreating] = React.useState(() => params.get("new") === "1");

@@ -78,7 +78,7 @@ function BotsPageInner() {
   const params = useSearchParams();
   const { data, isLoading } = useBots();
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.everything;
   const [open, setOpen] = React.useState(false);
 
   // /bots?connect=1 (the Overview's "Connect a bot") opens the dialog straight away.

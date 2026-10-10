@@ -128,7 +128,7 @@ export function ContentView() {
   const { botId } = useBotScope();
   const { data: list } = useBots();
   const { data: me } = useMe();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.operate;
   const [filters, setFilters] = React.useState<Omit<ContentFilters, "bot">>({ q: "", category: null, state: "all", page: 1 });
   const [search, setSearch] = React.useState("");
 

@@ -36,7 +36,8 @@ public static class LibraryEndpoints
     public static void MapLibrary(this RouteGroupBuilder api)
     {
         var content = api.MapGroup("/content");
-        var manage = WorkspaceEndpoints.ManagePolicy;
+        // Content is an operator's work too.
+        var manage = WorkspaceEndpoints.OperatePolicy;
 
         content.MapGet("/", ListAsync);
         content.MapGet("/{id:guid}", DetailAsync);

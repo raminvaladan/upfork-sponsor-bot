@@ -17,7 +17,7 @@ public static class ExportEndpoints
 {
     public static void MapExports(this RouteGroupBuilder api)
     {
-        var export = api.MapGroup("/export");
+        var export = api.MapGroup("/export").RequireRateLimiting(Policies.SensitiveLimit);
 
         export.MapGet("/content", (Guid? bot, SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) =>
             Run(db, http, clock, "content", bot, ct, async csv =>

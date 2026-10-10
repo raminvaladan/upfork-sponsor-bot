@@ -85,7 +85,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
     private sealed record Occupancy(int Offered, int Sold, int Reserved, int Waiting);
 
     /// <summary>One read of the range: its own parameters, and the roll-up's place as of the snapshot.</summary>
-    private sealed record Scope(string Zone, Guid? Bot, DateOnly First, DateOnly Last, DateTimeOffset From,
+    private sealed record Scope(string Zone, Guid[]? Bots, DateOnly First, DateOnly Last, DateTimeOffset From,
         DateTimeOffset To, DateTimeOffset Through)
     {
         /// <summary>New parameters for each command: a parameter can't belong to two.</summary>
@@ -94,7 +94,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             var list = new List<NpgsqlParameter>
             {
                 new("zone", NpgsqlDbType.Text) { Value = Zone },
-                new("bot", NpgsqlDbType.Uuid) { Value = (object?)Bot ?? DBNull.Value },
+                new("bots", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = (object?)Bots ?? DBNull.Value },
                 new("from", NpgsqlDbType.TimestampTz) { Value = From },
                 new("to", NpgsqlDbType.TimestampTz) { Value = To },
                 new("through", NpgsqlDbType.TimestampTz) { Value = Through },
@@ -112,9 +112,9 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
     private static readonly string Hours = $"""
         WITH hours AS (
             SELECT hour, bot_id, metric, key, value FROM stat_hours
-            WHERE hour >= @from AND hour < LEAST(@to, @through) AND (@bot IS NULL OR bot_id = @bot)
+            WHERE hour >= @from AND hour < LEAST(@to, @through) AND (@bots IS NULL OR bot_id = ANY(@bots))
             UNION ALL
-            SELECT * FROM ({StatsRollup.Buckets("e.at >= GREATEST(@from, @through) AND e.at < @to AND (@bot IS NULL OR e.bot_id = @bot)")}) live
+            SELECT * FROM ({StatsRollup.Buckets("e.at >= GREATEST(@from, @through) AND e.at < @to AND (@bots IS NULL OR e.bot_id = ANY(@bots))")}) live
         )
         """;
 
@@ -149,11 +149,11 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
     /// <summary>The people active on each day of the range: the roll-up's days, and the live events after it.</summary>
     private const string ActivePeople = """
         SELECT day, bot_id, user_id FROM user_days
-        WHERE day >= @first AND day <= @last AND (@bot IS NULL OR bot_id = @bot)
+        WHERE day >= @first AND day <= @last AND (@bots IS NULL OR bot_id = ANY(@bots))
         UNION
         SELECT (at AT TIME ZONE @zone)::date, bot_id, user_id FROM stat_events
         WHERE kind = 'active' AND user_id IS NOT NULL AND at >= GREATEST(@from, @through) AND at < @to
-          AND (@bot IS NULL OR bot_id = @bot)
+          AND (@bots IS NULL OR bot_id = ANY(@bots))
         """;
 
     public async Task<StatisticsResponse> ReadAsync(Guid? bot, DateOnly first, DateOnly last, int? top, CancellationToken ct)
@@ -162,9 +162,11 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
         var zone = (await WorkspaceStore.GetAsync(db, ct)).TimeZone;
         var state = await StatsRollup.ReadStateAsync(db, ct);
 
-        var range = Range(zone, bot, first, last, state);
+        // One bot, or all of them, within what this member may see.
+        var bots = BotScope.Effective(bot);
+        var range = Range(zone, bots, first, last, state);
         var (prevFirst, prevLast) = StatsRange.Previous(first, last);
-        var previous = Range(zone, bot, prevFirst, prevLast, state);
+        var previous = Range(zone, bots, prevFirst, prevLast, state);
 
         var days = await DaysAsync(range, ct);
         var previousDays = await DaysAsync(previous, ct);
@@ -188,13 +190,13 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
         return response;
     }
 
-    private static Scope Range(string zone, Guid? bot, DateOnly first, DateOnly last, StatsState? state)
+    private static Scope Range(string zone, Guid[]? bots, DateOnly first, DateOnly last, StatsState? state)
     {
         var from = WorkspaceClock.StartOf(zone, first);
         var to = WorkspaceClock.StartOf(zone, last.AddDays(1));
         // Never rolled up: everything is read from the events.
         var through = state?.Through ?? from;
-        return new Scope(zone, bot, first, last, from, to, through);
+        return new Scope(zone, bots, first, last, from, to, through);
     }
 
     private async Task<List<StatsDay>> DaysAsync(Scope range, CancellationToken ct)
@@ -205,11 +207,11 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             """, range.P()).ToListAsync(ct);
         var sponsor = await db.Database.SqlQueryRaw<DayValue>("""
             SELECT (joined_at AT TIME ZONE @zone)::date AS "Day", count(*)::int AS "Value" FROM campaign_joins
-            WHERE joined_at >= @from AND joined_at < @to AND (@bot IS NULL OR bot_id = @bot) GROUP BY 1
+            WHERE joined_at >= @from AND joined_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots)) GROUP BY 1
             """, range.P()).ToListAsync(ct);
         var revenue = await db.Database.SqlQueryRaw<DayAmount>("""
             SELECT (decided_at AT TIME ZONE @zone)::date AS "Day", sum(amount) AS "Amount" FROM ad_payments
-            WHERE state = 'Credited' AND decided_at >= @from AND decided_at < @to AND (@bot IS NULL OR bot_id = @bot)
+            WHERE state = 'Credited' AND decided_at >= @from AND decided_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots))
             GROUP BY 1
             """, range.P()).ToListAsync(ct);
 
@@ -331,9 +333,9 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
                        AND (j.left_at IS NULL OR j.left_at >= j.joined_at + interval '7 days'))::int AS "Stayed7"
             FROM campaigns c
             LEFT JOIN campaign_joins j ON j.campaign_id = c.id AND j.joined_at >= @from AND j.joined_at < @to
-                AND (@bot IS NULL OR j.bot_id = @bot)
+                AND (@bots IS NULL OR j.bot_id = ANY(@bots))
             WHERE c.started_at IS NOT NULL AND c.started_at < @to AND (c.finished_at IS NULL OR c.finished_at >= @from)
-              AND (@bot IS NULL OR @bot = ANY(c.bot_ids))
+              AND (@bots IS NULL OR c.bot_ids && @bots)
             GROUP BY c.id
             """, range.P(("dayAgo", now.AddDays(-1)), ("weekAgo", now.AddDays(-7)))).ToListAsync(ct);
         return rows
@@ -350,12 +352,12 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             SELECT o.rate_card_id AS "CardId", count(DISTINCT p.order_id)::int AS "Orders", count(*)::int AS "Payments",
                    sum(p.amount) AS "Amount"
             FROM ad_payments p LEFT JOIN ad_orders o ON o.id = p.order_id
-            WHERE p.state = 'Credited' AND p.decided_at >= @from AND p.decided_at < @to AND (@bot IS NULL OR p.bot_id = @bot)
+            WHERE p.state = 'Credited' AND p.decided_at >= @from AND p.decided_at < @to AND (@bots IS NULL OR p.bot_id = ANY(@bots))
             GROUP BY 1
             """, range.P()).ToListAsync(ct);
         var refunded = (await db.Database.SqlQueryRaw<decimal>("""
             SELECT COALESCE(sum(refund_due), 0) AS "Value" FROM ad_orders
-            WHERE refunded_at >= @from AND refunded_at < @to AND (@bot IS NULL OR bot_id = @bot)
+            WHERE refunded_at >= @from AND refunded_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots))
             """, range.P()).ToListAsync(ct)).Single();
 
         // Places in the range that advertisers could have: slots not removed and not blocked (for one bot, the slots
@@ -365,11 +367,11 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
                 SELECT s.id, s.capacity FROM ad_slots s
                 WHERE NOT s.removed AND s.starts_at >= @from AND s.starts_at < @to
                   AND NOT EXISTS (SELECT 1 FROM ad_blocks k WHERE s.starts_at >= k.starts_at AND s.starts_at < k.ends_at)
-                  AND (@bot IS NULL OR EXISTS (SELECT 1 FROM rate_cards c WHERE c.id = ANY(s.rate_card_ids) AND @bot = ANY(c.bot_ids)))
+                  AND (@bots IS NULL OR EXISTS (SELECT 1 FROM rate_cards c WHERE c.id = ANY(s.rate_card_ids) AND c.bot_ids && @bots))
             ), held AS (
                 SELECT b.rate_card_id, b.state FROM ad_bookings b JOIN slots ON slots.id = b.slot_id
                 WHERE b.released_at IS NULL
-                  AND (@bot IS NULL OR EXISTS (SELECT 1 FROM rate_cards c WHERE c.id = b.rate_card_id AND @bot = ANY(c.bot_ids)))
+                  AND (@bots IS NULL OR EXISTS (SELECT 1 FROM rate_cards c WHERE c.id = b.rate_card_id AND c.bot_ids && @bots))
             )
             """;
         var occupancy = (await db.Database.SqlQueryRaw<Occupancy>($"""

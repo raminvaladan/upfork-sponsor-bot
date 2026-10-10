@@ -258,7 +258,7 @@ function CalendarPage() {
   const { data: me } = useMe();
   const params = useSearchParams();
   const timeZone = me?.workspace.timeZone ?? "UTC";
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.everything;
   const now = useNow();
   const today = dayOf(now, timeZone);
   const [view, setView] = React.useState<View>("month");

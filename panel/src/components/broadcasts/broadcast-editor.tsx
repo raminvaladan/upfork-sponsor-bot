@@ -237,7 +237,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
   const { data: list } = useBots();
   const bots = list?.bots ?? [];
   const timeZone = me?.workspace.timeZone ?? "UTC";
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
 
   const [input, setInput] = React.useState<BroadcastInput>(() => (detail ? inputOf(detail) : emptyInput([])));
   const [id, setId] = React.useState<string | null>(detail?.broadcast.id ?? null);

@@ -16,6 +16,15 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
 {
     public DbSet<PanelUser> PanelUsers => Set<PanelUser>();
 
+    public DbSet<PanelSession> PanelSessions => Set<PanelSession>();
+
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
+
+    public DbSet<TeamInvite> TeamInvites => Set<TeamInvite>();
+
+    /// <summary>The bots the current request may see (<see cref="BotScope"/>); the query filters read it per query.</summary>
+    private Guid[]? ScopedBots => BotScope.Current;
+
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
@@ -110,6 +119,34 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.SecurityStamp).HasMaxLength(64);
+        });
+
+        model.Entity<PanelSession>(e =>
+        {
+            e.ToTable("panel_sessions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Ip).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(256);
+            e.HasIndex(x => new { x.UserId, x.ExpiresAt });
+            e.HasOne<PanelUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<RecoveryCode>(e =>
+        {
+            e.ToTable("recovery_codes");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.CodeHash });
+            e.HasOne<PanelUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<TeamInvite>(e =>
+        {
+            e.ToTable("team_invites");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasMaxLength(EmailRules.MaxLength);
+            e.Property(x => x.NormalizedEmail).HasMaxLength(EmailRules.MaxLength);
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => x.TokenHash).IsUnique();
         });
 
         model.Entity<AppSetting>(e =>
@@ -645,6 +682,36 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.FileName).HasMaxLength(128);
             e.HasOne<ChannelPost>().WithOne().HasForeignKey<ChannelPostMedia>(x => x.PostId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        // A panel user limited to some bots (BotScope) sees only those bots' rows, through every query of the model:
+        // lists, pages and the rows changes load. Raw SQL reads apply BotScope themselves.
+        model.Entity<Bot>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.Id));
+        model.Entity<BotPhoto>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<BotUser>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<BotChat>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<Content>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<Delivery>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<Uploader>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<UploaderInvite>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<UploadDraft>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<BotSettings>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<Channel>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<GateVisit>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<ChannelJoin>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<ChannelClaim>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<JoinRequest>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<CampaignJoin>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<AdOrder>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<AdOrderMedia>().HasQueryFilter(x => ScopedBots == null || AdOrders.Any(o => o.Id == x.OrderId));
+        model.Entity<AdPayment>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<ChannelPost>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<StatEvent>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<StatHour>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        model.Entity<UserDay>().HasQueryFilter(x => ScopedBots == null || ScopedBots.Contains(x.BotId));
+        // Rows of several bots: seen when they share at least one.
+        model.Entity<Campaign>().HasQueryFilter(x => ScopedBots == null || x.BotIds.Any(b => ScopedBots.Contains(b)));
+        model.Entity<RateCard>().HasQueryFilter(x => ScopedBots == null || x.BotIds.Any(b => ScopedBots.Contains(b)));
+        model.Entity<Broadcast>().HasQueryFilter(x => ScopedBots == null || x.BotIds.Any(b => ScopedBots.Contains(b)));
 
         SnakeCase.Apply(model);
     }

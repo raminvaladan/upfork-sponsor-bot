@@ -67,7 +67,7 @@ export function UsersView() {
   const { data: list } = useBots();
   const { data: me } = useMe();
   const now = useNow();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const [query, setQuery] = React.useState<Omit<UserQuery, "bot">>({ q: "", filter: "all", sort: "new", page: 1 });
   const [search, setSearch] = React.useState("");

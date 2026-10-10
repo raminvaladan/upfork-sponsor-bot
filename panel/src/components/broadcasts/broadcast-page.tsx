@@ -51,7 +51,7 @@ function Progress({ detail }: { detail: BroadcastDetail }) {
   const b = detail.broadcast;
   const p = detail.progress;
   const timeZone = me?.workspace.timeZone ?? "UTC";
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const [cancelling, setCancelling] = React.useState(false);
   const act = useBroadcastMutation((action: "pause" | "resume" | "cancel" | "duplicate") => broadcastAction(b.id, action));
   const remove = useBroadcastMutation(() => deleteBroadcast(b.id));

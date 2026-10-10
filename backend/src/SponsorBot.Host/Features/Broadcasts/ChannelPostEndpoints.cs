@@ -26,7 +26,8 @@ public static class ChannelPostEndpoints
 
     public static void MapChannelPosts(this RouteGroupBuilder api)
     {
-        var manage = WorkspaceEndpoints.ManagePolicy;
+        // Posting content to channels is an operator's work too.
+        var manage = WorkspaceEndpoints.OperatePolicy;
         var posts = api.MapGroup("/channel-posts");
 
         posts.MapGet("/", async (Guid? bot, string? status, SponsorBotDbContext db, CancellationToken ct) =>

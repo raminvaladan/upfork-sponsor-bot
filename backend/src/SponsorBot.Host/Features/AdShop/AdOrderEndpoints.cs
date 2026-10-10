@@ -56,7 +56,8 @@ public static class AdOrderEndpoints
 
     public static void MapAdOrders(this RouteGroupBuilder api)
     {
-        var manage = WorkspaceEndpoints.ManagePolicy;
+        // Reviewing orders is an operator's work too.
+        var manage = WorkspaceEndpoints.OperatePolicy;
         var orders = api.MapGroup("/ad-shop/orders");
 
         orders.MapGet("/", ListAsync);

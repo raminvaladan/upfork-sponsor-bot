@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, KeyRound, Smartphone } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -18,6 +18,111 @@ function safeNext(value: string | null) {
   return value && value.startsWith("/") && !value.startsWith("//") ? value : "/";
 }
 
+/** The password was right and the account has two-step sign-in: the server's ticket for the second step. */
+interface TwoStepNeeded {
+  twoStep: true;
+  challenge: string;
+}
+
+function isTwoStep(value: Me | TwoStepNeeded): value is TwoStepNeeded {
+  return "twoStep" in value && value.twoStep === true;
+}
+
+function Banner({ message }: { message: string | null }) {
+  return (
+    <AnimatePresence initial={false}>
+      {message && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          className="overflow-hidden"
+        >
+          <div role="alert" className="mt-6 flex items-start gap-2.5 rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-3 text-[13.5px] text-rose-text">
+            <AlertCircle className="mt-px size-4 shrink-0" />
+            {message}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** The second step: a code from the authenticator app, or one of the recovery codes. */
+function CodeForm({ challenge, onBack, onDone }: { challenge: string; onBack: (message?: string) => void; onDone: (me: Me) => void }) {
+  const [recovery, setRecovery] = React.useState(false);
+  const [code, setCode] = React.useState("");
+  const verify = useMutation({
+    mutationFn: () => api<Me>("/auth/sign-in/two-step", { method: "POST", body: { challenge, code } }),
+    onSuccess: onDone,
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "challenge_expired") onBack(error.message);
+    },
+  });
+  const error = verify.error;
+  const fields = error instanceof ApiError ? error.fields : {};
+  const banner = error && !(error instanceof ApiError && (error.code === "invalid" || error.code === "challenge_expired")) ? errorMessage(error) : null;
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        verify.mutate();
+      }}
+    >
+      <h1 className="font-display text-[48px] font-medium">One more step</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+        {recovery
+          ? "Enter one of the recovery codes you saved when you turned on two-step sign-in. Each works once."
+          : "Open your authenticator app and enter the 6-digit code it shows for Sponsor Bot."}
+      </p>
+
+      <Banner message={banner} />
+
+      <div className="mt-8 grid gap-5">
+        <Field label={recovery ? "Recovery code" : "Code"} error={fields.code}>
+          <Input
+            key={recovery ? "recovery" : "app"}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode={recovery ? "text" : "numeric"}
+            autoComplete="one-time-code"
+            placeholder={recovery ? "xxxxx-xxxxx" : "123 456"}
+            maxLength={recovery ? 24 : 9}
+            className="font-mono tracking-[0.2em]"
+            leading={recovery ? <KeyRound /> : <Smartphone />}
+            autoFocus
+          />
+        </Field>
+      </div>
+
+      <Button type="submit" size="lg" className="mt-8 w-full" loading={verify.isPending} disabled={!code.trim()}>
+        Sign in <ArrowRight />
+      </Button>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[13px]">
+        <button type="button" onClick={() => onBack()} className="focus-ring inline-flex items-center gap-1.5 rounded text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-3.5" /> Back
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRecovery((r) => !r);
+            setCode("");
+            verify.reset();
+          }}
+          className="focus-ring rounded text-blue-text hover:underline"
+        >
+          {recovery ? "Use the app instead" : "Lost your phone? Use a recovery code"}
+        </button>
+      </div>
+      <p className="mt-6 text-[12.5px] leading-relaxed text-subtle">
+        No codes left? The owner can turn two-step sign-in off for you on the Team page.
+      </p>
+    </form>
+  );
+}
+
 function SignInForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -28,6 +133,8 @@ function SignInForm() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [remember, setRemember] = React.useState(true);
+  const [challenge, setChallenge] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (me.data) router.replace(safeNext(params.get("next")));
@@ -37,17 +144,24 @@ function SignInForm() {
     if (status.data?.needsSetup) router.replace("/setup");
   }, [status.data, router]);
 
+  const finish = (next: Me) => {
+    client.setQueryData(meKey, next);
+    router.replace(safeNext(params.get("next")));
+  };
+
   const signIn = useMutation({
-    mutationFn: () => api<Me>("/auth/sign-in", { method: "POST", body: { email, password, remember } }),
+    mutationFn: () => api<Me | TwoStepNeeded>("/auth/sign-in", { method: "POST", body: { email, password, remember } }),
     onSuccess: (next) => {
-      client.setQueryData(meKey, next);
-      router.replace(safeNext(params.get("next")));
+      if (isTwoStep(next)) {
+        setChallenge(next.challenge);
+        setNotice(null);
+      } else finish(next);
     },
   });
 
   const error = signIn.error;
   const fields = error instanceof ApiError ? error.fields : {};
-  const banner = error && !(error instanceof ApiError && error.code === "invalid") ? errorMessage(error) : null;
+  const banner = notice ?? (error && !(error instanceof ApiError && error.code === "invalid") ? errorMessage(error) : null);
 
   if (me.isLoading || status.isLoading || me.data || status.data?.needsSetup) {
     return (
@@ -60,32 +174,33 @@ function SignInForm() {
     );
   }
 
+  if (challenge)
+    return (
+      <CodeForm
+        challenge={challenge}
+        onDone={finish}
+        onBack={(message) => {
+          setChallenge(null);
+          setPassword("");
+          signIn.reset();
+          setNotice(message ?? null);
+        }}
+      />
+    );
+
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        setNotice(null);
         signIn.mutate();
       }}
     >
       <h1 className="font-display text-[48px] font-medium">Welcome back</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">Sign in to run your bots, sponsors and ad shop.</p>
 
-      <AnimatePresence initial={false}>
-        {banner && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div role="alert" className="mt-6 flex items-start gap-2.5 rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-3 text-[13.5px] text-rose-text">
-              <AlertCircle className="mt-px size-4 shrink-0" />
-              {banner}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Banner message={banner} />
 
       <div className="mt-8 grid gap-5">
         <Field label="E-mail" error={fields.email}>

@@ -20,8 +20,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
 | 9     | Statistics                                                               | Done  | `4c8b408` |
 | 10    | Users, broadcasts and channel posts                                      | Done  | `a442731` |
-| 11    | Team and security                                                        | Next  |           |
-| 12    | Scale and ship                                                           |       |           |
+| 11    | Team and security                                                        | Done  | (this commit) |
+| 12    | Scale and ship                                                           | Next  |           |
 
 ## What the product does
 
@@ -859,6 +859,67 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - Two-step sign-in (TOTP) with recovery codes, and a page for the audit log.
 - Rate limits across the API, security headers, and a session list with "sign out everywhere".
 - Backups: a nightly `pg_dump` with rotation, plus a restore guide.
+
+**Done 2026-10-10.** What phase 11 delivered, and where it differs from the list above:
+
+- **Roles.** Owner and admin run everything; **operators** handle content (and uploaders), ad orders and channel posts
+  and see the rest without changing it; **viewers** see the Overview and Statistics only. Owners and admins without a
+  bot limit are the only ones who change workspace-wide things: the workspace, connecting and removing bots, the ad
+  shop's cards and calendar, payments, the team, the audit log and backups. The server works it out once
+  (`MePermissions`: manage, operate, staff, everything) and the panel shows only what works: the sidebar hides pages a
+  role can't open, buttons that would fail aren't there, and the Overview's alerts and setup steps follow the role.
+- **Limited to some bots.** Anyone can be limited to some bots. For the whole request the model's queries see only
+  those bots and what belongs to them (EF query filters on every bot-owned table, fed by `BotScope`, which the
+  middleware sets from the session), so lists, pages (another bot's page is a 404), numbers, CSVs and the raw SQL of
+  the Overview and Statistics agree. The bot switcher offers only their bots.
+- **The team** (`/team`): members with role, bots, two-step on or off, last sign-in and open sessions. **Invite** by
+  e-mail with a role and bots: nothing is e-mailed, the owner gets a link (`/join?token=…`) to pass on, which works
+  once for seven days (only its hash is stored); the newcomer picks a name and password and is signed in. Change
+  someone's role or bots (it counts on their very next request: each request reads the role afresh), sign them out
+  everywhere, turn off their two-step sign-in (a lost phone), or remove them. The owner manages everyone else; an
+  admin manages operators and viewers; nobody changes themselves there.
+- **Two-step sign-in** (Settings): password, then a QR code (and the key, for typing) for any authenticator app, then
+  a first code turns it on and shows ten recovery codes once (copy, download, "I've saved them"); every other browser
+  is signed out. Signing in then asks for a code after the password (a 10-minute step that a password change ends);
+  a code works once (the used time step is kept), a recovery code works once, ten wrong codes in 15 minutes stop
+  checking for a while, and Persian or Arabic digits are fine. New recovery codes and turning it off need the password
+  (and a code to turn it off). The key is encrypted with the key ring; recovery codes are stored as SHA-256 hashes.
+  `reset-password <e-mail> --two-step-off` is the server's way out when phone and codes are both lost.
+- **Sessions.** Each sign-in is a row (`panel_sessions`: created, last used, expiry, address, browser), checked on
+  every request; Settings → Sessions lists them with this browser first, signs out any one, or "everywhere else".
+  Signing out, a password change, removal and a two-step reset end them on the server, not just the cookie.
+- **The audit log** (`/audit`): everything audited so far plus the team's and accounts' actions (invites, joins,
+  changes, removals, sign-outs, two-step on and off, recovery codes, sessions, wrong codes), newest first, 50 a page;
+  search actions, targets and addresses; filter by kind (with counts) and by person; download as CSV. Details now
+  name roles and states ("operator", not 2); entries written before keep their numbers.
+- **Rate limits and headers.** Every `/api` call counts against its caller (the signed-in user, otherwise the address):
+  600 a minute by default (`RateLimits:ApiPerMinute`). Sensitive actions have smaller limits: test sends, one-off
+  messages and every CSV export 20 a minute (`RateLimits:SensitivePerMinute`), joining 10 a minute per address
+  (`RateLimits:JoinPerMinute`), sign-in as before. The host sends `nosniff`, `X-Frame-Options: DENY`, no referrer, a
+  locked-down CSP, same-origin opener and resource policies, and `Cache-Control: no-store` on the API; the panel sends
+  its own CSP (only its own scripts, styles, fonts and pictures), and Caddy adds HSTS and fills in what an answer
+  lacks.
+- **Backups.** A `backup` service in `deploy/docker-compose.yml` (the postgres image, so `pg_dump` matches) runs
+  `deploy/backup.sh` every night at `BACKUP_AT` (UTC): a compressed custom-format dump plus a tarball of the key ring
+  (without it the dump's tokens can't be read), readable by root only, 7 daily and 4 Sunday pairs kept by default.
+  Each run writes its result where Settings → Backups shows it (when, size, how many kept; late after 26 hours; the
+  error if it failed). `docker compose run --rm backup once` makes one now. [backups.md](backups.md) is the restore
+  guide: stop the API and worker, put the key ring back, `pg_restore --clean --if-exists`, start again.
+- **Checks.** 352 backend tests (50 new): the RFC 6238 test vectors, drift and replay, digits in other scripts,
+  recovery code format, who manages whom; end to end: sessions listed, ended one by one and everywhere else, expiry;
+  two-step on (password, first code, other browsers out, nothing stored in the clear), sign-in with a code that works
+  once, recovery codes once and replaced, the step expiring, ten wrong codes, turning it off, the server command;
+  invites (used once, withdrawn, expired, no duplicates), what each role may open, a role change on the next request,
+  removal signing out, an admin unable to touch the owner or make admins, signing someone out and resetting their two
+  steps; a bot-limited admin seeing only their bot in lists, pages, people, the Overview's raw SQL and CSVs and
+  unable to change workspace-wide things, and a limit changed on the next request; the audit page (kinds, search,
+  CSV), the headers, 429s over the general and the sensitive limits, and the backup status. The backup script was run
+  against the demo database (three runs, two kept, the key ring archived, the status recorded). The panel passes
+  `tsc`, ESLint and `next build`, and was driven in headless Chrome at 1440 px and 390 px, light and dark, against
+  the demo database.
+- **Not done here:** sessions started before this phase have no server row, so everyone signs in once more after the
+  upgrade; invites aren't e-mailed (there is no mail server); the audit log is never pruned; backups stay on the
+  server's disk unless copied off (the guide shows how), and Docker itself still hasn't run (phase 12).
 
 ### Phase 12: Scale and ship
 

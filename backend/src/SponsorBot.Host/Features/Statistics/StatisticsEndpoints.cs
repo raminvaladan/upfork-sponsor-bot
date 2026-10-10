@@ -43,7 +43,7 @@ public static class StatisticsEndpoints
             Audit.Add(db, http, clock, $"export.statistics.{table}", data: new { bot, from = first, to = last, rows });
             await db.SaveChangesAsync(ct);
             return csv.ToResult($"statistics-{table}-{first:yyyy-MM-dd}-to-{last:yyyy-MM-dd}.csv");
-        });
+        }).RequireRateLimiting(Policies.SensitiveLimit);
     }
 
     /// <summary>The range asked for, in workspace days, or the error to answer with.</summary>

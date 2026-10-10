@@ -193,7 +193,7 @@ export function CampaignDetailView({ id }: { id: string }) {
   const [again, setAgain] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const now = useNow();
-  const canManage = me?.user.role === "owner" || me?.user.role === "admin";
+  const canManage = !!me?.user.can.manage;
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const action = useCampaignMutation<string>((path) => api<CampaignRow>(`/campaigns/${id}/${path}`, { method: "POST" }));
   const run = (path: string, done: string) =>

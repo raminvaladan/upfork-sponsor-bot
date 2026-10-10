@@ -23,6 +23,7 @@ using SponsorBot.Host.Features.Overview;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Setup;
 using SponsorBot.Host.Features.Statistics;
+using SponsorBot.Host.Features.Team;
 using SponsorBot.Host.Features.System;
 using SponsorBot.Host.Features.Users;
 using SponsorBot.Host.Features.Workspace;
@@ -66,7 +67,15 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser().Build())
     .AddPolicy(WorkspaceEndpoints.ManagePolicy, p =>
-        p.RequireRole(nameof(PanelRole.Owner), nameof(PanelRole.Admin)));
+        p.RequireRole(nameof(PanelRole.Owner), nameof(PanelRole.Admin)))
+    .AddPolicy(WorkspaceEndpoints.OperatePolicy, p =>
+        p.RequireRole(nameof(PanelRole.Owner), nameof(PanelRole.Admin), nameof(PanelRole.Operator)))
+    .AddPolicy(WorkspaceEndpoints.StaffPolicy, p =>
+        p.RequireRole(nameof(PanelRole.Owner), nameof(PanelRole.Admin), nameof(PanelRole.Operator)))
+    // Workspace-wide settings: an owner or admin who isn't limited to some bots.
+    .AddPolicy(WorkspaceEndpoints.FullPolicy, p => p
+        .RequireRole(nameof(PanelRole.Owner), nameof(PanelRole.Admin))
+        .RequireAssertion(ctx => !ctx.User.HasClaim(c => c.Type == ClaimsExtensions.BotClaim)));
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -82,6 +91,7 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
         }));
     // Sponsor report pages are public: generous, but not unlimited.
+    o.AddApiLimits(config);
     o.AddPolicy(CampaignEndpoints.ReportLimit, http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
@@ -157,6 +167,7 @@ builder.Services.AddScoped<AdDesk>();
 builder.Services.AddScoped<AdCommands>();
 builder.Services.AddSingleton<AdShopClock>();
 builder.Services.AddSingleton<AdShopRunner>();
+builder.Services.AddScoped<TwoStep>();
 builder.Services.AddScoped<StatsLog>();
 builder.Services.AddScoped<StatisticsQuery>();
 builder.Services.AddSingleton<StatsRollup>();
@@ -211,7 +222,9 @@ app.UseExceptionHandler(errors => errors.Run(async http =>
     await http.Response.WriteAsJsonAsync(new ApiError("server_error", "Something went wrong on the server."));
 }));
 
+app.UseSecurityHeaders();
 app.UseAuthentication();
+app.UseBotScope();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -221,25 +234,35 @@ if (role.ServesApi())
 {
     app.MapTelegramWebhook();
 
+    // Who reaches what: everyone signed in (viewers too) the Overview, Statistics and their own account; operators
+    // and up everything they run; owners and admins the audience. Each endpoint narrows it further where it changes
+    // things (WorkspaceEndpoints' policies).
     var api = app.MapGroup("/api");
     api.MapSetup();
     api.MapAuth();
     api.MapAccount();
+    api.MapTeam();
+    api.MapAudit();
     api.MapWorkspace();
     api.MapSystem(role);
+    api.MapBackups();
     api.MapBots();
     api.MapOverview();
-    api.MapLibrary();
-    api.MapGate();
-    api.MapCampaigns();
-    api.MapAdShop();
-    api.MapAdOrders();
-    api.MapAdPayments();
     api.MapStatistics();
-    api.MapExports();
-    api.MapUsers();
-    api.MapBroadcasts();
-    api.MapChannelPosts();
+
+    var staff = api.MapGroup("").RequireAuthorization(WorkspaceEndpoints.StaffPolicy);
+    staff.MapLibrary();
+    staff.MapGate();
+    staff.MapCampaigns();
+    staff.MapAdShop();
+    staff.MapAdOrders();
+    staff.MapAdPayments();
+    staff.MapExports();
+    staff.MapChannelPosts();
+
+    var managers = api.MapGroup("").RequireAuthorization(WorkspaceEndpoints.ManagePolicy);
+    managers.MapUsers();
+    managers.MapBroadcasts();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the eighth session)
+## State on 2026-10-10 (end of the ninth session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -19,10 +19,10 @@ details and what each delivered, is in [plan.md](plan.md).
 | 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
 | 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
-| 11    | Team and security                                 | **Next**                 |           |
-| 12    | Scale and ship                                    | To do                    |           |
+| 11    | Team and security                                 | Done                     | (this commit) |
+| 12    | Scale and ship                                    | **Next**                 |           |
 
-The backend has 302 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 352 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -75,23 +75,47 @@ The backend has 302 tests, all passing. The panel passes `tsc`, ESLint and `next
   person, schedule or send now; it goes out a few a second per bot behind the bot's replies, with live progress,
   pause, resume and cancel. Ad shop broadcasts run the same way. Channel posts: a content's Watch post in one of the
   bot's channels, with a source tag, an optional cover and pin, now or later.
+- **Team and security (phase 11).** Roles: owner, admin, operator (content, orders, channel posts), viewer (Overview
+  and Statistics), each optionally limited to some bots, which then fences every list, page, number and CSV. The Team
+  page invites by a one-time link (seven days), changes roles and bots (at once), signs people out, resets their
+  two-step sign-in and removes them. Two-step sign-in with any authenticator app and ten recovery codes; sessions per
+  browser with "sign out everywhere else"; the audit log page with search, kinds, people and CSV; rate limits on the
+  whole API (smaller for sends, exports and joining) and security headers on the host, the panel and Caddy; nightly
+  backups of the database and the key ring with rotation, their status in Settings, and a restore guide
+  ([backups.md](backups.md)).
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 11 | Team and security | Roles limited to bots, two-step sign-in, the audit log page, API rate limits and headers, sessions, nightly backups |
 | 12 | Scale and ship | Load test on the fake Telegram, `install.sh`, Caddy, update script, install guide, a live end-to-end test with a Nile payment, the tokenless ZIP under 95 MB, screenshots, a video and `LISTING.md` |
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 11". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 12". Before writing code:
 
-1. Read the phase 11 section of [plan.md](plan.md), then the "What phase 11 needs to know" list below.
+1. Read the phase 12 section of [plan.md](plan.md), then the "What phase 12 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 11 needs to know (learned so far)
+### What phase 12 needs to know (learned so far)
+
+- **Docker has never run** the setup, and phase 11 added to it: the `backup` service (the postgres image running
+  `deploy/backup.sh`, which relies on BusyBox `date -d HH:MM` for its daily wait), Caddy's `?` header defaults, and the
+  backup settings in `.env.example`. On the server: `docker compose run --rm backup once`, check Settings → Backups,
+  then rehearse [backups.md](backups.md)'s restore once on a scratch copy.
+- **`install.sh`** should write `BACKUP_AT` and the keep counts into `.env`, create `deploy/backups` (root only), and
+  say where backups go. The release ZIP must leave out `deploy/backups` and any `data/keys`.
+- **Client addresses behind Caddy.** The join limit and the "who" of every audit entry and session use the client's
+  address: check that `Http__TrustProxy` makes `RemoteIpAddress` the visitor's, not Caddy's, or every visitor shares
+  one join limit.
+- **Rate limits** are per user or address: 600 API calls a minute by default (`RateLimits:ApiPerMinute`). Telegram's
+  webhooks (`/tg/...`) aren't limited, so the load test isn't affected; a panel left open polls a few endpoints every
+  5 to 30 seconds, far below it.
+- **Upgrading an install from before phase 11** signs everyone out once (old cookies have no session row). Say so in
+  the update guide.
+
+### What phase 11 needed to know (kept for reference)
 
 - **Roles today**: `PanelRole` already lists Owner, Admin, Operator and Viewer, but only the first two exist in practice;
   every changing endpoint uses `WorkspaceEndpoints.ManagePolicy` (owner or admin), reads are open to anyone signed in. Phase 11's operator and viewer roles, and "limited to some
@@ -177,6 +201,10 @@ Things that work as built but that a later phase, or a decision, may change:
 - **A time zone change** rolls the statistics up again on the new hours, but only as far back as the events go (90
   days); older hours keep the old zone's hour boundaries (a difference of the zones' offset at day edges).
 - **Ad broadcasts and channel posts aren't charted** on the Statistics page: their reach and links are on each order.
+- **Raw SQL is outside the bot limits.** The EF query filters fence every bot-owned table for limited members, but a
+  new raw query has to apply `BotScope.Effective(bot)` itself, as the Overview and Statistics do.
+- **Invites aren't e-mailed** (there's no mail server): the owner passes the link on. The audit log is never pruned.
+- **Audit entries from before phase 11** show roles and states as numbers in their details; new ones use names.
 
 ## Not done yet, or waiting on Ramin
 
@@ -205,6 +233,9 @@ Things that work as built but that a later phase, or a decision, may change:
   a button to both bots, sent to your own accounts (a segment by source tag, or a test first); pause and resume it;
   ban your second account and /start the bot from it; post a content to @upfork_sponsor with pin on, and check the
   Watch button opens it with the tag.
+- **Try two-step sign-in with your phone.** The tests and the headless run computed the codes themselves; scan the QR
+  code once with Google Authenticator (Settings → Two-step sign-in on the demo panel), sign out and in with a code and
+  then with a recovery code, and turn it off again: the scripts sign in to the dev owner with a password alone.
 - **Phase 9 hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): open a content link from a
   second account, go through the gate, and check that Statistics counts the open, the gate, the pass, the join and the
   delivery within seconds (they're read live until the hour is rolled up), under the link's source tag.
@@ -304,5 +335,16 @@ repo's `.claude/launch.json` (feat/next).
   `flex flex-col justify-start` to put its label at the top.
 - **Headless drag tests** have to happen inside the visible part of a scrolling grid (scroll it into view first), and
   must not start on an existing slot, which takes the click.
+- **A time-limited data protector checks the machine's clock**, not `TimeProvider`: tests on a frozen clock can't
+  expire it, and a frozen clock behind real time expires it at once. Put the expiry in the protected text and check it
+  against the app's clock (the two-step challenge does).
+- **The fake Telegram stamps updates with the real date**: a test that counts by day, on the frozen test clock, must
+  pass `at: api.Clock.GetUtcNow()` to `Updates.Start` and friends.
+- **Radix menus open on pointer events**: in headless runs click the trigger with puppeteer's `click`, not
+  `element.click()` in the page.
+- **`HttpContent.ReadAsStringAsync` drops the byte order mark**: read a CSV's bytes to check it's there.
+- **GNU tar in Git Bash takes `C:` for a host name** ("Cannot connect to C:"): give it relative paths.
+- **Wide tables on phones**: fold secondary columns into the first cell below `sm` (the Team and Audit pages do), or
+  the actions end up off screen.
 - **Live latency:** a cold TLS connection to Telegram costs ~2.5 s through the VPN. Senders warm up with `getMe`, and
   connections stay open for 15 minutes.

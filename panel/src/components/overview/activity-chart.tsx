@@ -61,7 +61,8 @@ export function ActivityChart({
     .join(" ");
   const area = `${line} L${points.at(-1)![0].toFixed(1)},${bottom} L${padX},${bottom} Z`;
   const empty = data.every((d) => d.count === 0);
-  const every = width < 640 ? 4 : 2;
+  // A date label needs about 52 px: label every few days so they never run into each other.
+  const every = Math.max(2, Math.ceil((data.length * 52) / width));
 
   const onMove = (event: React.PointerEvent<SVGSVGElement>) => {
     if (empty) return;

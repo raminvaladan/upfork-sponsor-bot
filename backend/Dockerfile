@@ -5,6 +5,8 @@ COPY Directory.Build.props Directory.Packages.props SponsorBot.slnx ./
 COPY src/SponsorBot.Core/SponsorBot.Core.csproj src/SponsorBot.Core/
 COPY src/SponsorBot.Data/SponsorBot.Data.csproj src/SponsorBot.Data/
 COPY src/SponsorBot.Host/SponsorBot.Host.csproj src/SponsorBot.Host/
+COPY src/SponsorBot.Telegram/SponsorBot.Telegram.csproj src/SponsorBot.Telegram/
+COPY src/SponsorBot.Tron/SponsorBot.Tron.csproj src/SponsorBot.Tron/
 RUN dotnet restore src/SponsorBot.Host/SponsorBot.Host.csproj
 COPY src/ src/
 RUN dotnet publish src/SponsorBot.Host/SponsorBot.Host.csproj -c Release -o /app --no-restore

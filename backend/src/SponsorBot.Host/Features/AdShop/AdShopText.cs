@@ -14,6 +14,36 @@ public static class AdShopText
 
     public static string Count(int n) => n.ToString("#,0", En);
 
+    /// <summary>
+    /// An amount to pay, to the last unit that counts: "45", "12.50", "0.123456". Unlike <see cref="Usdt"/>, never rounded,
+    /// since a payment a cent short would be short.
+    /// </summary>
+    public static string Exact(decimal amount)
+    {
+        var value = decimal.Round(amount, 6);
+        if (value == decimal.Truncate(value)) return value.ToString("#,0", En);
+        var text = value.ToString("#,0.######", En);
+        return text.Length - text.IndexOf('.') - 1 < 2 ? value.ToString("#,0.00", En) : text;
+    }
+
+    /// <summary>"15 minutes", "2 hours", "1 day 6 hours": how long is left, rounded down, never below a minute.</summary>
+    public static string Left(TimeSpan span)
+    {
+        if (span < TimeSpan.FromMinutes(1)) return "1 minute";
+        if (span < TimeSpan.FromHours(1)) return Plural((int)span.TotalMinutes, "minute");
+        if (span < TimeSpan.FromDays(1))
+        {
+            var minutes = span.Minutes;
+            return Plural((int)span.TotalHours, "hour") + (span < TimeSpan.FromHours(3) && minutes > 0 ? " " + Plural(minutes, "minute") : "");
+        }
+        return Plural(span.Days, "day") + (span.Hours > 0 ? " " + Plural(span.Hours, "hour") : "");
+    }
+
+    private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
+    /// <summary>How the bot names the network to pay on.</summary>
+    public static string Network(string network) => network == PaymentSettings.Nile ? "the TRON Nile testnet (TRC-20)" : "TRON (TRC-20)";
+
     /// <summary>"Wed, Oct 14 · 10:00" in the workspace's zone.</summary>
     public static string When(DateTimeOffset at, TimeZoneInfo zone)
     {

@@ -1,0 +1,176 @@
+namespace SponsorBot.Core.AdShop;
+
+/// <summary>
+/// How the shop takes payment: USDT (TRC-20) to the owner's own TRON address, on mainnet or the Nile testnet, checked
+/// through TronGrid with the owner's key (kept encrypted). An approved order has <see cref="WindowMinutes"/> to pay;
+/// once part of it is paid, the rest may follow within <see cref="GraceHours"/>.
+/// </summary>
+/// <param name="Network">"mainnet" or "nile".</param>
+/// <param name="ApiKeyProtected">The TronGrid key, encrypted with the install's key ring. Null: none (TronGrid then throttles hard).</param>
+/// <param name="ApiKeyHint">The key's last four characters, for the panel.</param>
+public sealed record PaymentSettings(string? Address, string Network, string? ApiKeyProtected, string? ApiKeyHint,
+    int WindowMinutes, int GraceHours)
+{
+    public const string Key = "payments";
+
+    public const string Mainnet = "mainnet";
+
+    public const string Nile = "nile";
+
+    public static readonly PaymentSettings Default = new(null, Mainnet, null, null, 15, 48);
+
+    /// <summary>An address is set: approved orders can be paid.</summary>
+    public bool Ready => !string.IsNullOrEmpty(Address);
+}
+
+public enum PaymentState
+{
+    /// <summary>Sent by someone with several orders waiting for payment, before they said which one it's for.</summary>
+    Unassigned,
+
+    /// <summary>Being looked up on TRON: not found or not confirmed yet.</summary>
+    Checking,
+
+    /// <summary>Counted towards its order.</summary>
+    Credited,
+
+    /// <summary>It can't pay the order; <see cref="AdPayment.Problem"/> says why.</summary>
+    Rejected,
+}
+
+/// <summary>Why a payment wasn't counted.</summary>
+public enum PaymentProblem
+{
+    /// <summary>Still unknown to TRON after a quarter of an hour: a wrong hash, or another network.</summary>
+    NotOnTron,
+
+    NeverConfirmed,
+
+    /// <summary>It failed on the chain, so nothing moved.</summary>
+    Failed,
+
+    /// <summary>It moved no USDT (TRX, another token, or one pretending to be USDT).</summary>
+    NoUsdt,
+
+    /// <summary>The USDT went to another address.</summary>
+    WrongAddress,
+
+    /// <summary>Sent before the order was approved. The owner may still count it by hand.</summary>
+    TooEarly,
+
+    /// <summary>The same transaction already paid an order.</summary>
+    Used,
+
+    /// <summary>Its order had closed (expired, rejected) by the time it was confirmed: it's refunded, not counted.</summary>
+    Closed,
+}
+
+/// <summary>
+/// A transaction an advertiser sent to pay an order: looked up on TRON, then counted, or turned down with a reason.
+/// Several can add up to one order. Payments stay on record when their order or bot goes, for the revenue figures.
+/// </summary>
+public sealed class AdPayment
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    /// <summary>Null until the advertiser says which order it pays, or once that order is gone.</summary>
+    public Guid? OrderId { get; set; }
+
+    public long? OrderNumber { get; set; }
+
+    public Guid BotId { get; set; }
+
+    public long UserId { get; set; }
+
+    /// <summary>64 lower-case hex characters.</summary>
+    public required string Txid { get; set; }
+
+    /// <summary>The network it was checked on: "mainnet" or "nile".</summary>
+    public required string Network { get; set; }
+
+    public PaymentState State { get; set; }
+
+    public PaymentProblem? Problem { get; set; }
+
+    /// <summary>While checking: what it waits for ("not found yet", "confirming").</summary>
+    public string? Note { get; set; }
+
+    /// <summary>The USDT that reached the shop's address (also for one turned down as too early or closed).</summary>
+    public decimal Amount { get; set; }
+
+    /// <summary>Who sent it: where a refund goes.</summary>
+    public string? FromAddress { get; set; }
+
+    /// <summary>Where it went: the shop's address, or the wrong one.</summary>
+    public string? ToAddress { get; set; }
+
+    public DateTimeOffset? BlockTime { get; set; }
+
+    public int Checks { get; set; }
+
+    public DateTimeOffset SubmittedAt { get; set; }
+
+    public DateTimeOffset NextCheckAt { get; set; }
+
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    /// <summary>When it was counted or turned down.</summary>
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>The panel user who counted it by hand (one sent too early).</summary>
+    public Guid? CreditedBy { get; set; }
+}
+
+/// <summary>Rules and sums for paying orders.</summary>
+public static class PaymentRules
+{
+    public const int MinWindowMinutes = 5;
+    public const int MaxWindowMinutes = 24 * 60;
+    public const int MinGraceHours = 1;
+    public const int MaxGraceHours = 7 * 24;
+    public const int MaxNoteLength = 200;
+
+    /// <summary>A lookup that found nothing, or an unconfirmed transaction, is looked at again this often.</summary>
+    public static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(10);
+
+    /// <summary>Someone who pays part of an order is reminded when this much (and then the second) is left.</summary>
+    public static readonly TimeSpan[] RemindAt = [TimeSpan.FromHours(24), TimeSpan.FromHours(3)];
+
+    /// <summary>A reminder never follows a payment message closer than this.</summary>
+    public static readonly TimeSpan QuietAfterPayment = TimeSpan.FromHours(1);
+
+    public static readonly TimeSpan UnassignedLifetime = TimeSpan.FromDays(1);
+
+    public static string? CheckWindow(int minutes) =>
+        minutes is < MinWindowMinutes or > MaxWindowMinutes ? $"Between {MinWindowMinutes} minutes and 24 hours." : null;
+
+    public static string? CheckGrace(int hours) =>
+        hours is < MinGraceHours or > MaxGraceHours ? $"Between {MinGraceHours} hour and 7 days." : null;
+
+    public static string? CheckNetwork(string? network) =>
+        network is PaymentSettings.Mainnet or PaymentSettings.Nile ? null : "Pick mainnet or the Nile testnet.";
+
+    /// <summary>
+    /// When an approved order has to be paid by: the payment window from now, but never after its first time, since an
+    /// ad can't run unpaid.
+    /// </summary>
+    public static DateTimeOffset PayBy(DateTimeOffset now, TimeSpan window, DateTimeOffset? firstTime) =>
+        firstTime is { } first && first < now + window ? first : now + window;
+
+    /// <summary>What's still to pay; never below zero.</summary>
+    public static decimal Due(decimal total, decimal paid) => Math.Max(0, total - paid);
+
+    public static decimal FromMicros(long micros) => micros / 1_000_000m;
+
+    /// <summary>Which reminder is due now, or null: one per <see cref="RemindAt"/> mark, never right after a payment.</summary>
+    public static int? ReminderDue(DateTimeOffset now, DateTimeOffset payBy, int sent, DateTimeOffset? lastPaidAt)
+    {
+        if (sent >= RemindAt.Length || payBy <= now) return null;
+        if (lastPaidAt is { } last && now - last < QuietAfterPayment) return null;
+        var left = payBy - now;
+        for (var i = RemindAt.Length - 1; i >= sent; i--)
+            if (left <= RemindAt[i])
+                return i;
+        return null;
+    }
+}

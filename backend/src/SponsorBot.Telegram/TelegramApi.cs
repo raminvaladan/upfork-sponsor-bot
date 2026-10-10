@@ -146,6 +146,33 @@ public sealed partial class TelegramApi(HttpClient http, TelegramOptions options
 
     private string Base => options.ApiBaseUrl.TrimEnd('/');
 
+    /// <summary>
+    /// A file to upload with a call, in place of a file id or URL: <c>{"attach": base64, "name": "pay.png"}</c>. A payload
+    /// with one goes as multipart form data (the rest of its fields as text or JSON), which is how the Bot API takes new
+    /// files; everything else goes as JSON.
+    /// </summary>
+    public static JsonObject Attachment(byte[] data, string name) => new() { ["attach"] = Convert.ToBase64String(data), ["name"] = name };
+
+    private static HttpContent Content(JsonNode? payload)
+    {
+        if (payload is not JsonObject fields || !fields.Any(f => f.Value is JsonObject o && o.ContainsKey("attach")))
+            return JsonContent.Create(payload ?? new JsonObject());
+        var form = new MultipartFormDataContent();
+        foreach (var (name, value) in fields)
+        {
+            if (value is JsonObject file && file["attach"]?.GetValue<string>() is { } data)
+            {
+                var bytes = new ByteArrayContent(Convert.FromBase64String(data));
+                form.Add(bytes, name, file["name"]?.GetValue<string>() ?? name);
+            }
+            else if (value is not null)
+            {
+                form.Add(new StringContent(value is JsonValue v && v.TryGetValue<string>(out var text) ? text : value.ToJsonString()), name);
+            }
+        }
+        return form;
+    }
+
     private async Task<JsonElement> CallRawAsync(string token, string method, JsonNode? payload, TimeSpan limit,
         CancellationToken ct)
     {
@@ -154,8 +181,7 @@ public sealed partial class TelegramApi(HttpClient http, TelegramOptions options
         HttpResponseMessage response;
         try
         {
-            response = await http.PostAsync($"{Base}/bot{token}/{method}",
-                JsonContent.Create(payload ?? new JsonObject()), timeout.Token);
+            response = await http.PostAsync($"{Base}/bot{token}/{method}", Content(payload), timeout.Token);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {

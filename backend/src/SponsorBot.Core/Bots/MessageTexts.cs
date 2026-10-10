@@ -79,6 +79,34 @@ public static partial class MessageTexts
     public const string AdsLinkButton = "ads_link_button";
     public const string AdsCommand = "ads_command";
 
+    // Paying for an approved order, and the ad running.
+    public const string AdsPayment = "ads_payment";
+    public const string AdsPayChecking = "ads_pay_checking";
+    public const string AdsPayPartial = "ads_pay_partial";
+    public const string AdsPayPaid = "ads_pay_paid";
+    public const string AdsPayNotFound = "ads_pay_not_found";
+    public const string AdsPayFailed = "ads_pay_failed";
+    public const string AdsPayNoUsdt = "ads_pay_no_usdt";
+    public const string AdsPayWrongAddress = "ads_pay_wrong_address";
+    public const string AdsPayTooEarly = "ads_pay_too_early";
+    public const string AdsPayUsed = "ads_pay_used";
+    public const string AdsPayWhich = "ads_pay_which";
+    public const string AdsPayHint = "ads_pay_hint";
+    public const string AdsPayReminder = "ads_pay_reminder";
+    public const string AdsPayExpired = "ads_pay_expired";
+    public const string AdsRefundDue = "ads_refund_due";
+    public const string AdsRefunded = "ads_refunded";
+    public const string AdsRunPost = "ads_run_post";
+    public const string AdsRunSponsor = "ads_run_sponsor";
+    public const string AdsRunSponsorDone = "ads_run_sponsor_done";
+    public const string AdsRunBroadcastDone = "ads_run_broadcast_done";
+    public const string AdsRunFailed = "ads_run_failed";
+    public const string AdsDone = "ads_done";
+    public const string AdsStatusPartial = "ads_status_partial";
+    public const string AdsStatusDone = "ads_status_done";
+    public const string AdsPayButton = "ads_pay_button";
+    public const string AdsPayForButton = "ads_pay_for_button";
+
     public static readonly IReadOnlyList<TextSpec> All =
     [
         new(Welcome, "Welcome", "Sent on a plain /start, and for links that aren’t content.", TextFormat.Html, 4096,
@@ -164,9 +192,70 @@ public static partial class MessageTexts
             "You haven’t ordered anything yet. Send /ads to see what you can book.", ["first_name"]),
         new(AdsWithdrawn, "Withdrawn", "When they withdraw an order waiting for review.", TextFormat.Html, 4096,
             "Order #{order} was withdrawn, and its times are free again.", ["order"]),
+
+        new(AdsPayment, "Payment details", "The caption under the address’s QR code, right after approval.", TextFormat.Html, 1024,
+            "💳 <b>Pay for order #{order}</b>\n\nSend exactly <b>{amount} USDT</b> on {network} to this address:\n<code>{address}</code>\n\nPay by <b>{deadline}</b> ({left} from now), then send me the payment’s transaction hash (TXID) right here.",
+            ["order", "amount", "address", "network", "deadline", "left", "total", "paid", "card", "first_name"]),
+        new(AdsPayChecking, "Checking a payment", "When someone sends a transaction hash.", TextFormat.Html, 4096,
+            "🔎 Checking your payment for order #{order} on TRON. This takes up to a minute.", ["order", "txid"]),
+        new(AdsPayPartial, "Part paid", "When a payment covers only part of the total.", TextFormat.Html, 4096,
+            "Received <b>{paid} USDT</b> of {total} for order #{order}.\n\nSend the remaining <b>{due} USDT</b> to the same address by <b>{deadline}</b>, then send its hash here.",
+            ["order", "paid", "total", "due", "deadline", "left", "address"]),
+        new(AdsPayPaid, "Paid", "When the order is paid in full.", TextFormat.Html, 4096,
+            "💚 <b>Order #{order} is paid.</b>\n\nYour ad is booked for:\n{slots}\n\nYou’ll hear from me here when it runs.",
+            ["order", "card", "slots", "paid", "total", "first_name"]),
+        new(AdsPayNotFound, "Payment not found", "When TRON doesn’t know the hash, or never confirms it.", TextFormat.Html, 4096,
+            "I can’t find this transaction on TRON. Check that you copied the whole hash and paid in USDT on TRON (TRC-20), then send it again.",
+            ["order", "txid"]),
+        new(AdsPayFailed, "Payment failed", "When the transaction failed on the chain.", TextFormat.Html, 4096,
+            "This transaction failed on TRON, so no USDT moved. Check your wallet, then pay again.", ["order", "txid"]),
+        new(AdsPayNoUsdt, "Not USDT", "When the transaction moved no USDT.", TextFormat.Html, 4096,
+            "This transaction didn’t send USDT on TRON (TRC-20). TRX and other tokens can’t pay for an order.", ["order", "txid"]),
+        new(AdsPayWrongAddress, "Wrong address", "When the USDT went to another address.", TextFormat.Html, 4096,
+            "This USDT went to <code>{to}</code>, not to the address for order #{order}, so it can’t pay for it.",
+            ["order", "to", "txid"]),
+        new(AdsPayTooEarly, "Paid before approval", "When the transaction is older than the approval.", TextFormat.Html, 4096,
+            "This payment was made before order #{order} was approved, so it can’t count on its own. If it was meant for this order, the shop can still count it by hand.",
+            ["order", "txid"]),
+        new(AdsPayUsed, "Already used", "When the transaction already paid for an order.", TextFormat.Html, 4096,
+            "This transaction has already been used to pay for an order.", ["order", "txid"]),
+        new(AdsPayWhich, "Which order?", "When someone with several orders waiting for payment sends a hash.", TextFormat.Html, 4096,
+            "Which order is this payment for?", ["txid"]),
+        new(AdsPayHint, "How to pay", "When someone with an order waiting for payment sends something else.", TextFormat.Html, 4096,
+            "To pay for order #{order}, send <b>{due} USDT</b> to <code>{address}</code> by <b>{deadline}</b>, then send me the transaction hash (TXID): 64 letters and digits.",
+            ["order", "due", "address", "deadline"]),
+        new(AdsPayReminder, "Payment reminder", "Before the time to pay the rest runs out.", TextFormat.Html, 4096,
+            "⏰ Order #{order}: <b>{due} USDT</b> still to pay, by <b>{deadline}</b> ({left} left). Send it to <code>{address}</code>, then its hash here.",
+            ["order", "due", "deadline", "left", "address", "paid", "total"]),
+        new(AdsPayExpired, "Not paid in time", "When the time to pay runs out.", TextFormat.Html, 4096,
+            "Order #{order} wasn’t paid in time, so its times are free again. Send /ads to order again.", ["order", "card", "first_name"]),
+        new(AdsRefundDue, "Refund due", "When money they paid is owed back: a part payment, or more than the total.", TextFormat.Html, 4096,
+            "The {amount} USDT you paid for order #{order} will be sent back to you.", ["order", "amount"]),
+        new(AdsRefunded, "Refunded", "When you mark a refund as sent.", TextFormat.Html, 4096,
+            "↩ The {amount} USDT for order #{order} was sent back to you.\n\n{note}", ["order", "amount", "note"]),
+        new(AdsRunPost, "Post is up", "When their ad goes up in your channel.", TextFormat.Html, 4096,
+            "📣 <b>Your ad for order #{order} is up</b> in {channel}:\n{link}", ["order", "channel", "link", "card"]),
+        new(AdsRunSponsor, "In the gate", "When their channel joins your gate.", TextFormat.Html, 4096,
+            "📣 <b>{channel} is in the gate now</b> for order #{order}. Every join is counted.\n\n{report}",
+            ["order", "channel", "report", "card"]),
+        new(AdsRunSponsorDone, "Sponsorship report", "When their time in the gate ends.", TextFormat.Html, 4096,
+            "📊 Order #{order}: <b>{joins}</b> people joined {channel} through the gate.", ["order", "channel", "joins"]),
+        new(AdsRunBroadcastDone, "Broadcast report", "When their broadcast has gone out.", TextFormat.Html, 4096,
+            "📊 Order #{order}: your ad reached <b>{sent}</b> people.", ["order", "sent"]),
+        new(AdsRunFailed, "Couldn’t run", "When one of their times couldn’t run.", TextFormat.Html, 4096,
+            "Your ad for order #{order} couldn’t run at {time}. Its share, {amount} USDT, will be sent back to you.",
+            ["order", "time", "amount"]),
+        new(AdsDone, "All done", "When every time of the order has run.", TextFormat.Html, 4096,
+            "✔ <b>Order #{order} has run in full.</b> Thank you! Send /ads to book again.", ["order", "card", "first_name"]),
+        new(AdsStatusPartial, "Status: part paid", "In their orders list.", TextFormat.Plain, 64, "💳 Part paid", []),
+        new(AdsStatusDone, "Status: done", "In their orders list.", TextFormat.Plain, 64, "✔ Ran", []),
+        new(AdsPayButton, "Pay button", "Under an order waiting for payment, in their orders.", TextFormat.Plain, 64,
+            "Pay #{order}", ["order"]),
+        new(AdsPayForButton, "Which order button", "One per order, when someone has several to pay.", TextFormat.Plain, 64,
+            "#{order} · {amount} USDT", ["order", "amount"]),
         new(AdsStatusReview, "Status: in review", "In their orders list.", TextFormat.Plain, 64, "⏳ In review", []),
         new(AdsStatusPayment, "Status: approved", "In their orders list.", TextFormat.Plain, 64, "✅ Approved, awaiting payment", []),
-        new(AdsStatusPaid, "Status: paid", "In their orders list.", TextFormat.Plain, 64, "💚 Paid", []),
+        new(AdsStatusPaid, "Status: paid", "In their orders list.", TextFormat.Plain, 64, "💚 Paid, booked", []),
         new(AdsStatusRejected, "Status: not approved", "In their orders list.", TextFormat.Plain, 64, "✖ Not approved", []),
         new(AdsStatusCancelled, "Status: withdrawn", "In their orders list.", TextFormat.Plain, 64, "↩ Withdrawn", []),
         new(AdsStatusExpired, "Status: expired", "In their orders list.", TextFormat.Plain, 64, "⌛ Expired", []),
@@ -215,6 +304,21 @@ public static partial class MessageTexts
         ["orders"] = "Their orders, a line each",
         ["problem"] = "What’s wrong with the channel",
         ["length"] = "How long theirs is",
+        ["amount"] = "The amount in USDT",
+        ["address"] = "Your TRON address",
+        ["network"] = "“TRON (TRC-20)”, or the Nile testnet",
+        ["deadline"] = "When it has to be paid by",
+        ["left"] = "How long is left, like “15 minutes”",
+        ["paid"] = "What they paid so far, in USDT",
+        ["due"] = "What’s still to pay, in USDT",
+        ["txid"] = "The transaction hash they sent",
+        ["to"] = "The address the USDT went to",
+        ["note"] = "Your note on the refund",
+        ["link"] = "The post’s link",
+        ["report"] = "The sponsor report’s link",
+        ["joins"] = "How many people joined",
+        ["sent"] = "How many people it reached",
+        ["time"] = "The booked time",
     };
 
     /// <summary>Stand-ins used to check lengths and to preview.</summary>
@@ -248,6 +352,21 @@ public static partial class MessageTexts
         ["orders"] = "#1042 · Post in @cinema_club, 24 h\n⏳ In review",
         ["problem"] = "@night_owl_bot isn’t an admin there yet.",
         ["length"] = "1,180",
+        ["amount"] = "45",
+        ["address"] = "TQ5cJ7Xq3fTmRvB2pW8nLk4sYzH6dGa9eU",
+        ["network"] = "TRON (TRC-20)",
+        ["deadline"] = "Wed, Oct 14 · 10:15",
+        ["left"] = "15 minutes",
+        ["paid"] = "20",
+        ["due"] = "25",
+        ["txid"] = "7c1f0e9a5b3d2c4e6f8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
+        ["to"] = "TGzz8gjYiYRqpfmDwnLxfgPuLVNmpCswVp",
+        ["note"] = "Sent back in transaction 9f2c…41ab.",
+        ["link"] = "https://t.me/cinema_club/1842",
+        ["report"] = "https://panel.example.com/r/k3Jd9fQ2",
+        ["joins"] = "1,240",
+        ["sent"] = "18,412",
+        ["time"] = "Wed, Oct 14 · 10:00",
     };
 
     public static TextSpec? Find(string key) => All.FirstOrDefault(s => s.Key == key);

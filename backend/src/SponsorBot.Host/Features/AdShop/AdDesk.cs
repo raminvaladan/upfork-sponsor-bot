@@ -23,7 +23,7 @@ namespace SponsorBot.Host.Features.AdShop;
 /// review queue. /orders lists the advertiser's orders, and one in review can be withdrawn.
 /// </summary>
 public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotProfiles profiles, AdCalendar calendar,
-    AdOrderService orders, ChannelService channels, TimeProvider clock)
+    AdOrderService orders, AdPaymentService payments, AdNotices notices, ChannelService channels, TimeProvider clock)
 {
     public const string CallbackPrefix = "ad:";
 
@@ -164,11 +164,17 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         return rows;
     }
 
-    /// <summary>Something the advertiser sent while an order is in the making. False when there's no order to give it to.</summary>
+    /// <summary>
+    /// Something the advertiser sent while an order is in the making, or while one waits for payment (a transaction
+    /// hash). False when there's no order to give it to.
+    /// </summary>
     public async Task<bool> OnMessageAsync(Guid botId, TgUser user, JsonElement message, CancellationToken ct)
     {
         var order = await DraftAsync(botId, user.Id, ct);
-        if (order is null) return false;
+        if (order is null)
+            return await payments.OnMessageAsync(botId, user,
+                message.TryGetProperty("text", out var said) ? said.GetString()
+                : message.TryGetProperty("caption", out var captioned) ? captioned.GetString() : null, ct);
         var card = await db.RateCards.AsNoTracking().SingleOrDefaultAsync(c => c.Id == order.RateCardId, ct);
         if (card is null || !card.Active)
         {
@@ -430,7 +436,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
 
         var count = order.SlotIds.Length;
         var text = profile.Text(MessageTexts.AdsPreview, ("card", order.CardName), ("count", count),
-            ("total", AdShopText.Usdt(order.Price * count)), ("slots", await orders.SlotLinesAsync(order, zone, ct)));
+            ("total", AdShopText.Usdt(order.Price * count)), ("slots", await notices.SlotLinesAsync(order, zone, ct)));
         outbox.SendHtml(order.BotId, user.Id, text, OutboxPriority.Shop, "ad-shop", new JsonArray(
             Row(Button(profile.Text(MessageTexts.AdsSendButton), "send")),
             Row(Button(profile.Text(MessageTexts.AdsAgainButton), "again")),
@@ -526,10 +532,12 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         {
             var times = o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>().Order().ToList();
             var when = times.Count == 0 ? "" : AdShopText.When(times[0], zone) + (times.Count > 1 ? $" +{times.Count - 1}" : "");
-            return $"<b>#{o.Number}</b> · {BotTexts.H(o.CardName)}\n{BotTexts.H(when)}\n{BotTexts.H(profile.Text(StatusKey(o.Status)))}";
+            return $"<b>#{o.Number}</b> · {BotTexts.H(o.CardName)}\n{BotTexts.H(when)}\n{BotTexts.H(profile.Text(StatusKey(o)))}";
         });
         var rows = new JsonArray();
-        foreach (var o in mine.Where(o => o.Status == OrderStatus.Review))
+        foreach (var o in mine.Where(o => o.Status == OrderStatus.Payment))
+            rows.Add(Row(Button(profile.Text(MessageTexts.AdsPayButton, ("order", o.Number)), $"{AdPaymentService.PayAction}:{o.Number}")));
+        foreach (var o in mine.Where(AdOrderService.CanWithdraw))
             rows.Add(Row(Button(profile.Text(MessageTexts.AdsWithdrawButton, ("order", o.Number)), $"withdraw:{o.Number}")));
         // The list is already escaped; the template's other parts are the owner's HTML.
         const string marker = "ORDERSLIST7F3A";
@@ -538,11 +546,13 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         outbox.SendHtml(botId, user.Id, text, OutboxPriority.Shop, "ad-shop", rows.Count == 0 ? null : rows);
     }
 
-    private static string StatusKey(OrderStatus status) => status switch
+    private static string StatusKey(AdOrder order) => order.Status switch
     {
         OrderStatus.Review => MessageTexts.AdsStatusReview,
+        OrderStatus.Payment when order.Paid > 0 => MessageTexts.AdsStatusPartial,
         OrderStatus.Payment => MessageTexts.AdsStatusPayment,
         OrderStatus.Paid => MessageTexts.AdsStatusPaid,
+        OrderStatus.Done => MessageTexts.AdsStatusDone,
         OrderStatus.Rejected => MessageTexts.AdsStatusRejected,
         OrderStatus.Expired => MessageTexts.AdsStatusExpired,
         _ => MessageTexts.AdsStatusCancelled,
@@ -587,15 +597,18 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
                 var order = long.TryParse(arg, out var number)
                     ? await db.AdOrders.SingleOrDefaultAsync(o => o.Number == number && o.BotId == botId && o.UserId == user.Id, ct)
                     : null;
-                if (order is not { Status: OrderStatus.Review })
-                {
-                    Answer(botId, query);
-                    return;
-                }
                 Answer(botId, query);
-                await orders.WithdrawAsync(order, ct);
+                if (order is not null && AdOrderService.CanWithdraw(order)) await orders.WithdrawAsync(order, ct);
                 return;
             }
+            case AdPaymentService.PayForAction:
+                Answer(botId, query);
+                await payments.AssignAsync(botId, user, arg, ct);
+                return;
+            case AdPaymentService.PayAction:
+                Answer(botId, query);
+                await payments.ShowAsync(botId, user, arg, ct);
+                return;
             case "noop":
                 Answer(botId, query);
                 return;

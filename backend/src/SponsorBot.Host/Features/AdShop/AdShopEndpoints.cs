@@ -18,7 +18,7 @@ public sealed record RateCardRow(Guid Id, string Name, string? Description, deci
 
 /// <summary>One of the owner's own channels, as one bot's row: where a channel post can go, and whether that bot can run it.</summary>
 public sealed record PostChannel(Guid ChannelId, Guid BotId, string BotUsername, long ChatId, string Title, string? Username,
-    bool HasPhoto, int? MemberCount, bool CanPost, bool CanDelete, string? Problem);
+    bool HasPhoto, int? MemberCount, bool CanPost, bool CanDelete, string? Problem, bool CanPin);
 
 public sealed record RateCardList(IReadOnlyList<RateCardRow> Cards, IReadOnlyList<PostChannel> Channels, AdShopSettings Settings);
 
@@ -491,7 +491,7 @@ public static class AdShopEndpoints
                 ? $"{title} was removed from the panel. Pick another channel."
                 : "Its channel was removed from the panel. Pick another.";
         if (channel.CampaignId is not null) return $"{channel.Title} is a sponsor's channel now.";
-        return RateCardService.ChannelProblem(channel, poster ?? "the bot", card.StaysHours is not null);
+        return RateCardService.ChannelProblem(channel, poster ?? "the bot", card.StaysHours is not null, card.PinHours is not null);
     }
 
     private static async Task<List<PostChannel>> PostChannelsAsync(SponsorBotDbContext db, CancellationToken ct)
@@ -503,7 +503,7 @@ public static class AdShopEndpoints
                           select new { Channel = c, b.Username }).AsNoTracking().ToListAsync(ct);
         return rows.Select(r => new PostChannel(r.Channel.Id, r.Channel.BotId, r.Username, r.Channel.ChatId, r.Channel.Title,
             r.Channel.Username, r.Channel.HasPhoto, r.Channel.MemberCount, r.Channel.IsAdmin && r.Channel.CanPostMessages,
-            r.Channel.CanDeleteMessages, RateCardService.ChannelProblem(r.Channel, r.Username, timed: false))).ToList();
+            r.Channel.CanDeleteMessages, RateCardService.ChannelProblem(r.Channel, r.Username, timed: false), r.Channel.CanPinMessages)).ToList();
     }
 
     // ── Checks ───────────────────────────────────────────────────────────────────────────────────────────────────

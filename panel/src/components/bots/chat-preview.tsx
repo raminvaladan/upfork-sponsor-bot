@@ -22,6 +22,8 @@ export interface PreviewMessage {
   values?: Record<string, string>;
   /** Plain text, shown as it is. */
   text?: string;
+  /** A picture above the text, which is then its caption (the payment details' QR code). */
+  image?: React.ReactNode;
   buttons?: PreviewButton[];
 }
 
@@ -78,9 +80,12 @@ export function ChatPreview({
                 </motion.div>
               ) : (
                 <motion.div key={message.key} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid max-w-[88%] gap-1">
-                  <div dir="auto" className="rounded-2xl rounded-bl-md border border-border bg-card px-3.5 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
-                    {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
-                    <span className="float-right mt-1.5 ml-3 font-mono text-[10px] text-subtle">12:04</span>
+                  <div dir="auto" className="overflow-hidden rounded-2xl rounded-bl-md border border-border bg-card text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
+                    {message.image && <div className="grid place-items-center border-b border-border bg-white py-3">{message.image}</div>}
+                    <div className="px-3.5 py-2.5">
+                      {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
+                      <span className="float-right mt-1.5 ml-3 font-mono text-[10px] text-subtle">12:04</span>
+                    </div>
                   </div>
                   {message.buttons && message.buttons.length > 0 && (
                     <div className="grid gap-1">

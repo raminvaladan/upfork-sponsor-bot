@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock3, ImageIcon, Inbox, Tags } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock3, ImageIcon, Inbox, Tags, Undo2, Wallet } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { PageHeader, PageSection } from "@/components/shell/page";
@@ -12,10 +12,11 @@ import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { kindLabels, useSchedule, usdt } from "@/lib/ad-shop";
+import { kindLabels, usdt } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { count } from "@/lib/format";
-import { orderStatusLabels, orderStatusTones, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
+import { orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
+import { usdtExact, usePaymentSettings } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { dateTime, fromNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ export function OrderThumb({ order, size = 40 }: { order: Pick<OrderRow, "id" | 
   );
 }
 
-/** How long the owner has left to review, shouting a little once it's under three hours. */
+/** How long is left (to review, or to pay), shouting a little once it's under three hours. */
 export function TimeLeft({ reviewBy, now }: { reviewBy: string | null; now: number }) {
   if (!reviewBy) return null;
   const ms = new Date(reviewBy).getTime() - now;
@@ -70,8 +71,10 @@ export function TimeLeft({ reviewBy, now }: { reviewBy: string | null; now: numb
 
 const emptyText: Record<OrderTab, { title: string; text: string }> = {
   review: { title: "Nothing to review", text: "When someone orders through /ads in your bot, it lands here, with its times held until you decide." },
-  payment: { title: "Nothing awaiting payment", text: "Approved orders wait here for the advertiser’s USDT, which phase 8 checks on TRON." },
-  closed: { title: "Nothing closed yet", text: "Rejected, withdrawn and expired orders end up here, with their reasons." },
+  payment: { title: "Nothing awaiting payment", text: "Approved orders wait here while the advertiser pays in USDT; each transaction hash they send is checked on TRON." },
+  booked: { title: "Nothing booked", text: "Orders paid in full wait here for their times, then run on their own: posts go up, sponsorships join the gate, broadcasts go out." },
+  refunds: { title: "No refunds to send", text: "Money owed back shows here: part payments of orders that closed, overpayments, and times that couldn’t run." },
+  closed: { title: "Nothing closed yet", text: "Orders that ran, and rejected, withdrawn and expired ones, end up here." },
   all: { title: "No orders yet", text: "Put a rate card on sale and give it times in the calendar; advertisers order with /ads in your bot." },
 };
 
@@ -80,7 +83,7 @@ export function OrdersView() {
   const { botId } = useBotScope();
   const [tab, setTab] = React.useState<OrderTab>("review");
   const { data, isLoading, isPlaceholderData } = useOrders(tab, botId);
-  const { data: schedule } = useSchedule();
+  const { data: payments } = usePaymentSettings();
   const now = useNow();
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const summary = data?.summary;
@@ -93,13 +96,17 @@ export function OrdersView() {
       tone: (summary?.expiringSoon ? "rose" : "amber") as "rose" | "amber",
     },
     { label: "Worth in review", value: summary ? usdt(summary.inReview).replace(" USDT", "") : "0", unit: "USDT", hint: "If you approve them all", tone: "violet" as const },
-    { label: "Awaiting payment", value: count(summary?.payment ?? 0), hint: "Approved, not paid yet", tone: "blue" as const },
     {
-      label: "Time to review",
-      value: schedule ? count(schedule.settings.reviewHours) : "–",
-      unit: "hours",
-      hint: "Then an order expires and its times are freed",
-      tone: "neutral" as const,
+      label: "Awaiting payment",
+      value: count(summary?.payment ?? 0),
+      hint: summary?.payment ? `${usdtExact(summary.awaiting)} still to come in` : "Approved, not paid yet",
+      tone: "blue" as const,
+    },
+    {
+      label: "Booked",
+      value: count(summary?.booked ?? 0),
+      hint: "Paid in full, waiting for their times",
+      tone: "green" as const,
     },
   ];
 
@@ -147,18 +154,47 @@ export function OrdersView() {
       </PageSection>
 
       <PageSection>
+        {payments && !payments.ready && (
+          <Link
+            href="/ad-shop/payments"
+            className="focus-ring group mb-5 flex items-center gap-3 rounded-xl border border-amber/25 bg-amber-soft px-4 py-3 text-[13px] text-amber-text"
+          >
+            <Wallet className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">Set up payments before approving.</span> Approving an order sends its payment details, so the shop needs your TRON address first.
+            </span>
+            <ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        )}
+        {!!summary?.refunds && tab !== "refunds" && (
+          <button
+            type="button"
+            onClick={() => setTab("refunds")}
+            className="focus-ring group mb-5 flex w-full items-center gap-3 rounded-xl border border-rose/20 bg-rose-soft px-4 py-3 text-left text-[13px] text-rose-text"
+          >
+            <Undo2 className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">{usdtExact(summary.refundsDue)} to send back</span> on {summary.refunds} {summary.refunds === 1 ? "order" : "orders"}. Mark each one refunded once it’s sent; the bot tells the advertiser.
+            </span>
+            <ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+          </button>
+        )}
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <Segmented<OrderTab>
-            label="Show"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: "review", label: `To review${summary?.review ? ` · ${summary.review}` : ""}` },
-              { value: "payment", label: "Awaiting payment" },
-              { value: "closed", label: "Closed" },
-              { value: "all", label: "All" },
-            ]}
-          />
+          <div className="max-w-full overflow-x-auto">
+            <Segmented<OrderTab>
+              label="Show"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "review", label: `To review${summary?.review ? ` · ${summary.review}` : ""}` },
+                { value: "payment", label: `Awaiting payment${summary?.payment ? ` · ${summary.payment}` : ""}` },
+                { value: "booked", label: "Booked" },
+                ...(summary?.refunds || tab === "refunds" ? [{ value: "refunds" as const, label: `Refunds due${summary?.refunds ? ` · ${summary.refunds}` : ""}` }] : []),
+                { value: "closed", label: "Closed" },
+                { value: "all", label: "All" },
+              ]}
+            />
+          </div>
         </div>
         <div className={cn("relative border border-border transition-opacity", isPlaceholderData && "opacity-60")}>
           <Corners />
@@ -187,10 +223,11 @@ export function OrdersView() {
                         <OrderThumb order={o} />
                         <span className="min-w-0">
                           <span className="flex items-center gap-2">
-                            <span className="font-mono text-[12px] text-subtle">#{o.number}</span>
-                            <span className="max-w-[30ch] truncate font-medium">{o.cardName}</span>
+                            <span className="hidden font-mono text-[12px] text-subtle sm:inline">#{o.number}</span>
+                            <span className="max-w-[12ch] truncate font-medium sm:max-w-[30ch]">{o.cardName}</span>
                           </span>
-                          <span className="block truncate text-[12px] text-muted-foreground">
+                          <span className="block max-w-[15ch] truncate text-[12px] text-muted-foreground sm:max-w-none">
+                            <span className="font-mono sm:hidden">#{o.number} · </span>
                             {kindLabels[o.kind]}
                             {o.channelTitle && <> · {o.channelTitle}</>}
                             <span className="text-subtle"> · @{o.botUsername}</span>
@@ -211,16 +248,24 @@ export function OrdersView() {
                       {o.firstSlotAt ? dateTime(o.firstSlotAt, timeZone) : "—"}
                       {o.slotCount > 1 && <span className="ml-1.5 text-muted-foreground">+{o.slotCount - 1}</span>}
                     </TD>
-                    <TD align="right" className="font-display tabular text-[18px] whitespace-nowrap">
-                      {usdt(o.total)}
+                    <TD align="right" className="whitespace-nowrap">
+                      <span className="font-display tabular text-[18px]">{usdt(o.total)}</span>
+                      {o.status === "payment" && o.paid > 0 && (
+                        <span className="block text-[11.5px] text-muted-foreground">{usdtExact(o.paid)} paid</span>
+                      )}
                     </TD>
                     <TD className="hidden sm:table-cell">
                       <span className="grid justify-items-start gap-1">
-                        <Badge tone={orderStatusTones[o.status]} dot>
-                          {orderStatusLabels[o.status]}
-                        </Badge>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={orderStatusTones[o.status]} dot>
+                            {statusLabel(o)}
+                          </Badge>
+                          {owesRefund(o) && <Badge tone="rose">Refund {usdtExact(o.refundDue ?? 0)}</Badge>}
+                        </span>
                         {o.status === "review" ? (
                           <TimeLeft reviewBy={o.reviewBy} now={now} />
+                        ) : o.status === "payment" ? (
+                          <TimeLeft reviewBy={o.payBy} now={now} />
                         ) : (
                           <span className="text-[11.5px] text-muted-foreground">{o.decidedAt ? fromNow(o.decidedAt, now) : o.submittedAt ? fromNow(o.submittedAt, now) : ""}</span>
                         )}

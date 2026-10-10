@@ -24,6 +24,7 @@ public class AdOrderTests : IAsyncLifetime
     private const long Sponsor = -1004000000002;
     private const long Advertiser = 4242;
     private const string Name = "Dana";
+    private static readonly string ShopAddress = SponsorBot.Tron.TronAddress.FromHex("11223344556677889900aabbccddeeff00112233")!;
 
     // Friday 9 October 2026, 12:00 UTC: 15:30 in the workspace (Asia/Tehran).
     private DateTimeOffset Now => _api.Clock.GetUtcNow();
@@ -39,6 +40,8 @@ public class AdOrderTests : IAsyncLifetime
         _api.Telegram.MakeAdmin(_token, Films);
         _films = Id((await Ok(await _owner.PostAsJsonAsync("/api/channels", new { query = "@night_owl_films", bots = new[] { _botId } })))[0]);
         await Ok(await _owner.PutAsJsonAsync("/api/ad-shop/settings", new { horizonDays = 14, leadHours = 0, maxSlotsPerOrder = 2, reviewHours = 24 }));
+        await Ok(await _owner.PutAsJsonAsync("/api/ad-shop/payments/settings",
+            new { address = ShopAddress, network = "nile", windowMinutes = 15, graceHours = 48 }));
         _card = Id(await Ok(await _owner.PostAsJsonAsync("/api/ad-shop/cards", new
         {
             name = "Post in @night_owl_films, 24 h",
@@ -218,20 +221,21 @@ public class AdOrderTests : IAsyncLifetime
 
         await TapAsync("Send for review");
         Text(Last()).ShouldContain("Order #1001 is in review.");
-        Text(Last()).ShouldContain("held for 24 hours");
+        Text(Last()).ShouldContain("held for 18 hours");
 
         var order = await OrderAsync();
         order.Number.ShouldBe(1001);
         order.Status.ShouldBe(OrderStatus.Review);
         order.SlotCount.ShouldBe(2);
         order.Total.ShouldBe(30m);
-        order.ReviewBy.ShouldBe(Now.AddHours(24));
+        var firstTime = new DateTimeOffset(2026, 10, 10, 6, 30, 0, TimeSpan.Zero);
+        order.ReviewBy.ShouldBe(firstTime);
         order.Link.ShouldBe("https://night-owl.example/popcorn");
         order.MediaKind.ShouldBe("photo");
         OrderRules.ReadAnswers(order.Answers).Single().Answer.ShouldBe("Popcorn");
         var bookings = await _api.DbAsync(db => db.AdBookings.AsNoTracking().Where(b => b.OrderId == order.Id).ToListAsync());
         bookings.Count.ShouldBe(2);
-        bookings.ShouldAllBe(b => b.State == BookingState.Review && b.HoldUntil == Now.AddHours(24));
+        bookings.ShouldAllBe(b => b.State == BookingState.Review && b.HoldUntil == firstTime);
 
         // In the panel's review queue, with the ad ready to draw and its picture.
         var list = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/orders");
@@ -262,9 +266,15 @@ public class AdOrderTests : IAsyncLifetime
         await SettleAsync();
         (await _api.DbAsync(db => db.AdBookings.Where(b => b.OrderId == first.Id).Select(b => b.State).SingleAsync()))
             .ShouldBe(BookingState.Payment);
-        Text(Last()).ShouldContain("Order #1001 is approved.");
-        Text(Last()).ShouldContain("Total: <b>15 USDT</b>");
-        Text(Last()).ShouldContain("• Fri, Oct 9 · 21:00");
+        Text(Seen()[^2]).ShouldContain("Order #1001 is approved.");
+        Text(Seen()[^2]).ShouldContain("Total: <b>15 USDT</b>");
+        Text(Seen()[^2]).ShouldContain("• Fri, Oct 9 · 21:00");
+        // Then the payment details: the address's QR code, with the amount and the address to copy.
+        Last().Method.ShouldBe("sendPhoto");
+        Last().Payload["photo"]!["uploaded"]!.GetValue<string>().ShouldBe("pay.png");
+        Text(Last()).ShouldContain("Send exactly <b>15 USDT</b> on the TRON Nile testnet (TRC-20)");
+        Text(Last()).ShouldContain($"<code>{ShopAddress}</code>");
+        Text(Last()).ShouldContain("(15 minutes from now)");
         (await _owner.PostAsync($"/api/ad-shop/orders/{first.Id}/approve", null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
         // The next one is moved to another time, then turned down.
@@ -299,10 +309,12 @@ public class AdOrderTests : IAsyncLifetime
     [Fact]
     public async Task Orders_nobody_reviews_in_time_expire()
     {
+        // Its time is tonight at 21:00 in Tehran (17:30 UTC), sooner than the 24 hours the review may take: that's the deadline.
         var order = await PlaceOrderAsync();
-        _api.Clock.Advance(TimeSpan.FromHours(23));
+        order.ReviewBy.ShouldBe(new DateTimeOffset(2026, 10, 9, 17, 30, 0, TimeSpan.Zero));
+        _api.Clock.Advance(TimeSpan.FromHours(5));
         (await _api.Services.GetRequiredService<AdShopClock>().TickAsync(sync: false, CancellationToken.None)).ShouldBe(0);
-        _api.Clock.Advance(TimeSpan.FromHours(2));
+        _api.Clock.Advance(TimeSpan.FromHours(1));
         (await _api.Services.GetRequiredService<AdShopClock>().TickAsync(sync: false, CancellationToken.None)).ShouldBe(1);
         await SettleAsync();
         (await OrderAsync()).Status.ShouldBe(OrderStatus.Expired);

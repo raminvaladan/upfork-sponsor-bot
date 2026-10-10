@@ -16,7 +16,7 @@ public sealed record AdSlotToday(DateTimeOffset StartsAt, int Capacity, int Take
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
     int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, int CampaignsRunning, int CampaignsAttention,
     IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay, IReadOnlyList<AdSlotToday> AdToday,
-    int RateCards, int OpenPlaces, int OrdersInReview);
+    int RateCards, int OpenPlaces, int OrdersInReview, int RefundsDue, int RunsWaiting);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -98,7 +98,13 @@ public static class OverviewEndpoints
                 await AdTodayAsync(db, bot, today, WorkspaceClock.StartOfDay(zone, now, -1), ct),
                 await rateCards.CountAsync(c => c.Active, ct),
                 await OpenPlacesAsync(db, bot, now, ct),
-                await db.AdOrders.CountAsync(o => o.Status == OrderStatus.Review && (bot == null || o.BotId == bot), ct)));
+                await db.AdOrders.CountAsync(o => o.Status == OrderStatus.Review && (bot == null || o.BotId == bot), ct),
+                await db.AdOrders.CountAsync(o => o.RefundDue > 0 && o.RefundedAt == null && (bot == null || o.BotId == bot), ct),
+                // Paid times whose moment came and that can't run yet (a bot lost its rights, say): they fail after a while.
+                await (from r in db.AdRuns
+                       join o in db.AdOrders on r.OrderId equals o.Id
+                       where r.State == RunState.Scheduled && r.StartsAt <= now && r.Problem != null && (bot == null || o.BotId == bot)
+                       select r.Id).CountAsync(ct)));
         });
     }
 

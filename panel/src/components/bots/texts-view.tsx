@@ -18,6 +18,7 @@ import { useBot } from "@/lib/bots";
 import { useTexts, type TextRow } from "@/lib/channels";
 import { useMe } from "@/lib/session";
 import { checkTemplate, renderPlain, samples, visibleLength } from "@/lib/telegram-html";
+import { Qr } from "@/components/ui/qr";
 import { cn } from "@/lib/utils";
 import { ChatPreview, type PreviewMessage } from "./chat-preview";
 
@@ -40,14 +41,31 @@ const groups: { title: string; keys: string[] }[] = [
     title: "Ad shop: decisions",
     keys: [
       "ads_approved", "ads_rejected", "ads_expired", "ads_withdrawn", "ads_orders", "ads_no_orders", "ads_status_review",
-      "ads_status_payment", "ads_status_paid", "ads_status_rejected", "ads_status_cancelled", "ads_status_expired",
+      "ads_status_payment", "ads_status_partial", "ads_status_paid", "ads_status_done", "ads_status_rejected",
+      "ads_status_cancelled", "ads_status_expired",
     ],
+  },
+  {
+    title: "Ad shop: paying",
+    keys: [
+      "ads_payment", "ads_pay_checking", "ads_pay_partial", "ads_pay_paid", "ads_pay_reminder", "ads_pay_expired", "ads_pay_hint",
+      "ads_pay_which", "ads_refund_due", "ads_refunded",
+    ],
+  },
+  {
+    title: "Ad shop: payments turned down",
+    keys: ["ads_pay_not_found", "ads_pay_failed", "ads_pay_no_usdt", "ads_pay_wrong_address", "ads_pay_too_early", "ads_pay_used"],
+  },
+  {
+    title: "Ad shop: running",
+    keys: ["ads_run_post", "ads_run_sponsor", "ads_run_sponsor_done", "ads_run_broadcast_done", "ads_run_failed", "ads_done"],
   },
   {
     title: "Ad shop: buttons and menu",
     keys: [
       "ads_book_button", "ads_skip_button", "ads_back_button", "ads_cancel_button", "ads_done_button", "ads_days_button",
-      "ads_send_button", "ads_again_button", "ads_orders_button", "ads_withdraw_button", "ads_link_button", "ads_command",
+      "ads_send_button", "ads_again_button", "ads_orders_button", "ads_withdraw_button", "ads_pay_button",
+      "ads_pay_for_button", "ads_link_button", "ads_command",
     ],
   },
 ];
@@ -64,12 +82,58 @@ const adButtonHosts: Record<string, string> = {
   ads_again_button: "ads_preview",
   ads_orders_button: "ads_intro",
   ads_withdraw_button: "ads_orders",
+  ads_pay_button: "ads_orders",
+  ads_pay_for_button: "ads_pay_which",
   ads_command: "ads_intro",
+};
+
+/** What the advertiser sent that the bot is answering, for the paying and running texts. */
+const adPrompts: Record<string, string> = {
+  ads_pay_checking: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_partial: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_paid: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_not_found: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_failed: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_no_usdt: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_wrong_address: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_too_early: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_used: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_which: "7c1f0e9a5b3d…8b9c0d1e",
+  ads_pay_hint: "How do I pay?",
+  ads_pay_for_button: "7c1f0e9a5b3d…8b9c0d1e",
 };
 
 /** An ad shop text in its conversation: the advertiser's /ads, then the bot's message, its buttons or its pop-up. */
 function adScene(key: string, text: (key: string) => string, values: Record<string, string>): { messages: PreviewMessage[]; popup?: string } {
-  const ask: PreviewMessage = { key: "ask", from: "user", text: key === "ads_orders" || key === "ads_no_orders" || key.startsWith("ads_status") ? "/orders" : "/ads" };
+  const ask: PreviewMessage = {
+    key: "ask",
+    from: "user",
+    text: adPrompts[key] ?? (key === "ads_orders" || key === "ads_no_orders" || key.startsWith("ads_status") || key === "ads_pay_button" ? "/orders" : "/ads"),
+  };
+  // Messages the bot sends on its own (approval, reminders, the ad running) follow the approval, not something they said.
+  const unprompted = key === "ads_payment" || key === "ads_pay_reminder" || key === "ads_pay_expired" || key === "ads_refund_due" ||
+    key === "ads_refunded" || key.startsWith("ads_run_") || key === "ads_done";
+  if (key === "ads_payment")
+    return {
+      messages: [
+        { key: "approved", from: "bot", html: text("ads_approved"), values },
+        { key: "pay", from: "bot", html: text(key), values, image: <Qr value={values.address ?? "T"} size={132} label="The address as a QR code" /> },
+      ],
+    };
+  if (key === "ads_pay_which")
+    return {
+      messages: [
+        ask,
+        {
+          key: "which",
+          from: "bot",
+          html: text(key),
+          values,
+          buttons: ["1042", "1043"].map((n) => ({ key: n, text: renderPlain(text("ads_pay_for_button"), { ...values, order: n }) })),
+        },
+      ],
+    };
+  if (unprompted) return { messages: [{ key: "text", from: "bot", html: text(key), values }] };
   if (key === "ads_too_many")
     return { messages: [ask, { key: "slots", from: "bot", html: text("ads_ask_slots"), values }], popup: renderPlain(text(key), values) };
   if (key.startsWith("ads_status"))

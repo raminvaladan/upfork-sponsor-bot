@@ -47,6 +47,9 @@ public sealed class Channel
 
     public bool CanDeleteMessages { get; set; }
 
+    /// <summary>The bot may pin posts: "Edit messages of others" in a channel, "Pin messages" in a group.</summary>
+    public bool CanPinMessages { get; set; }
+
     public ChannelHealth Health { get; set; }
 
     /// <summary>Telegram's own words when something is wrong.</summary>

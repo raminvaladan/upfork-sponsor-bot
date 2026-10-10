@@ -76,6 +76,10 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
 
     public DbSet<AdOrderMedia> AdOrderMedia => Set<AdOrderMedia>();
 
+    public DbSet<AdPayment> AdPayments => Set<AdPayment>();
+
+    public DbSet<AdRun> AdRuns => Set<AdRun>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<PanelUser>(e =>
@@ -185,6 +189,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.Error).HasMaxLength(2000);
             e.HasIndex(x => new { x.BotId, x.Status, x.Priority, x.Id });
+            e.HasIndex(x => new { x.AdRunId, x.Status }).HasFilter("ad_run_id IS NOT NULL");
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -465,14 +470,59 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.ChannelUsername).HasMaxLength(64);
             e.Property(x => x.Answers).HasColumnType("jsonb");
             e.Property(x => x.RejectReason).HasMaxLength(OrderRules.MaxReasonLength);
+            e.Property(x => x.Paid).HasPrecision(18, 6);
+            e.Property(x => x.RefundDue).HasPrecision(18, 6);
+            e.Property(x => x.RefundNote).HasMaxLength(PaymentRules.MaxNoteLength);
+            e.Property(x => x.PayTo).HasMaxLength(64);
             // One order in the making per person and bot.
             e.HasIndex(x => new { x.BotId, x.UserId }).IsUnique().HasFilter("status = 'Draft'");
             e.HasIndex(x => new { x.BotId, x.UserId, x.CreatedAt });
             e.HasIndex(x => new { x.Status, x.ReviewBy });
+            e.HasIndex(x => new { x.Status, x.PayBy });
             e.HasIndex(x => x.RateCardId);
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RateCard>().WithMany().HasForeignKey(x => x.RateCardId).OnDelete(DeleteBehavior.Restrict);
             e.Ignore(x => x.Holds);
+            e.Ignore(x => x.Due);
+            e.Ignore(x => x.OwesRefund);
+        });
+
+        model.Entity<AdPayment>(e =>
+        {
+            e.ToTable("ad_payments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Txid).HasMaxLength(64);
+            e.Property(x => x.Network).HasMaxLength(16);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Problem).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Note).HasMaxLength(PaymentRules.MaxNoteLength);
+            e.Property(x => x.Amount).HasPrecision(18, 6);
+            e.Property(x => x.FromAddress).HasMaxLength(64);
+            e.Property(x => x.ToAddress).HasMaxLength(64);
+            // A transaction pays once: no two live payments share it (turned-down ones can be tried again).
+            e.HasIndex(x => x.Txid).IsUnique().HasFilter("state <> 'Rejected'");
+            e.HasIndex(x => x.OrderId);
+            e.HasIndex(x => new { x.State, x.NextCheckAt });
+            e.HasIndex(x => x.DecidedAt);
+            // Payments are money on record: they outlive their order (and its bot).
+            e.HasOne<AdOrder>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<AdRun>(e =>
+        {
+            e.ToTable("ad_runs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.ChatTitle).HasMaxLength(256);
+            e.Property(x => x.ChatUsername).HasMaxLength(64);
+            e.Property(x => x.Problem).HasMaxLength(RunRules.MaxProblemLength);
+            e.HasIndex(x => x.OrderId);
+            e.HasIndex(x => new { x.State, x.StartsAt });
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<AdOrder>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.IsOver);
         });
 
         model.Entity<AdOrderMedia>(e =>

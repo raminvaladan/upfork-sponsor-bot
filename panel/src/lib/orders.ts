@@ -3,9 +3,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adShopKey, type AdKind, type BookingState } from "./ad-shop";
 import { api } from "./api";
+import type { PaymentRow } from "./payments";
 
-export type OrderStatus = "review" | "payment" | "paid" | "rejected" | "cancelled" | "expired";
-export type OrderTab = "review" | "payment" | "closed" | "all";
+export type OrderStatus = "review" | "payment" | "paid" | "rejected" | "cancelled" | "expired" | "done";
+export type OrderTab = "review" | "payment" | "booked" | "refunds" | "closed" | "all";
+export type RunState = "scheduled" | "posting" | "live" | "done" | "failed";
 
 export interface OrderRow {
   id: string;
@@ -31,11 +33,52 @@ export interface OrderRow {
   hasPreview: boolean;
   channelTitle: string | null;
   createdAt: string;
+  /** USDT counted so far. */
+  paid: number;
+  /** While awaiting payment: when it has to be paid by. */
+  payBy: string | null;
+  /** USDT owed back to the advertiser (a part payment of a closed order, overpaying, a time that couldn't run). */
+  refundDue: number | null;
+  refundedAt: string | null;
 }
 
 export interface OrderList {
   orders: OrderRow[];
-  summary: { review: number; payment: number; inReview: number; expiringSoon: number };
+  summary: {
+    review: number;
+    payment: number;
+    inReview: number;
+    expiringSoon: number;
+    booked: number;
+    /** What approved orders still owe, in USDT. */
+    awaiting: number;
+    refunds: number;
+    refundsDue: number;
+  };
+}
+
+/** One booked time running: the post, the campaign or the broadcast. */
+export interface RunRow {
+  id: string;
+  slotId: string;
+  startsAt: string;
+  kind: AdKind;
+  state: RunState;
+  chatTitle: string | null;
+  /** The post's link, once it's up. */
+  link: string | null;
+  startedAt: string | null;
+  pinUntil: string | null;
+  unpinnedAt: string | null;
+  endsAt: string | null;
+  endedAt: string | null;
+  campaignId: string | null;
+  campaignJoins: number | null;
+  audience: number | null;
+  reached: number | null;
+  /** What holds it up, or why it failed. */
+  problem: string | null;
+  canRetry: boolean;
 }
 
 export interface OrderDetail {
@@ -62,6 +105,14 @@ export interface OrderDetail {
   postChannelId: string | null;
   postChannelTitle: string | null;
   postChannelHasPhoto: boolean;
+  payments: PaymentRow[];
+  runs: RunRow[];
+  /** The address its payment details showed. */
+  payTo: string | null;
+  network: "mainnet" | "nile";
+  refundNote: string | null;
+  /** The shop has an address to take payments: approving is possible. */
+  paymentsReady: boolean;
 }
 
 export interface SlotOption {
@@ -101,11 +152,11 @@ export function useSlotOptions(id: string, enabled: boolean) {
   });
 }
 
-/** Orders waiting for review: the sidebar's badge. */
+/** Orders waiting for review, and refunds to send: the sidebar's badge. */
 export function useOrderAttention() {
   return useQuery({
     queryKey: [...ordersKey, "attention"],
-    queryFn: ({ signal }) => api<{ review: number }>("/ad-shop/orders/attention", { signal }),
+    queryFn: ({ signal }) => api<{ review: number; refunds: number }>("/ad-shop/orders/attention", { signal }),
     refetchInterval: 30_000,
   });
 }
@@ -124,10 +175,11 @@ export function useOrderMutation<V>(fn: (vars: V) => Promise<OrderDetail>) {
 export const orderStatusLabels: Record<OrderStatus, string> = {
   review: "In review",
   payment: "Awaiting payment",
-  paid: "Paid",
+  paid: "Paid, booked",
   rejected: "Rejected",
   cancelled: "Withdrawn",
   expired: "Expired",
+  done: "Done",
 };
 
 export const orderStatusTones: Record<OrderStatus, "amber" | "blue" | "green" | "rose" | "neutral"> = {
@@ -137,7 +189,34 @@ export const orderStatusTones: Record<OrderStatus, "amber" | "blue" | "green" | 
   rejected: "rose",
   cancelled: "neutral",
   expired: "neutral",
+  done: "neutral",
 };
+
+/** A row's label: an order awaiting payment that's part paid says so. */
+export function statusLabel(order: Pick<OrderRow, "status" | "paid">) {
+  return order.status === "payment" && order.paid > 0 ? "Part paid" : orderStatusLabels[order.status];
+}
+
+export const runStateLabels: Record<RunState, string> = {
+  scheduled: "Scheduled",
+  posting: "Posting",
+  live: "Running",
+  done: "Ran",
+  failed: "Failed",
+};
+
+export const runStateTones: Record<RunState, "amber" | "blue" | "green" | "rose" | "neutral"> = {
+  scheduled: "neutral",
+  posting: "blue",
+  live: "green",
+  done: "neutral",
+  failed: "rose",
+};
+
+/** Still owed back, and not marked sent. */
+export function owesRefund(order: Pick<OrderRow, "refundDue" | "refundedAt">) {
+  return (order.refundDue ?? 0) > 0 && !order.refundedAt;
+}
 
 /** Reasons the owner can start from, edited before sending. */
 export const quickReasons = [

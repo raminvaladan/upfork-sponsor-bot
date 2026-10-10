@@ -76,6 +76,9 @@ public sealed class OutboxMessage
     /// <summary>The delivery this message belongs to: its message ids are recorded there once sent (for timed views).</summary>
     public long? DeliveryId { get; set; }
 
+    /// <summary>The ad run it's part of: an ad shop broadcast, counted when it's done.</summary>
+    public Guid? AdRunId { get; set; }
+
     public OutboxStatus Status { get; set; }
 
     public int Attempts { get; set; }

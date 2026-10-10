@@ -9,7 +9,7 @@ namespace SponsorBot.Host.Features.Gate;
 
 /// <summary>What one bot can do in a channel, checked live.</summary>
 public sealed record BotCheck(Guid BotId, string BotUsername, string? Status, bool CanInviteUsers, bool CanPostMessages,
-    bool CanDeleteMessages, ChannelHealth Health, string? Problem, Guid? ChannelId);
+    bool CanDeleteMessages, ChannelHealth Health, string? Problem, Guid? ChannelId, bool CanPinMessages = false);
 
 /// <summary>A channel as Telegram describes it, and each chosen bot's standing there.</summary>
 public sealed record Inspection(long ChatId, string Type, string Title, string? Username, int? MemberCount,
@@ -92,6 +92,7 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
                 CanInviteUsers = check.CanInviteUsers,
                 CanPostMessages = check.CanPostMessages,
                 CanDeleteMessages = check.CanDeleteMessages,
+                CanPinMessages = check.CanPinMessages,
                 HealthDetail = check.Problem is null ? null : Clip(check.Problem, 300),
                 Position = last + 1,
                 AddedAt = now,
@@ -138,6 +139,7 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         channel.CanInviteUsers = check.CanInviteUsers;
         channel.CanPostMessages = check.CanPostMessages;
         channel.CanDeleteMessages = check.CanDeleteMessages;
+        channel.CanPinMessages = check.CanPinMessages;
         channel.HealthDetail = check.Problem is null ? null : Clip(check.Problem, 300);
         if (channel.IsAdmin) channel.MemberCount = await TryCountAsync(bot.Token, channel.ChatId, ct) ?? channel.MemberCount;
         await EnsureInviteLinkAsync(channel, bot, ct);
@@ -153,11 +155,12 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
     {
         var channel = await db.Channels.SingleOrDefaultAsync(c => c.BotId == botId && c.ChatId == change.Chat.Id, ct);
         if (channel is null) return;
-        var (status, invite, post, delete) = Rights(change.NewChatMember, change.Chat.Type);
+        var (status, invite, post, delete, pin) = Rights(change.NewChatMember, change.Chat.Type);
         channel.BotStatus = status;
         channel.CanInviteUsers = invite;
         channel.CanPostMessages = post;
         channel.CanDeleteMessages = delete;
+        channel.CanPinMessages = pin;
         if (change.Chat.Title is { Length: > 0 } title) channel.Title = Clip(title, 256);
         channel.Username = change.Chat.Username ?? channel.Username;
         channel.HealthDetail = null;
@@ -179,12 +182,12 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         try
         {
             var member = await Telegram(() => api.GetChatMemberAsync(bot.Token, info.Id, bot.TelegramId, ct));
-            var (status, invite, post, delete) = Rights(member, info.Type);
+            var (status, invite, post, delete, pin) = Rights(member, info.Type);
             var admin = status is "administrator" or "creator";
             var health = !admin ? ChannelHealth.NotAdmin
                 : invite || info.Username is not null ? ChannelHealth.Ready
                 : ChannelHealth.NoJoinLink;
-            return new BotCheck(bot.Id, bot.Username, status, invite, post, delete, health, null, null);
+            return new BotCheck(bot.Id, bot.Username, status, invite, post, delete, health, null, null, pin);
         }
         catch (TelegramException e)
         {
@@ -339,15 +342,19 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         return bots.Count > 0 ? bots : throw new BotProblem(400, "invalid", "Choose at least one bot.", "bots");
     }
 
-    /// <summary>The bot's status and rights, as the gate understands them (creators can do everything).</summary>
-    public static (string Status, bool Invite, bool Post, bool Delete) Rights(TgChatMember member, string chatType)
+    /// <summary>
+    /// The bot's status and rights, as the gate and the ad shop understand them (creators can do everything). Pinning in
+    /// a channel takes "Edit messages of others"; in a group, "Pin messages".
+    /// </summary>
+    public static (string Status, bool Invite, bool Post, bool Delete, bool Pin) Rights(TgChatMember member, string chatType)
     {
         var creator = member.Status == MemberStatus.Creator;
         var admin = member.Status == MemberStatus.Administrator;
         return (member.Status,
             creator || (admin && member.CanInviteUsers == true),
             creator || (admin && (member.CanPostMessages ?? chatType != "channel")),
-            creator || (admin && member.CanDeleteMessages == true));
+            creator || (admin && member.CanDeleteMessages == true),
+            creator || (admin && (chatType == "channel" ? member.CanEditMessages == true : member.CanPinMessages == true)));
     }
 
     /// <summary>Lets a check fail on its own terms, but turns "Telegram can't be reached" into a problem for the owner.</summary>

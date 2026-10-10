@@ -357,6 +357,11 @@ export function RateCardDialog({
                       {staysHours ? `of its ${staysHours} hours` : "then unpinned"}
                     </div>
                   )}
+                  {pinned && selected && !selected.canPin && (
+                    <p className="text-[12.5px] leading-snug text-amber-text">
+                      @{selected.botUsername} can’t pin in {selected.title} yet. Give it “Edit messages of others” there, or don’t pin.
+                    </p>
+                  )}
                   {fields.pinHours && <p className="text-[12.5px] text-rose-text">{fields.pinHours}</p>}
                 </div>
               </Section>

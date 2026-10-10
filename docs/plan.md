@@ -17,8 +17,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Done  | `ab68840` |
 | 6     | Ad shop 1: rate cards and the availability calendar                      | Done  | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
-| 8     | Ad shop 3: TRON payments and running the ads                             | Next  |           |
-| 9     | Statistics                                                               |       |           |
+| 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `PHASE8`  |
+| 9     | Statistics                                                               | Next  |           |
 | 10    | Users, broadcasts and channel posts                                      |       |           |
 | 11    | Team and security                                                        |       |           |
 | 12    | Scale and ship                                                           |       |           |
@@ -65,8 +65,9 @@ Still open, for Ramin to settle before the phase that needs them:
 
 - The product's name on upfork.dev and in the panel (before phase 12). "Sponsor Bot" is the working name.
 - Price and plan on upfork.dev (before phase 12).
-- Whether a partial payment that never completes is refunded automatically or by hand. The plan assumes **by hand**:
-  the order shows "refund due", and the owner marks it refunded (phase 8).
+- Whether a partial payment that never completes is refunded automatically or by hand. Phase 8 built it **by hand**:
+  the order shows "refund due", and the owner marks it refunded. Automatic refunds would need the bot to hold the
+  wallet's private key, which it never does.
 
 ## Telegram and TRON facts that shape the design
 
@@ -651,6 +652,74 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   - orders with every payment and its transaction link on Tronscan;
   - revenue;
   - "refund due" and "mark refunded".
+
+**Done 2026-10-10.** What phase 8 delivered, and where it differs from the list above:
+
+- **Payment settings** (a new Payments page under Revenue): the owner's TRON address (checked to its last character by
+  its Base58Check checksum), mainnet or the Nile testnet, the TronGrid key (sent once, encrypted with the install's key
+  ring, only its last four characters ever shown; "Test TronGrid" reaches the network with it before it's saved), the
+  time to pay (15 minutes by default) and the time for the rest (48 hours). Orders can't be approved before there's an
+  address: the Orders page and the order's page say so and link there.
+- **Approval sends the payment details**: the approval text, then the address's QR code with the amount, the address
+  (tap to copy), the network and the deadline as its caption. The address is kept on the order, so changing it later
+  doesn't strand anyone. **The deadline never passes the order's first time** (an ad can't run unpaid), and an order
+  whose first time is under five minutes away can't be approved. The review deadline follows the same rule now: the
+  review time, or the first time if that's sooner.
+- **Transaction hashes in the bot**: anyone with an order awaiting payment can send its hash on its own or inside a
+  Tronscan link. The bot says it's checking; a quick loop (every 5 seconds, woken at once by a new hash) looks it up on
+  TronGrid. It counts only if it's confirmed (the solidity node knows it) and successful, moved the network's official
+  USDT contract (tokens calling themselves USDT don't count), to the order's address, after the approval, and was
+  never used before (a unique index). Unknown or unconfirmed hashes are looked at every 10 seconds for a quarter of an
+  hour, then turned down. Each reason has its own editable text. Someone with two orders to pay is asked which one,
+  with a button per order. Anything else they send gets a reminder of how to pay. `/orders` gains Pay buttons, and an
+  approved order with nothing paid can still be withdrawn.
+- **Paid in part**: the bot says what came in and what's left; the first part payment starts the time for the rest
+  (never past the first time either), with reminders a day and three hours before it ends. **Paid in full**: the
+  order is booked, its bookings become "paid", and each booked time becomes a run. Paying more than the total books
+  it and owes the difference back. A payment sent in time but confirmed after the deadline still counts: expiry waits
+  for payments being looked up.
+- **Expiry and refunds**: an order not paid in time expires and frees its times; if part was paid, that's **owed back**
+  ("refund due"). The same goes for a part-paid order the owner rejects, for overpaying, and for a paid time that
+  couldn't run. The owner sends the refund from their wallet and marks it on the order (with an optional note, like
+  its hash); the bot tells the advertiser. Refunds stay by hand, as the plan assumed. A payment sent before the
+  approval is turned down, but the owner can count it by hand from the order's page.
+- **The run queue** (`AdRunService`, on the same quick loop):
+  - a **channel post** goes out through the posting bot's own send queue at its time (photo or video with caption and
+    formatting, or text, with the link button), is pinned quietly for the card's hours and unpinned, and deleted when
+    its hours are up; one that stays is done once its pin ends. The pin right ("Edit messages of others" in a channel)
+    is now stored on channels and checked when a pinned card is saved;
+  - a **gate sponsorship** becomes a campaign (phase 5) from its time, for the card's days or until its joins, in the
+    card's bots' gates; it's over when the campaign finishes;
+  - a **broadcast** goes, behind everything else (broadcast priority), to everyone who started one of the card's bots
+    and hasn't blocked it, once per person; it's over when the last message is sent. Phase 10's broadcast tools are
+    separate.
+  - The card's terms are copied onto each run when the order is paid, so editing a card later doesn't change a sold ad.
+  - A time that can't start (a bot lost its rights, the channel was removed, a bot is paused) keeps trying, with the
+    reason on the order's page and a "Try again" button, for two hours (a day for a sponsorship), then fails: its share
+    is owed back and the advertiser is told.
+- **Reports to the advertiser**: the post's link when it goes up (Telegram doesn't let bots read view counts, but the
+  link shows them under the post); a sponsorship's report page link when it starts and its joins when it ends; a
+  broadcast's reach; and "run in full" when every time has run. All of these are editable texts.
+- **In the panel**: the Payments page (received all time and this month, what approved orders still owe, refunds due,
+  a 30-day chart, the address with its QR code, and every payment with its Tronscan link and state); the Orders page
+  gains Awaiting payment, Booked and Refunds due, time left to pay, part-paid amounts and a refunds banner; an order's
+  page gains Payment (paid of total, deadline, each transaction and what TRON said), Refund due (one click to mark it
+  refunded) and Running (each time: up, pinned, down, joins, reach, or what holds it up). The Overview warns about
+  paid ads that can't run and refunds due; the sidebar badges Payments while refunds are due. The Messages page gains
+  three groups (paying, payments turned down, running) with previews, the payment details drawn with their QR code.
+- **Checks.** 248 backend tests (17 new): the TRON address and hash rules, every payment rule, the TronGrid client
+  against a fake TronGrid (confirmed, unconfirmed, failed, fake tokens, the key header, the networks), deadlines and
+  reminders; end to end through the fake Telegram and the fake TronGrid: settings and the secret key, paying in full
+  then the post going up, pinned, unpinned and deleted on time, part payments with reminders then expiry with a
+  refund due and marking it refunded, every way a payment is turned down and counting one by hand, expiry that waits
+  for a payment being checked, two orders and "which one", overpaying, a sponsorship becoming a campaign and its
+  report, a broadcast's reach, and a time that can't run failing with its share owed back. The client was also run
+  against the real Nile testnet (read-only lookups of real USDT transfers: amounts and confirmations matched). The
+  panel passes `tsc`, ESLint and `next build`, and was checked in headless Chrome at 1440 px light and dark and at
+  390 px against seeded demo payments and runs, approving an order and marking a refund through the panel.
+- **Not done here:** a live payment with the real Telegram and a Nile wallet (phase 12's end-to-end test, or earlier
+  with Ramin's VPN), and the Dockerfile's restore step was fixed (it missed the Telegram project) but compose still
+  hasn't run.
 
 ### Phase 9: Statistics
 

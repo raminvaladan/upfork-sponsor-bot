@@ -73,16 +73,18 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
         if (channel is null) return "That channel isn't in the panel any more.";
         if (channel.CampaignId is not null) return $"{channel.Title} is a sponsor's channel. Pick one of your own.";
         var bot = await db.Bots.Where(b => b.Id == channel.BotId).Select(b => b.Username).SingleAsync(ct);
-        return ChannelProblem(channel, bot, input.StaysHours is not null);
+        return ChannelProblem(channel, bot, input.StaysHours is not null, input.PinHours is not null);
     }
 
     /// <summary>What stops a bot from running posts in a channel, in words, or null when nothing does.</summary>
-    public static string? ChannelProblem(Channel channel, string botUsername, bool timed) =>
+    public static string? ChannelProblem(Channel channel, string botUsername, bool timed, bool pinned = false) =>
         channel.Health == ChannelHealth.Gone ? $"@{botUsername} isn't in {channel.Title} any more." :
         !channel.IsAdmin || !channel.CanPostMessages
             ? $"@{botUsername} can't post in {channel.Title}. Make it an admin there with “Post messages”." :
         timed && !channel.CanDeleteMessages
-            ? $"@{botUsername} can't delete posts in {channel.Title}, so timed posts couldn't come down. Give it “Delete messages”, or let posts stay."
+            ? $"@{botUsername} can't delete posts in {channel.Title}, so timed posts couldn't come down. Give it “Delete messages”, or let posts stay." :
+        pinned && !channel.CanPinMessages
+            ? $"@{botUsername} can't pin posts in {channel.Title}. Give it “Edit messages of others”, or don't pin."
             : null;
 
     public async Task<RateCard> CreateAsync(RateCardInput input, CancellationToken ct)

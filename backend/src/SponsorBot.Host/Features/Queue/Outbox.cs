@@ -11,11 +11,11 @@ public sealed class Outbox(SponsorBotDbContext db, TimeProvider clock)
 {
     private readonly HashSet<Guid> _touched = [];
 
-    public void Enqueue(Guid botId, long chatId, string method, JsonObject payload, short priority, string purpose,
+    public OutboxMessage Enqueue(Guid botId, long chatId, string method, JsonObject payload, short priority, string purpose,
         DateTimeOffset? notBefore = null, long? deliveryId = null)
     {
         var now = clock.GetUtcNow();
-        db.Outbox.Add(new OutboxMessage
+        var message = new OutboxMessage
         {
             BotId = botId,
             ChatId = chatId,
@@ -27,8 +27,10 @@ public sealed class Outbox(SponsorBotDbContext db, TimeProvider clock)
             Status = OutboxStatus.Pending,
             CreatedAt = now,
             NotBefore = notBefore ?? now,
-        });
+        };
+        db.Outbox.Add(message);
         _touched.Add(botId);
+        return message;
     }
 
     public void SendMessage(Guid botId, long chatId, string text, short priority, string purpose,
@@ -54,6 +56,9 @@ public sealed class Outbox(SponsorBotDbContext db, TimeProvider clock)
         if (inlineKeyboard is not null) payload["reply_markup"] = new JsonObject { ["inline_keyboard"] = inlineKeyboard };
         Enqueue(botId, chatId, "sendMessage", payload, priority, purpose, notBefore, deliveryId);
     }
+
+    /// <summary>Marks a bot as having new messages written some other way (a broadcast's rows, inserted in bulk).</summary>
+    public void Touch(Guid botId) => _touched.Add(botId);
 
     /// <summary>Wakes the senders of every bot that got a message. The rows must already be saved.</summary>
     public async Task FlushAsync(CancellationToken ct)

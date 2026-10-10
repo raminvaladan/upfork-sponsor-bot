@@ -12,6 +12,7 @@ import {
   Tags,
   Target,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -53,6 +54,7 @@ export const navGroups: NavGroup[] = [
       { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags },
       { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays },
       { title: "Orders", href: "/ad-shop/orders", icon: Inbox },
+      { title: "Payments", href: "/ad-shop/payments", icon: Wallet },
     ],
   },
   {

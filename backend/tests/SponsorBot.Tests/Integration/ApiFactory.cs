@@ -11,6 +11,8 @@ using Npgsql;
 using SponsorBot.Data;
 using SponsorBot.Telegram;
 using SponsorBot.Telegram.Fake;
+using SponsorBot.Tron;
+using SponsorBot.Tron.Fake;
 
 namespace SponsorBot.Tests.Integration;
 
@@ -30,6 +32,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>The Telegram this host talks to. Register bots on it, queue updates, read what was sent.</summary>
     public FakeTelegram Telegram { get; } = new();
+
+    /// <summary>The TRON this host checks payments on. Make transfers on it; the host finds them as it would on TronGrid.</summary>
+    public FakeTronGrid Tron { get; } = new();
 
     public const string PublicUrl = "https://panel.test";
 
@@ -57,6 +62,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
             services.AddHttpClient<TelegramApi>().ConfigurePrimaryHttpMessageHandler(() => Telegram);
+            services.AddHttpClient<TronGridClient>().ConfigurePrimaryHttpMessageHandler(() => Tron);
         });
     }
 

@@ -26,6 +26,10 @@ export interface Overview {
   openPlaces: number;
   /** Ad orders waiting for review. */
   ordersInReview: number;
+  /** Orders with money owed back to the advertiser. */
+  refundsDue: number;
+  /** Paid ad times that came and can't run yet. */
+  runsWaiting: number;
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

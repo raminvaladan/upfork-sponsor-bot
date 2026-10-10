@@ -9,10 +9,10 @@ public enum OrderStatus
     /// <summary>Sent; waiting for the owner's review. Its slots are held until <see cref="AdOrder.ReviewBy"/>.</summary>
     Review,
 
-    /// <summary>Approved; waiting for the advertiser's payment (phase 8). Its slots stay held.</summary>
+    /// <summary>Approved; waiting for the advertiser's payment, until <see cref="AdOrder.PayBy"/>. Its slots stay held.</summary>
     Payment,
 
-    /// <summary>Paid in full (phase 8).</summary>
+    /// <summary>Paid in full: its times are booked and run on their own.</summary>
     Paid,
 
     /// <summary>The owner said no, with a reason the bot passed on. Its slots were freed.</summary>
@@ -21,8 +21,11 @@ public enum OrderStatus
     /// <summary>The advertiser withdrew it, or gave up on the draft.</summary>
     Cancelled,
 
-    /// <summary>Not reviewed in time. Its slots were freed.</summary>
+    /// <summary>Not reviewed, or not paid, in time. Its slots were freed.</summary>
     Expired,
+
+    /// <summary>Every one of its times has run (or failed).</summary>
+    Done,
 }
 
 /// <summary>An advertiser's answer to one of the owner's questions, with the question as it was asked.</summary>
@@ -116,8 +119,51 @@ public sealed class AdOrder
     /// <summary>When it was rejected, withdrawn or expired.</summary>
     public DateTimeOffset? ClosedAt { get; set; }
 
+    /// <summary>
+    /// While waiting for payment: when it has to be paid by, or it expires and its slots are freed. The payment window
+    /// after approval, then the grace for the rest once part is paid; never after its first time.
+    /// </summary>
+    public DateTimeOffset? PayBy { get; set; }
+
+    /// <summary>The address the payment details showed, so a later change of address doesn't strand a payment.</summary>
+    public string? PayTo { get; set; }
+
+    /// <summary>USDT counted so far, from its payments.</summary>
+    public decimal Paid { get; set; }
+
+    /// <summary>When the last payment was counted.</summary>
+    public DateTimeOffset? LastPaidAt { get; set; }
+
+    /// <summary>When it was paid in full.</summary>
+    public DateTimeOffset? PaidAt { get; set; }
+
+    /// <summary>How many payment reminders went out.</summary>
+    public int Reminders { get; set; }
+
+    /// <summary>
+    /// USDT the owner owes back: a part payment of an order that expired or was rejected, what was paid above the
+    /// total, or the share of a time that couldn't run. Null: nothing.
+    /// </summary>
+    public decimal? RefundDue { get; set; }
+
+    public DateTimeOffset? RefundedAt { get; set; }
+
+    public Guid? RefundedBy { get; set; }
+
+    /// <summary>The owner's note on the refund, like its transaction hash.</summary>
+    public string? RefundNote { get; set; }
+
+    /// <summary>When its last time finished running.</summary>
+    public DateTimeOffset? DoneAt { get; set; }
+
     /// <summary>Still holding places in the calendar.</summary>
     public bool Holds => Status is OrderStatus.Review or OrderStatus.Payment;
+
+    /// <summary>What's still to pay.</summary>
+    public decimal Due => PaymentRules.Due(Total, Paid);
+
+    /// <summary>A refund is owed and not yet marked done.</summary>
+    public bool OwesRefund => RefundDue is > 0 && RefundedAt is null;
 }
 
 /// <summary>A still of an order's picture, fetched from Telegram once and kept for the panel.</summary>

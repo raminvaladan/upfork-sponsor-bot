@@ -149,7 +149,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     item={item}
                     active={isActive(pathname, item.href)}
                     onNavigate={onNavigate}
-                    badge={item.href === "/campaigns" ? attention?.count : item.href === "/ad-shop/orders" ? orders?.review : undefined}
+                    badge={item.href === "/campaigns" ? attention?.count : item.href === "/ad-shop/orders" ? orders?.review : item.href === "/ad-shop/payments" ? orders?.refunds : undefined}
                   />
                 </li>
               ))}

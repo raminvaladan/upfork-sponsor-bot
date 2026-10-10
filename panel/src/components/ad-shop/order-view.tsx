@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Check, Clock3, Pencil, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, Check, Clock3, Pencil, RotateCcw, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, CalendarChip, EmptyState, ProgressDashes } from "@/components/ui/data";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Corners } from "@/components/ui/marks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -21,12 +21,17 @@ import { clockLabel, dayKey, dayLabel, dayOf, formatDay, minutesOf } from "@/lib
 import {
   orderStatusLabels,
   orderStatusTones,
+  owesRefund,
   quickReasons,
+  runStateLabels,
+  runStateTones,
+  statusLabel,
   useOrder,
   useOrderMutation,
   useSlotOptions,
   type OrderDetail,
 } from "@/lib/orders";
+import { paymentStateLabels, paymentStateTones, problemLabels, shortHash, usdtExact } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { TelegramText } from "@/lib/telegram-html";
 import { dateTime, fromNow } from "@/lib/time";
@@ -70,7 +75,7 @@ function AdPreview({ detail }: { detail: OrderDetail }) {
           {detail.channelUsername && <ArrowUpRight className="absolute top-1.5 right-1.5 size-3.5 opacity-60" />}
         </a>
         <p className="mt-2 text-[12.5px] text-muted-foreground">
-          Their channel in your gate{detail.channelUsername ? <> · <span className="font-mono">@{detail.channelUsername}</span></> : null}. It runs as a campaign once paid.
+          Their channel in your gate{detail.channelUsername ? <> · <span className="font-mono">@{detail.channelUsername}</span></> : null}. It runs as a campaign from its time, once paid.
         </p>
       </div>
     );
@@ -124,7 +129,10 @@ function RejectDialog({ open, onOpenChange, detail }: { open: boolean; onOpenCha
   const fields = reject.error instanceof ApiError ? reject.error.fields : {};
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={`Reject #${detail.order.number}`} description={`The bot tells ${detail.order.name} why, and the times they picked are free again.`}>
+      <DialogContent
+        title={`Reject #${detail.order.number}`}
+        description={`The bot tells ${detail.order.name} why, and the times they picked are free again.${detail.order.paid > 0 ? ` The ${usdtExact(detail.order.paid)} they already paid is owed back.` : ""}`}
+      >
         <form
           id="reject-form"
           className="grid gap-4"
@@ -258,6 +266,243 @@ function TimesDialog({ open, onOpenChange, detail, timeZone }: { open: boolean; 
   );
 }
 
+/** Each booked time as it runs: going up, up, pinned, down; in the gate with its joins; sent to how many. */
+function RunsCell({ detail, timeZone, now, canManage }: { detail: OrderDetail; timeZone: string; now: number; canManage: boolean }) {
+  const retry = useOrderMutation<string>((runId) => api<OrderDetail>(`/ad-shop/orders/${detail.order.id}/runs/${runId}/retry`, { method: "POST" }));
+  return (
+    <Cell title="Running" aside={<span className="font-mono text-[11px] text-subtle">{detail.runs.filter((r) => r.state === "done").length}/{detail.runs.length} ran</span>}>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        {detail.runs.map((r) => {
+          const day = dayOf(r.startsAt, timeZone);
+          const waiting = r.state === "scheduled" && new Date(r.startsAt).getTime() <= now;
+          return (
+            <li key={r.id} className="grid grid-cols-[minmax(0,1fr)] gap-2">
+              <div className="flex items-center gap-3">
+                <CalendarChip weekday={formatDay(day, { weekday: "short" })} day={day.day} tone={r.state === "failed" ? "rose" : r.state === "live" ? "green" : "neutral"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-medium">{dayLabel(day)} · <span className="font-mono text-[13px]">{clockLabel(minutesOf(r.startsAt, timeZone))}</span></span>
+                  <span className="block truncate text-[12.5px] text-muted-foreground">
+                    {r.kind === "channelPost" &&
+                      (r.state === "scheduled"
+                        ? `Goes up in ${r.chatTitle ?? "the channel"} ${fromNow(r.startsAt, now)}`
+                        : r.state === "posting"
+                          ? "On its way to the channel"
+                          : r.state === "live"
+                            ? r.pinUntil && !r.unpinnedAt
+                              ? `Up and pinned until ${clockLabel(minutesOf(r.pinUntil, timeZone))}`
+                              : r.endsAt
+                                ? `Up until ${dateTime(r.endsAt, timeZone)}`
+                                : "Up for good"
+                            : r.state === "done"
+                              ? r.endsAt ? `Was up ${dateTime(r.startedAt ?? r.startsAt, timeZone)} to ${dateTime(r.endedAt ?? r.endsAt, timeZone)}` : "Went up, and stays"
+                              : "Couldn’t go up")}
+                    {r.kind === "gateSponsorship" &&
+                      (r.state === "scheduled"
+                        ? `Joins the gate ${fromNow(r.startsAt, now)}`
+                        : r.state === "failed"
+                          ? "Couldn’t join the gate"
+                          : `${(r.campaignJoins ?? 0).toLocaleString("en-US")} joined${r.state === "live" ? " so far" : ""}`)}
+                    {r.kind === "broadcast" &&
+                      (r.state === "scheduled"
+                        ? `Goes out ${fromNow(r.startsAt, now)}`
+                        : r.state === "failed"
+                          ? "Couldn’t go out"
+                          : `Reached ${(r.reached ?? 0).toLocaleString("en-US")} of ${(r.audience ?? 0).toLocaleString("en-US")}`)}
+                  </span>
+                </span>
+                <Badge tone={waiting ? "amber" : runStateTones[r.state]} dot={r.state === "live"} pulse={r.state === "live" || r.state === "posting"}>
+                  {waiting ? "Waiting" : runStateLabels[r.state]}
+                </Badge>
+              </div>
+              {(r.link || r.campaignId) && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[52px] text-[12.5px]">
+                  {r.link && r.state !== "done" && (
+                    <a href={r.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-text hover:underline">
+                      Open the post <ArrowUpRight className="size-3" />
+                    </a>
+                  )}
+                  {r.campaignId && (
+                    <Link href={`/campaigns/${r.campaignId}`} className="inline-flex items-center gap-1 text-blue-text hover:underline">
+                      Its campaign <ArrowUpRight className="size-3" />
+                    </Link>
+                  )}
+                </div>
+              )}
+              {r.problem && (
+                <div className={cn("ml-[52px] flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-[12.5px]", r.state === "failed" ? "bg-rose-soft text-rose-text" : "bg-amber-soft text-amber-text")}>
+                  <AlertTriangle className="size-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1">{r.problem}</span>
+                  {r.canRetry && canManage && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={retry.isPending && retry.variables === r.id}
+                      onClick={() => retry.mutate(r.id, { onSuccess: () => toast.success("Tried again", { description: "If it still can’t run, it says why." }), onError: (e) => toast.error(errorMessage(e)) })}
+                    >
+                      <RotateCcw /> Try again
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {detail.runs.some((r) => r.state === "scheduled" && r.problem) && (
+        <p className="mt-4 text-[12.5px] text-muted-foreground">A waiting time keeps trying for two hours (a sponsorship for a day), then fails, and its share is owed back.</p>
+      )}
+    </Cell>
+  );
+}
+
+/** What's been paid, what's left, by when, and every transaction they sent with what TRON said about it. */
+function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail; timeZone: string; now: number; canManage: boolean }) {
+  const { order } = detail;
+  const credit = useOrderMutation<string>((paymentId) => api<OrderDetail>(`/ad-shop/orders/${order.id}/payments/${paymentId}/credit`, { method: "POST" }));
+  const waiting = order.status === "payment";
+  const share = order.total > 0 ? Math.min(1, order.paid / order.total) : 0;
+  return (
+    <Cell
+      title="Payment"
+      aside={detail.payTo ? <span className="font-mono text-[11px] text-subtle">{detail.network === "nile" ? "Nile testnet" : "TRON"} · USDT</span> : undefined}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="font-display tabular text-[30px] leading-none font-medium">
+            {usdtExact(order.paid).replace(" USDT", "")}
+            <span className="ml-1.5 font-sans text-sm font-normal text-muted-foreground">of {usdtExact(order.total)}</span>
+          </div>
+          {waiting && order.payBy && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
+              <span>Pay by {dateTime(order.payBy, timeZone)}</span>
+              <TimeLeft reviewBy={order.payBy} now={now} />
+            </div>
+          )}
+        </div>
+        <Wallet className="size-5 text-subtle" />
+      </div>
+      <ProgressDashes total={16} done={Math.round(share * 16)} className="mt-4" label="Paid so far" />
+      {detail.payTo && (
+        <button
+          type="button"
+          onClick={() => copyText(detail.payTo!, "Address")}
+          className="focus-ring mt-3 block max-w-full truncate rounded font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
+          title="Copy the address they pay"
+        >
+          To {detail.payTo}
+        </button>
+      )}
+
+      {detail.payments.length > 0 ? (
+        <ul className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-2.5 border-t border-border pt-4">
+          {detail.payments.map((p) => (
+            <li key={p.id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+              <div className="flex items-center gap-3">
+                <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 font-mono text-[12.5px] hover:text-blue-text" title={p.txid}>
+                  {shortHash(p.txid, 8, 6)} <ArrowUpRight className="size-3 shrink-0 text-subtle" />
+                </a>
+                <span className={cn("ml-auto font-mono text-[12.5px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
+                  {p.amount > 0 ? usdtExact(p.amount) : "—"}
+                </span>
+                <Badge tone={paymentStateTones[p.state]} dot pulse={p.state === "checking"}>
+                  {paymentStateLabels[p.state]}
+                </Badge>
+              </div>
+              {(p.problem || p.note || p.byHand) && (
+                <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
+                  <span>{p.problem ? problemLabels[p.problem] : p.byHand ? "Counted by hand" : p.note}</span>
+                  {p.problem === "wrongAddress" && p.toAddress && <span className="font-mono text-[11px]">→ {shortHash(p.toAddress, 6, 6)}</span>}
+                  {p.problem === "tooEarly" && waiting && canManage && p.amount > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="ml-auto h-7"
+                      loading={credit.isPending && credit.variables === p.id}
+                      onClick={() =>
+                        credit.mutate(p.id, {
+                          onSuccess: () => toast.success(`${usdtExact(p.amount)} counted`, { description: "The bot told the advertiser." }),
+                          onError: (e) => toast.error(errorMessage(e)),
+                        })
+                      }
+                    >
+                      <Check /> Count it
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        waiting && (
+          <p className="mt-4 text-[12.5px] leading-relaxed text-muted-foreground">
+            No payment yet. The bot sent {order.name} the amount, the address and its QR code; they send back the transaction hash and it’s checked here.
+          </p>
+        )
+      )}
+    </Cell>
+  );
+}
+
+/** Money owed back: how much, where it goes, and one click to mark it sent (a note, like its hash, is optional). */
+function RefundCell({ detail, timeZone }: { detail: OrderDetail; timeZone: string }) {
+  const { order } = detail;
+  const [note, setNote] = React.useState("");
+  const mark = useOrderMutation<string>((text) => api<OrderDetail>(`/ad-shop/orders/${order.id}/refunded`, { method: "POST", body: { note: text || null } }));
+  const sender = detail.payments.find((p) => p.fromAddress && (p.state === "credited" || p.problem === "closed"))?.fromAddress;
+  const owed = owesRefund(order);
+  return (
+    <Cell title={owed ? "Refund due" : "Refunded"}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className={cn("font-display tabular text-[30px] leading-none font-medium", owed && "text-rose-text")}>
+          {usdtExact(order.refundDue ?? 0).replace(" USDT", "")}
+          <span className="ml-1.5 font-sans text-sm font-normal text-muted-foreground">USDT</span>
+        </div>
+        <Undo2 className="size-5 text-subtle" />
+      </div>
+      {sender && (
+        <button
+          type="button"
+          onClick={() => copyText(sender, "Their address")}
+          className="focus-ring mt-3 block max-w-full truncate rounded font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
+          title="Copy the address they paid from"
+        >
+          Back to {sender}
+        </button>
+      )}
+      {owed ? (
+        <form
+          className="mt-4 grid gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            mark.mutate(note.trim(), {
+              onSuccess: () => toast.success("Marked refunded", { description: `The bot told ${order.name}.` }),
+              onError: (err) => toast.error(errorMessage(err)),
+            });
+          }}
+        >
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Optional: the refund’s transaction hash" className="font-mono text-[12.5px]" />
+          <Button type="submit" variant="secondary" loading={mark.isPending} className="justify-self-start">
+            <Check /> Mark refunded
+          </Button>
+          <p className="text-[12px] text-muted-foreground">Send it from your wallet first; this only records it and tells them.</p>
+        </form>
+      ) : (
+        <p className="mt-3 text-[12.5px] text-muted-foreground">
+          Sent back{order.refundedAt ? ` ${dateTime(order.refundedAt, timeZone)}` : ""}.{detail.refundNote && <span className="mt-1 block font-mono text-[11.5px] [overflow-wrap:anywhere]">{detail.refundNote}</span>}
+        </p>
+      )}
+    </Cell>
+  );
+}
+
+function copyText(text: string, what: string) {
+  navigator.clipboard.writeText(text).then(
+    () => toast.success(`${what} copied`),
+    () => toast.error("Couldn't copy; select it and copy by hand."),
+  );
+}
+
 export function OrderView({ id }: { id: string }) {
   const { data: me } = useMe();
   const { data: detail, isLoading, error } = useOrder(id);
@@ -295,6 +540,8 @@ export function OrderView({ id }: { id: string }) {
   const total = new Date(order.reviewBy ?? 0).getTime() - new Date(order.submittedAt ?? 0).getTime();
   const left = new Date(order.reviewBy ?? 0).getTime() - now;
   const share = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
+  const showPayment = order.status === "payment" || order.paid > 0 || detail.payments.length > 0;
+  const showRefund = (order.refundDue ?? 0) > 0;
 
   return (
     <>
@@ -307,8 +554,9 @@ export function OrderView({ id }: { id: string }) {
             <span className="text-border-strong">/</span>
             <span className="font-mono">#{order.number}</span>
             <Badge tone={orderStatusTones[order.status]} dot>
-              {orderStatusLabels[order.status]}
+              {statusLabel(order)}
             </Badge>
+            {owesRefund(order) && <Badge tone="rose">Refund due</Badge>}
           </>
         }
         title={order.cardName}
@@ -324,18 +572,26 @@ export function OrderView({ id }: { id: string }) {
                   <Button variant="secondary" onClick={() => setMoving(true)}>
                     <Pencil /> Change times
                   </Button>
-                  <Button
-                    variant="blue"
-                    loading={approve.isPending}
-                    onClick={() =>
-                      approve.mutate(undefined, {
-                        onSuccess: () => toast.success(`#${order.number} approved`, { description: `The bot told ${order.name}. Their times stay held while they pay.` }),
-                        onError: (e) => toast.error(errorMessage(e)),
-                      })
-                    }
-                  >
-                    <Check /> Approve
-                  </Button>
+                  {detail.paymentsReady ? (
+                    <Button
+                      variant="blue"
+                      loading={approve.isPending}
+                      onClick={() =>
+                        approve.mutate(undefined, {
+                          onSuccess: () => toast.success(`#${order.number} approved`, { description: `The bot sent ${order.name} the payment details. Their times stay held while they pay.` }),
+                          onError: (e) => toast.error(errorMessage(e)),
+                        })
+                      }
+                    >
+                      <Check /> Approve
+                    </Button>
+                  ) : (
+                    <Button asChild variant="blue">
+                      <Link href="/ad-shop/payments">
+                        <Wallet /> Set up payments to approve
+                      </Link>
+                    </Button>
+                  )}
                 </>
               )}
             </>
@@ -347,7 +603,7 @@ export function OrderView({ id }: { id: string }) {
         <div className="relative">
           <Corners />
           <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-            <Cell title="The ad" aside={<Badge tone="outline">{kindLabels[order.kind]}</Badge>} className="lg:row-span-3">
+            <Cell title="The ad" aside={<Badge tone="outline">{kindLabels[order.kind]}</Badge>}>
               <div className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-4 sm:p-6">
                 <div className="mb-3 flex items-center gap-2.5">
                   {detail.postChannelTitle ? (
@@ -373,109 +629,114 @@ export function OrderView({ id }: { id: string }) {
                 </dl>
               )}
             </Cell>
+            <div className="flex flex-col gap-px bg-border [&>*:last-child]:flex-1">
+              {inReview && order.reviewBy && (
+                <Cell title="Review by">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <div className="font-display text-[30px] leading-none font-medium">{dateTime(order.reviewBy, timeZone)}</div>
+                      <div className="mt-2">
+                        <TimeLeft reviewBy={order.reviewBy} now={now} />
+                      </div>
+                    </div>
+                    <Clock3 className="size-5 text-subtle" />
+                  </div>
+                  <ProgressDashes total={16} done={Math.round(share * 16)} className="mt-4" label="Time left to review" />
+                  <p className="mt-3 text-[12.5px] text-muted-foreground">
+                    {detail.paymentsReady
+                      ? "If nobody decides by then (or by its first time, if that’s sooner), the order expires and its times are freed. The bot tells the advertiser."
+                      : "Approving sends the payment details, so set up payments first: your TRON address and a TronGrid key."}
+                  </p>
+                </Cell>
+              )}
 
-            {inReview && order.reviewBy && (
-              <Cell title="Review by">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <div className="font-display text-[30px] leading-none font-medium">{dateTime(order.reviewBy, timeZone)}</div>
-                    <div className="mt-2">
-                      <TimeLeft reviewBy={order.reviewBy} now={now} />
+              {showRefund && <RefundCell detail={detail} timeZone={timeZone} />}
+              {showPayment && <PaymentCell detail={detail} timeZone={timeZone} now={now} canManage={canManage} />}
+              {detail.runs.length > 0 && <RunsCell detail={detail} timeZone={timeZone} now={now} canManage={canManage} />}
+
+              <Cell
+                title="Times"
+                aside={
+                  canManage && inReview ? (
+                    <Button size="sm" variant="ghost" onClick={() => setMoving(true)}>
+                      <Pencil /> Change
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {detail.slots.length === 0 && <p className="text-[13px] text-muted-foreground">Its times were freed.</p>}
+                <ul className="grid gap-2">
+                  {detail.slots.map((s) => {
+                    const day = dayOf(s.startsAt, timeZone);
+                    return (
+                      <li key={s.slotId} className="flex items-center gap-3">
+                        <CalendarChip weekday={formatDay(day, { weekday: "short" })} day={day.day} tone={s.state ? stateTones[s.state] : "neutral"} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14px] font-medium">{dayLabel(day)}</span>
+                          <span className="font-mono text-[12.5px] text-muted-foreground">{clockLabel(minutesOf(s.startsAt, timeZone))}</span>
+                        </span>
+                        {s.state ? <Badge tone={stateTones[s.state]}>{stateLabels[s.state]}</Badge> : <Badge tone="neutral">Freed</Badge>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="mt-5 flex items-baseline justify-between border-t border-border pt-4 text-[13px] text-muted-foreground">
+                  <span>
+                    {order.slotCount} × {usdt(order.price)}
+                  </span>
+                  <span className="font-display tabular text-[26px] text-foreground">{usdt(order.total)}</span>
+                </div>
+              </Cell>
+
+              <Cell title="Advertiser">
+                <div className="flex items-center gap-3">
+                  <Avatar name={order.name} size={40} />
+                  <div className="min-w-0">
+                    <div className="truncate text-[15px] font-medium">{order.name}</div>
+                    <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
+                      {order.username ? (
+                        <a href={`https://t.me/${order.username}`} target="_blank" rel="noreferrer" className="font-mono text-blue-text hover:underline">
+                          @{order.username}
+                        </a>
+                      ) : (
+                        <span>No username</span>
+                      )}
+                      <span className="font-mono text-subtle">id {order.userId}</span>
                     </div>
                   </div>
-                  <Clock3 className="size-5 text-subtle" />
                 </div>
-                <ProgressDashes total={16} done={Math.round(share * 16)} className="mt-4" label="Time left to review" />
-                <p className="mt-3 text-[12.5px] text-muted-foreground">If nobody decides by then, the order expires and its times are freed. The bot tells the advertiser.</p>
+                <dl className="mt-5 grid gap-2 text-[13px]">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Ordered through</dt>
+                    <dd className="font-mono">@{order.botUsername}</dd>
+                  </div>
+                  {order.submittedAt && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Sent</dt>
+                      <dd>{dateTime(order.submittedAt, timeZone)}</dd>
+                    </div>
+                  )}
+                  {order.decidedAt && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{order.status === "rejected" ? "Rejected" : "Approved"}</dt>
+                      <dd>
+                        {dateTime(order.decidedAt, timeZone)}
+                        {detail.decidedByName && <span className="text-muted-foreground"> by {detail.decidedByName}</span>}
+                      </dd>
+                    </div>
+                  )}
+                  {detail.closedAt && order.status !== "rejected" && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{orderStatusLabels[order.status]}</dt>
+                      <dd>{dateTime(detail.closedAt, timeZone)}</dd>
+                    </div>
+                  )}
+                </dl>
+                {detail.rejectReason && (
+                  <p className="mt-4 rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-3 text-[13px] text-rose-text">{detail.rejectReason}</p>
+                )}
               </Cell>
-            )}
-
-            <Cell
-              title="Times"
-              aside={
-                canManage && inReview ? (
-                  <Button size="sm" variant="ghost" onClick={() => setMoving(true)}>
-                    <Pencil /> Change
-                  </Button>
-                ) : undefined
-              }
-            >
-              <ul className="grid gap-2">
-                {detail.slots.map((s) => {
-                  const day = dayOf(s.startsAt, timeZone);
-                  return (
-                    <li key={s.slotId} className="flex items-center gap-3">
-                      <CalendarChip weekday={formatDay(day, { weekday: "short" })} day={day.day} tone={s.state ? stateTones[s.state] : "neutral"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[14px] font-medium">{dayLabel(day)}</span>
-                        <span className="font-mono text-[12.5px] text-muted-foreground">{clockLabel(minutesOf(s.startsAt, timeZone))}</span>
-                      </span>
-                      {s.state ? <Badge tone={stateTones[s.state]}>{stateLabels[s.state]}</Badge> : <Badge tone="neutral">Freed</Badge>}
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="mt-5 flex items-baseline justify-between border-t border-border pt-4 text-[13px] text-muted-foreground">
-                <span>
-                  {order.slotCount} × {usdt(order.price)}
-                </span>
-                <span className="font-display tabular text-[26px] text-foreground">{usdt(order.total)}</span>
-              </div>
-            </Cell>
-
-            <Cell title="Advertiser">
-              <div className="flex items-center gap-3">
-                <Avatar name={order.name} size={40} />
-                <div className="min-w-0">
-                  <div className="truncate text-[15px] font-medium">{order.name}</div>
-                  <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
-                    {order.username ? (
-                      <a href={`https://t.me/${order.username}`} target="_blank" rel="noreferrer" className="font-mono text-blue-text hover:underline">
-                        @{order.username}
-                      </a>
-                    ) : (
-                      <span>No username</span>
-                    )}
-                    <span className="font-mono text-subtle">id {order.userId}</span>
-                  </div>
-                </div>
-              </div>
-              <dl className="mt-5 grid gap-2 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">Ordered through</dt>
-                  <dd className="font-mono">@{order.botUsername}</dd>
-                </div>
-                {order.submittedAt && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Sent</dt>
-                    <dd>{dateTime(order.submittedAt, timeZone)}</dd>
-                  </div>
-                )}
-                {order.decidedAt && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">{order.status === "rejected" ? "Rejected" : "Approved"}</dt>
-                    <dd>
-                      {dateTime(order.decidedAt, timeZone)}
-                      {detail.decidedByName && <span className="text-muted-foreground"> by {detail.decidedByName}</span>}
-                    </dd>
-                  </div>
-                )}
-                {detail.closedAt && order.status !== "rejected" && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">{orderStatusLabels[order.status]}</dt>
-                    <dd>{dateTime(detail.closedAt, timeZone)}</dd>
-                  </div>
-                )}
-              </dl>
-              {detail.rejectReason && (
-                <p className="mt-4 rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-3 text-[13px] text-rose-text">{detail.rejectReason}</p>
-              )}
-              {order.status === "payment" && (
-                <p className="mt-4 rounded-xl border border-blue/20 bg-blue-soft px-3.5 py-3 text-[13px] text-blue-text">
-                  Approved. Its times stay held while the advertiser pays in USDT; checking TRON payments arrives in phase 8.
-                </p>
-              )}
-            </Cell>
+            </div>
           </div>
         </div>
       </PageSection>

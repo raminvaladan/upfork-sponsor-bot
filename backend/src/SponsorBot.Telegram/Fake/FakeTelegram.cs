@@ -66,7 +66,8 @@ public sealed class FakeTelegram : HttpMessageHandler
         };
 
     /// <summary>Makes a bot an admin of a chat with these rights.</summary>
-    public void MakeAdmin(string token, long chatId, bool canInvite = true, bool canPost = true, bool canDelete = true)
+    public void MakeAdmin(string token, long chatId, bool canInvite = true, bool canPost = true, bool canDelete = true,
+        bool? canEdit = null)
     {
         var bot = _bots[token];
         _chats[chatId].Members[bot.Id] = new JsonObject
@@ -77,7 +78,7 @@ public sealed class FakeTelegram : HttpMessageHandler
             ["can_invite_users"] = canInvite,
             ["can_post_messages"] = canPost,
             ["can_delete_messages"] = canDelete,
-            ["can_edit_messages"] = canPost,
+            ["can_edit_messages"] = canEdit ?? canPost,
         };
     }
 
@@ -99,9 +100,12 @@ public sealed class FakeTelegram : HttpMessageHandler
         var token = path[4..slash];
         var method = path[(slash + 1)..];
 
-        var payload = request.Content is null
-            ? new JsonObject()
-            : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct)) as JsonObject ?? new JsonObject();
+        var payload = request.Content switch
+        {
+            null => new JsonObject(),
+            MultipartFormDataContent form => await FormAsync(form, ct),
+            var content => JsonNode.Parse(await content.ReadAsStringAsync(ct)) as JsonObject ?? new JsonObject(),
+        };
 
         if (!_bots.TryGetValue(token, out var bot))
         {
@@ -156,9 +160,31 @@ public sealed class FakeTelegram : HttpMessageHandler
             }),
             "sendMediaGroup" => Ok(new JsonArray(Enumerable.Range(0, payload["media"]?.AsArray().Count ?? 0)
                 .Select(_ => (JsonNode?)Sent(bot, method, payload)).ToArray())),
-            "deleteMessages" or "deleteMessage" or "answerCallbackQuery" => Ok(Recorded(bot, method, payload)),
+            "deleteMessages" or "deleteMessage" or "answerCallbackQuery" or "pinChatMessage" or "unpinChatMessage" =>
+                Ok(Recorded(bot, method, payload)),
             _ => Ok(Sent(bot, method, payload)),
         };
+    }
+
+    /// <summary>A multipart call read back as JSON: uploaded files become {"uploaded": name, "bytes": length}.</summary>
+    private static async Task<JsonObject> FormAsync(MultipartFormDataContent form, CancellationToken ct)
+    {
+        var payload = new JsonObject();
+        foreach (var part in form)
+        {
+            var name = part.Headers.ContentDisposition?.Name?.Trim('"') ?? "";
+            if (part.Headers.ContentDisposition?.FileName is { } file)
+            {
+                payload[name] = new JsonObject { ["uploaded"] = file.Trim('"'), ["bytes"] = (await part.ReadAsByteArrayAsync(ct)).Length };
+                continue;
+            }
+            var text = await part.ReadAsStringAsync(ct);
+            payload[name] = long.TryParse(text, out var number) ? JsonValue.Create(number)
+                : text is "true" or "false" ? JsonValue.Create(text == "true")
+                : text.StartsWith('{') || text.StartsWith('[') ? JsonNode.Parse(text)
+                : JsonValue.Create(text);
+        }
+        return payload;
     }
 
     // ── Updates ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -13,6 +13,9 @@ public sealed class Signals(NpgsqlDataSource dataSource, ILogger<Signals> logger
     public const string Inbox = "sb_inbox";
     public const string Outbox = "sb_outbox";
 
+    /// <summary>A payment came in to be checked: wakes this process's payment watcher (others look every few seconds).</summary>
+    public const string Payments = "sb_payments";
+
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
 
     /// <summary>The outbox channel for one bot: each bot's sender waits on its own.</summary>

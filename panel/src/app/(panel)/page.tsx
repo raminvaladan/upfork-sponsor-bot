@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Inbox, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Inbox, Plus, RadioTower, Server, Settings2, Store, Undo2, Workflow } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { ActivityChart } from "@/components/overview/activity-chart";
@@ -310,6 +310,40 @@ export default function OverviewPage() {
               : {overview.ordersInReview === 1 ? "its times are" : "their times are"} held until you decide.
             </span>
             <ArrowRight className="size-4" />
+          </Link>
+        </PageSection>
+      )}
+
+      {overview && overview.runsWaiting > 0 && (
+        <PageSection className="pb-0">
+          <Link
+            href="/ad-shop/orders"
+            className="focus-ring flex items-center gap-3 rounded-xl border border-rose/25 bg-rose-soft px-5 py-3.5 text-[13.5px] text-rose-text transition-colors hover:border-rose/40"
+          >
+            <AlertTriangle className="size-4 shrink-0" />
+            <span className="flex-1">
+              <span className="font-medium">
+                {overview.runsWaiting === 1 ? "A paid ad can’t run" : `${overview.runsWaiting} paid ads can’t run`}
+              </span>
+              : its order’s page says why. Fix it within two hours, or its share is owed back.
+            </span>
+            <ArrowRight className="size-4" />
+          </Link>
+        </PageSection>
+      )}
+
+      {overview && overview.refundsDue > 0 && (
+        <PageSection className="pb-0">
+          <Link
+            href="/ad-shop/payments"
+            className="focus-ring flex items-center gap-3 rounded-xl border border-border bg-muted px-5 py-3.5 text-[13.5px] transition-colors hover:border-border-strong"
+          >
+            <Undo2 className="size-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1">
+              <span className="font-medium">{overview.refundsDue === 1 ? "A refund is due" : `${overview.refundsDue} refunds are due`}</span>
+              <span className="text-muted-foreground">: send it back from your wallet, then mark it refunded on the order.</span>
+            </span>
+            <ArrowRight className="size-4 text-muted-foreground" />
           </Link>
         </PageSection>
       )}

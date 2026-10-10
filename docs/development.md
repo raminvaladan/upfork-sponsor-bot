@@ -42,6 +42,15 @@ fake Telegram, which nothing outside the host can send updates to.
 Orders are made in the bot. To try the conversation in development, use the integration tests
 (`AdOrderTests` drives every step through the fake Telegram), or the real Telegram with `sponsorbot-api-live`.
 
+Payments and the run queue go round on a quicker loop of their own (`AdShopRunner`, every 5 seconds, woken at once by a
+new transaction hash): it looks payments up on TRON and runs the paid times. Tests switch it off with the same
+`AdShop:Clock=false` and tick it through `AdShopRunner.TickAsync`. TronGrid is the real one in development (it answers
+from Iran without a VPN), on whichever network the Payments page says; tests use `FakeTronGrid`, where
+`Pay(network, from, to, amount, at)` makes a transfer and returns its hash. To try a real payment, set Nile on the
+Payments page with a Nile wallet's address and the TronGrid key, get test USDT from nileex.io, and send the hash to the
+bot (this needs the real Telegram). The demo database's payments, refunds and runs (#1003, #1005, #1007, #1008) were
+written by SQL with made-up hashes and a made-up Nile address, and its payment settings have no key.
+
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
 
 ## Telegram in development

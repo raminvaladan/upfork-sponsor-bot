@@ -35,6 +35,21 @@ export const samples: Record<string, string> = {
   orders: "#1042 · Post in @cinema_club, 24 h\n⏳ In review",
   problem: "@night_owl_bot isn’t an admin there yet.",
   length: "1,180",
+  amount: "45",
+  address: "TQ5cJ7Xq3fTmRvB2pW8nLk4sYzH6dGa9eU",
+  network: "TRON (TRC-20)",
+  deadline: "Wed, Oct 14 · 10:15",
+  left: "15 minutes",
+  paid: "20",
+  due: "25",
+  txid: "7c1f0e9a5b3d2c4e6f8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
+  to: "TGzz8gjYiYRqpfmDwnLxfgPuLVNmpCswVp",
+  note: "Sent back in transaction 9f2c…41ab.",
+  link: "https://t.me/cinema_club/1842",
+  report: "https://panel.example.com/r/k3Jd9fQ2",
+  joins: "1,240",
+  sent: "18,412",
+  time: "Wed, Oct 14 · 10:00",
 };
 
 const allowed = new Set(["b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "a", "code", "pre", "blockquote", "tg-spoiler", "span"]);

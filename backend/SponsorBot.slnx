@@ -4,6 +4,7 @@
     <Project Path="src/SponsorBot.Data/SponsorBot.Data.csproj" />
     <Project Path="src/SponsorBot.Host/SponsorBot.Host.csproj" />
     <Project Path="src/SponsorBot.Telegram/SponsorBot.Telegram.csproj" />
+    <Project Path="src/SponsorBot.Tron/SponsorBot.Tron.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SponsorBot.Tests/SponsorBot.Tests.csproj" />

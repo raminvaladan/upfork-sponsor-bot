@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the fifth session)
+## State on 2026-10-10 (end of the sixth session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -16,10 +16,11 @@ details and what each delivered, is in [plan.md](plan.md).
 | 5     | Sponsor campaigns                                 | Done, **not tested live** | `ab68840` |
 | 6     | Ad shop 1: rate cards and the calendar            | Done, **not tested live** | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
-| 8     | Ad shop 3: TRON payments and running the ads      | **Next**                 |           |
-| 9–12  | Statistics, users and broadcasts, team and security, scale and ship | To do |   |
+| 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `PHASE8` |
+| 9     | Statistics                                        | **Next**                 |           |
+| 10–12 | Users and broadcasts, team and security, scale and ship | To do              |           |
 
-The backend has 231 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 248 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -52,12 +53,17 @@ The backend has 231 tests, all passing. The panel passes `tsc`, ESLint and `next
   review. The panel's Orders: the review queue with deadlines, an order's page with the ad drawn as it will run,
   approve, reject with a reason the bot passes on, change times. Orders not reviewed in time expire. Every word the
   advertiser reads is editable per bot.
+- **Ad shop 3 (phase 8).** Payments page: TRON address, mainnet or Nile, the TronGrid key (encrypted), the time to pay
+  and for the rest, revenue and every payment with its Tronscan link. Approval sends the QR code and amount; the
+  advertiser sends the transaction hash and it's checked on TRON (confirmed, the real USDT, the right address, after
+  approval, used once). Part payments get time for the rest with reminders; unpaid orders expire; money owed back
+  shows as "refund due" until marked refunded. Paid times run on their own: posts go up, pin, unpin and come down;
+  sponsorships become campaigns; broadcasts go to every user once. The advertiser hears when it's up and how it went.
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 8 | Ad shop 3: TRON payments and running ads | Payment settings (address, TronGrid key, network, windows); TXID checks; partial payments with 48 h; expiry and "refund due"; the run queue (posts on time, pins, deletions, gate sponsorships as campaigns, broadcasts); reports to advertisers; revenue |
 | 9 | Statistics | Events and hourly roll-ups; the dashboard (users, gate funnel, campaigns, content, sources, ad revenue, heatmap); CSV export |
 | 10 | Users, broadcasts, channel posts | User search and profiles, ban; broadcasts with segments, throttling, progress, schedule; posting to the owner's channels |
 | 11 | Team and security | Roles limited to bots, two-step sign-in, the audit log page, API rate limits and headers, sessions, nightly backups |
@@ -65,36 +71,31 @@ The backend has 231 tests, all passing. The panel passes `tsc`, ESLint and `next
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 8". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 9". Before writing code:
 
-1. Read the phase 8 section of [plan.md](plan.md), then the "What phase 8 needs to know" list below.
+1. Read the phase 9 section of [plan.md](plan.md), then the "What phase 9 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 8 needs to know (learned so far)
+### What phase 9 needs to know (learned so far)
 
-- **Approval is where payment starts.** `AdOrderService.ApproveAsync` moves the order to `Payment` and its bookings to
-  `BookingState.Payment` with no hold time. Phase 8 adds the payment window there: set the bookings' `HoldUntil`
-  (`AdCalendar.SetOrderStateAsync(orderId, state, holdUntil)`), keep a deadline on the order, and send the payment
-  message (address, amount, QR) after the approval text (`ads_approved` already says "The payment details follow
-  here"). `RejectAsync` already works in `Payment` too (it frees the times).
-- **The order clock** is `AdOrderService.TickAsync`, run by `AdShopClock` every 30 s before the calendar's own chores:
-  payment deadlines (and the 48-hour partial window) belong there, next to review expiry. Bookings of orders are never
-  released by the calendar's `ExpireHoldsAsync`; only orders release their own.
-- **Statuses**: `OrderStatus` has `Paid` already; partial payments and "refund due" need new states (or flags) and
-  their words for the advertiser (`ads_status_*` texts, plus the panel's labels in `lib/orders.ts`).
-- **TXIDs arrive as messages**: the bot's `UpdateHandler` hands any message from someone with a draft to `AdDesk`;
-  payment is after the draft (the order is in `Payment`), so a TXID needs its own route (for example "the person has an
-  order in `Payment`, and the message looks like a 64-hex hash").
-- **Running the ad**: `AdDesk.AdMessage(order, profile, chatId)` builds the exact Bot API call for a post or
-  broadcast (photo or video with caption and entities, or text, with the link button); the run queue can send it to a
-  channel's chat id. A sponsorship order carries the advertiser's channel (`ChannelChatId`, title, username) for
-  `CampaignService.CreateAsync` (bots = the card's bots, start at the slot, end after the card's days or at its joins).
-- **New bot texts** go in `MessageTexts` (keys `ads_*`), and into the panel's Messages page groups and preview
-  (`components/bots/texts-view.tsx`: `groups`, `adButtonHosts`, `adScene`); new variables need a sample in
-  `lib/telegram-html.tsx` and in `MessageTexts.Samples`.
-- **Demo data**: `sponsorbot_demo` has orders #1002–#1007 (in review, awaiting payment, rejected, expired) written
-  by SQL with made-up file ids; their pictures are kept in `ad_order_media`, so the panel shows them without Telegram.
+- **Where the numbers already live.** People: `bot_users` (first and last seen, first source, blocked). Deliveries:
+  `deliveries`. The gate: `gates` (each visit, which channels were missing, when they got through; kept 90 days by the
+  janitor) and `channel_joins`. Campaigns: `campaign_joins` (joined, left). The ad shop: `ad_payments` (state
+  `Credited`, `amount`, `decided_at`: money in; they outlive their order and bot), `ad_orders` (`refund_due`,
+  `refunded_at`), `ad_runs` (each paid time: posted, pinned, reach of a broadcast) and `ad_bookings` for occupancy.
+  The `outbox` and `inbox` are emptied after 3 days: never read statistics from them.
+- **Revenue so far** is `/api/ad-shop/payments/revenue` (all time, this month, the last 30 days by day in the
+  workspace's zone, awaiting, refunds due). Phase 9's dashboard can grow from it rather than repeat it.
+- **Days are workspace days**: `WorkspaceClock` and the `FillDays` helper in `OverviewEndpoints` turn UTC into the
+  workspace's dates; the Overview and the campaign pages already chart with `ActivityChart`
+  (`components/overview/activity-chart.tsx`, which now spaces its date labels by width).
+- **Bot scope**: every list takes an optional `bot` (the top bar's "All bots" picker, `useBotScope()` in the panel).
+- **Tests**: `ApiFactory` has the fake Telegram and the fake TronGrid; the clocks are ticked by hand
+  (`AdShopClock.TickAsync`, `AdShopRunner.TickAsync`, `CampaignClock.TickAsync`).
+- **Demo data**: `sponsorbot_demo` now has payment settings on Nile (a made-up address, no key), part-paid #1003,
+  unpaid #1005, #1007 refunded, and #1008 paid with one post up and one scheduled; #1002 was approved through the panel.
+  Its runner and clock run for real there, so these move on with the time.
 
 ## Not done yet, or waiting on Ramin
 
@@ -114,12 +115,16 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 - **Phase 7's conversation hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): put a card on
   sale for @Upfork_sponser_bot with a slot, then from a second account send `/ads`, order it through every step with a
   photo, send it, and approve or reject it in the panel; check `/orders` and the menu.
-- **Pinning rights aren't checked.** Telegram's "Edit messages of others" right (needed to pin in a channel) isn't stored
-  on channel rows yet, so a pinned-post card only says what the bot needs. Phase 8 (the run queue) should check it.
+- **Phase 8 hasn't met the real Telegram or a real payment.** Live test (VPN on, `sponsorbot-api-live`): on Payments,
+  set Nile, a Nile wallet address and the TronGrid key from `tron_api.txt`, and "Test TronGrid"; order a post from a
+  second account, approve it, pay test USDT from a Nile wallet (test USDT from nileex.io) and send the hash to the bot;
+  check the order books, then that the post goes up, pins and comes down on time. The TronGrid client itself was
+  already run read-only against the real Nile testnet.
 - **Product decisions for Ramin:**
   - the name on upfork.dev ("Sponsor Bot" is the working name);
   - the price and plan;
-  - whether expired partial ad-shop payments are refunded by hand (the plan assumes yes);
+  - refunds stay by hand (built that way: the owner sends them and marks them refunded); say if they should ever be
+    automatic;
   - whether the sponsor's report should show "behind pace" (it does now: honest, but some owners may prefer not).
 
 ## Running it
@@ -170,6 +175,18 @@ repo's `.claude/launch.json` (feat/next).
   "newest" (the test clock is frozen).
 - **psql from scripts**: pass `PGPASSWORD` and `-w` (or it waits for a password forever), and feed long SQL through
   stdin (`-f -`): a command line has a length limit.
+- **Raw interpolated strings and SQL braces**: in `$"""…"""` a literal `{{` isn't allowed as content; write
+  `ARRAY['chat_id']` instead of `'{chat_id}'` for a JSON path.
+- **`System` inside `SponsorBot.Host.Features`** resolves to the `Features.System` namespace: write
+  `global::System.Security…` there.
+- **A test that compares times must use the app's clock**: an endpoint that took `DateTimeOffset.UtcNow` disagreed with
+  the frozen test clock. Inject `TimeProvider` everywhere.
+- **Uploading a file through the outbox**: a payload field `{"attach": base64, "name": …}` (`TelegramApi.Attachment`)
+  makes the client send multipart form data; the fake reads it back as JSON (`{"uploaded": name, "bytes": n}`).
+- **Another session's `next dev` can serve stale Tailwind CSS**: new arbitrary classes were missing on :4700. For
+  screenshots, `npm run build` then `npx next start -p 4710` (it proxies `/api` to 5470 the same way), and check there.
+- **Grids with a tall left cell**: put the right-hand cells in a column of their own
+  (`flex flex-col gap-px bg-border [&>*:last-child]:flex-1`) instead of a row span, so no grey shows under them.
 - **The panel's lint is React Compiler aware:** `Date.now()` in a render is refused (`react-hooks/purity`); pass a `now`
   from a `useNow()` state instead.
 - **Phones and nested grids:** a CSS grid without explicit columns sizes to its content, so one wide segmented control

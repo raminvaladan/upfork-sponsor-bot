@@ -26,6 +26,7 @@ using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
 using SponsorBot.Telegram.Fake;
+using SponsorBot.Tron;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -120,6 +121,10 @@ builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.Infin
         return handler;
     });
 
+// TRON: TronGrid, with the network and key from the shop's payment settings on every call. The key goes in a header,
+// but HttpClient's logging stays off here too.
+builder.Services.AddHttpClient<TronGridClient>(http => http.Timeout = Timeout.InfiniteTimeSpan).RemoveAllLoggers();
+
 builder.Services.AddSingleton<BotSecrets>();
 builder.Services.AddSingleton<BotDirectory>();
 builder.Services.AddSingleton<BotHealth>();
@@ -140,10 +145,15 @@ builder.Services.AddScoped<CampaignService>();
 builder.Services.AddSingleton<CampaignClock>();
 builder.Services.AddScoped<AdCalendar>();
 builder.Services.AddScoped<RateCardService>();
+builder.Services.AddScoped<PaymentStore>();
+builder.Services.AddScoped<AdNotices>();
 builder.Services.AddScoped<AdOrderService>();
+builder.Services.AddScoped<AdPaymentService>();
+builder.Services.AddScoped<AdRunService>();
 builder.Services.AddScoped<AdDesk>();
 builder.Services.AddScoped<AdCommands>();
 builder.Services.AddSingleton<AdShopClock>();
+builder.Services.AddSingleton<AdShopRunner>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -158,6 +168,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService<ChannelWatch>();
     builder.Services.AddHostedService(services => services.GetRequiredService<CampaignClock>());
     builder.Services.AddHostedService(services => services.GetRequiredService<AdShopClock>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<AdShopRunner>());
 }
 
 var app = builder.Build();
@@ -212,6 +223,7 @@ if (role.ServesApi())
     api.MapCampaigns();
     api.MapAdShop();
     api.MapAdOrders();
+    api.MapAdPayments();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

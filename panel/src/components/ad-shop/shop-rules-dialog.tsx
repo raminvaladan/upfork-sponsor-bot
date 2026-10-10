@@ -12,7 +12,7 @@ import { useAdShopMutation, type ShopSettings } from "@/lib/ad-shop";
 import { cn } from "@/lib/utils";
 import { Stepper } from "./parts";
 
-function Presets({ values, current, unit, onPick }: { values: number[]; current: string; unit: string; onPick: (v: number) => void }) {
+export function Presets({ values, current, unit, onPick }: { values: number[]; current: string; unit: string; onPick: (v: number) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {values.map((v) => (

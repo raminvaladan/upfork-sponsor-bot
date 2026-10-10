@@ -8,6 +8,11 @@
     <ProjectReference Include="..\SponsorBot.Core\SponsorBot.Core.csproj" />
     <ProjectReference Include="..\SponsorBot.Data\SponsorBot.Data.csproj" />
     <ProjectReference Include="..\SponsorBot.Telegram\SponsorBot.Telegram.csproj" />
+    <ProjectReference Include="..\SponsorBot.Tron\SponsorBot.Tron.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="QRCoder" />
   </ItemGroup>
 
   <ItemGroup>

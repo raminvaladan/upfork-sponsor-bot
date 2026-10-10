@@ -63,6 +63,8 @@ export interface PostChannel {
   memberCount: number | null;
   canPost: boolean;
   canDelete: boolean;
+  /** May pin posts: "Edit messages of others" in a channel. */
+  canPin: boolean;
   problem: string | null;
 }
 

@@ -200,7 +200,8 @@ function ComingUp({ schedule, cards, timeZone, onOpen }: { schedule: Schedule; c
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-medium">{cards.get(b.rateCardId)?.name ?? "Rate card"}</span>
                     <span className="block truncate text-[12px] text-muted-foreground">
-                      <span className="font-mono">{clockLabel(minutesOf(b.startsAt, timeZone))}</span> · {b.note ?? stateLabels[b.state]}
+                      <span className="font-mono">{clockLabel(minutesOf(b.startsAt, timeZone))}</span> ·{" "}
+                      {b.orderNumber ? `#${b.orderNumber} · ${stateLabels[b.state]}` : (b.note ?? stateLabels[b.state])}
                     </span>
                   </span>
                 </button>

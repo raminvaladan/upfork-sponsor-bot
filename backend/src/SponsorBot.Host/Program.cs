@@ -140,6 +140,9 @@ builder.Services.AddScoped<CampaignService>();
 builder.Services.AddSingleton<CampaignClock>();
 builder.Services.AddScoped<AdCalendar>();
 builder.Services.AddScoped<RateCardService>();
+builder.Services.AddScoped<AdOrderService>();
+builder.Services.AddScoped<AdDesk>();
+builder.Services.AddScoped<AdCommands>();
 builder.Services.AddSingleton<AdShopClock>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
@@ -208,6 +211,7 @@ if (role.ServesApi())
     api.MapGate();
     api.MapCampaigns();
     api.MapAdShop();
+    api.MapAdOrders();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

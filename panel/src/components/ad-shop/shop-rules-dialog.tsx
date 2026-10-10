@@ -39,6 +39,7 @@ export function ShopRulesDialog({ open, onOpenChange, settings }: { open: boolea
   const [lead, setLead] = React.useState("");
   const [unlimited, setUnlimited] = React.useState(false);
   const [perOrder, setPerOrder] = React.useState(3);
+  const [review, setReview] = React.useState("");
   if (open !== loaded) {
     setLoaded(open);
     if (open) {
@@ -46,6 +47,7 @@ export function ShopRulesDialog({ open, onOpenChange, settings }: { open: boolea
       setLead(String(settings.leadHours));
       setUnlimited(settings.maxSlotsPerOrder === null);
       setPerOrder(settings.maxSlotsPerOrder ?? 3);
+      setReview(String(settings.reviewHours));
     }
   }
 
@@ -54,7 +56,7 @@ export function ShopRulesDialog({ open, onOpenChange, settings }: { open: boolea
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     save.mutate(
-      { horizonDays: Number(horizon || 0), leadHours: Number(lead || 0), maxSlotsPerOrder: unlimited ? null : perOrder },
+      { horizonDays: Number(horizon || 0), leadHours: Number(lead || 0), maxSlotsPerOrder: unlimited ? null : perOrder, reviewHours: Number(review || 0) },
       {
         onSuccess: () => {
           toast.success("Booking rules saved", { description: "The calendar now opens up to the new horizon." });
@@ -75,6 +77,10 @@ export function ShopRulesDialog({ open, onOpenChange, settings }: { open: boolea
           <Field label="How close to the time" error={fields.leadHours} hint="Bookings close this long before a slot, so there’s time to review the ad and be paid.">
             <Input value={lead} onChange={(e) => setLead(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">hours</span>} />
             <Presets values={[0, 2, 6, 12, 24, 48]} current={lead} unit="h" onPick={(v) => setLead(String(v))} />
+          </Field>
+          <Field label="Time to review an order" error={fields.reviewHours} hint="An order holds its times this long. Not decided by then, it expires and the times are freed.">
+            <Input value={review} onChange={(e) => setReview(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">hours</span>} />
+            <Presets values={[6, 12, 24, 48, 72]} current={review} unit="h" onPick={(v) => setReview(String(v))} />
           </Field>
           <Field label="Slots in one order" error={fields.maxSlotsPerOrder}>
             <div className="flex flex-wrap items-center gap-4">

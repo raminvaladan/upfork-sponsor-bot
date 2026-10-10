@@ -24,6 +24,8 @@ export interface Overview {
   rateCards: number;
   /** Places advertisers can book in the next 30 days. */
   openPlaces: number;
+  /** Ad orders waiting for review. */
+  ordersInReview: number;
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

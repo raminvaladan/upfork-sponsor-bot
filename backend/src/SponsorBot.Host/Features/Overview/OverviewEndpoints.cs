@@ -16,7 +16,7 @@ public sealed record AdSlotToday(DateTimeOffset StartsAt, int Capacity, int Take
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
     int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, int CampaignsRunning, int CampaignsAttention,
     IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay, IReadOnlyList<AdSlotToday> AdToday,
-    int RateCards, int OpenPlaces);
+    int RateCards, int OpenPlaces, int OrdersInReview);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -97,7 +97,8 @@ public static class OverviewEndpoints
                 FillDays(deliveredPerDay, zone, now),
                 await AdTodayAsync(db, bot, today, WorkspaceClock.StartOfDay(zone, now, -1), ct),
                 await rateCards.CountAsync(c => c.Active, ct),
-                await OpenPlacesAsync(db, bot, now, ct)));
+                await OpenPlacesAsync(db, bot, now, ct),
+                await db.AdOrders.CountAsync(o => o.Status == OrderStatus.Review && (bot == null || o.BotId == bot), ct)));
         });
     }
 

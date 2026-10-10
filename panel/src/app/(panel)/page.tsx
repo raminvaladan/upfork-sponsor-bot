@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Inbox, Plus, RadioTower, Server, Settings2, Store, Workflow } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { ActivityChart } from "@/components/overview/activity-chart";
@@ -295,6 +295,24 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {overview && overview.ordersInReview > 0 && (
+        <PageSection className="pb-0">
+          <Link
+            href="/ad-shop/orders"
+            className="focus-ring flex items-center gap-3 rounded-xl border border-amber/30 bg-amber-soft px-5 py-3.5 text-[13.5px] text-amber-text transition-colors hover:border-amber/50"
+          >
+            <Inbox className="size-4 shrink-0" />
+            <span className="flex-1">
+              <span className="font-medium">
+                {overview.ordersInReview === 1 ? "An ad order waits for your review" : `${overview.ordersInReview} ad orders wait for your review`}
+              </span>
+              : {overview.ordersInReview === 1 ? "its times are" : "their times are"} held until you decide.
+            </span>
+            <ArrowRight className="size-4" />
+          </Link>
+        </PageSection>
+      )}
 
       {overview && overview.campaignsAttention > 0 && (
         <PageSection className="pb-0">

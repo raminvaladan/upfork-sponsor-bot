@@ -33,6 +33,52 @@ public static partial class MessageTexts
     public const string Regate = "regate";
     public const string RegateRemoved = "regate_removed";
 
+    // The ad shop: what advertisers read while they order, and what they hear back.
+    public const string AdsIntro = "ads_intro";
+    public const string AdsEmpty = "ads_empty";
+    public const string AdsCard = "ads_card";
+    public const string AdsAskChannel = "ads_ask_channel";
+    public const string AdsAskText = "ads_ask_text";
+    public const string AdsAskMedia = "ads_ask_media";
+    public const string AdsAskLink = "ads_ask_link";
+    public const string AdsAskQuestion = "ads_ask_question";
+    public const string AdsAskSlots = "ads_ask_slots";
+    public const string AdsNoSlots = "ads_no_slots";
+    public const string AdsPreview = "ads_preview";
+    public const string AdsSent = "ads_sent";
+    public const string AdsCancelled = "ads_cancelled";
+    public const string AdsTooLong = "ads_too_long";
+    public const string AdsNeedText = "ads_need_text";
+    public const string AdsNeedMedia = "ads_need_media";
+    public const string AdsBadLink = "ads_bad_link";
+    public const string AdsBadChannel = "ads_bad_channel";
+    public const string AdsSlotsTaken = "ads_slots_taken";
+    public const string AdsTooMany = "ads_too_many";
+    public const string AdsApproved = "ads_approved";
+    public const string AdsRejected = "ads_rejected";
+    public const string AdsExpired = "ads_expired";
+    public const string AdsOrders = "ads_orders";
+    public const string AdsNoOrders = "ads_no_orders";
+    public const string AdsWithdrawn = "ads_withdrawn";
+    public const string AdsStatusReview = "ads_status_review";
+    public const string AdsStatusPayment = "ads_status_payment";
+    public const string AdsStatusPaid = "ads_status_paid";
+    public const string AdsStatusRejected = "ads_status_rejected";
+    public const string AdsStatusCancelled = "ads_status_cancelled";
+    public const string AdsStatusExpired = "ads_status_expired";
+    public const string AdsBookButton = "ads_book_button";
+    public const string AdsSkipButton = "ads_skip_button";
+    public const string AdsBackButton = "ads_back_button";
+    public const string AdsCancelButton = "ads_cancel_button";
+    public const string AdsDoneButton = "ads_done_button";
+    public const string AdsDaysButton = "ads_days_button";
+    public const string AdsSendButton = "ads_send_button";
+    public const string AdsAgainButton = "ads_again_button";
+    public const string AdsOrdersButton = "ads_orders_button";
+    public const string AdsWithdrawButton = "ads_withdraw_button";
+    public const string AdsLinkButton = "ads_link_button";
+    public const string AdsCommand = "ads_command";
+
     public static readonly IReadOnlyList<TextSpec> All =
     [
         new(Welcome, "Welcome", "Sent on a plain /start, and for links that aren’t content.", TextFormat.Html, 4096,
@@ -57,6 +103,85 @@ public static partial class MessageTexts
             TextFormat.Html, 4096,
             "You left <b>{channel}</b>, so the files you got from @{bot} were removed. Join again, then open the post’s link once more.",
             ["first_name", "channel", "bot"]),
+
+        new(AdsIntro, "Ad shop", "Above the rate cards, on /ads.", TextFormat.Html, 4096,
+            "📣 <b>Advertise with @{bot}</b>\n\nPick what you’d like to book. Prices are in USDT.", ["first_name", "bot"]),
+        new(AdsEmpty, "Nothing on sale", "On /ads when no rate card is on sale.", TextFormat.Html, 4096,
+            "There’s nothing to book right now. Check back soon.", ["first_name", "bot"]),
+        new(AdsCard, "A rate card", "When someone picks a card, above its Book button.", TextFormat.Html, 4096,
+            "<b>{card}</b>\n<b>{price} USDT</b> a slot\n\n{terms}\n\n{description}", ["card", "price", "terms", "description"]),
+        new(AdsAskChannel, "Ask for their channel", "A gate sponsorship’s first step.", TextFormat.Html, 4096,
+            "<b>Your channel</b>\n\nMake @{bot} an admin of your channel with “Invite users via link”, then send its @username or link here.",
+            ["bot"]),
+        new(AdsAskText, "Ask for the text", "The ad’s text.", TextFormat.Html, 4096,
+            "<b>The ad’s text</b>\n\nSend it as it should appear, up to {limit} characters. Bold, italics and links are kept.",
+            ["limit"]),
+        new(AdsAskMedia, "Ask for a picture", "The ad’s photo or video.", TextFormat.Html, 4096,
+            "<b>The {media}</b>\n\nSend the {media} that goes with the ad.", ["media"]),
+        new(AdsAskLink, "Ask for the link", "Where the ad’s button goes.", TextFormat.Html, 4096,
+            "<b>The link</b>\n\nSend the address people go to when they tap the ad’s button, like https://example.com.", []),
+        new(AdsAskQuestion, "Ask a question", "Each of your own questions on the card.", TextFormat.Html, 4096,
+            "<b>{question}</b>\n\nAnswer in one message.", ["question", "number", "count"]),
+        new(AdsAskSlots, "Pick the times", "Above the calendar of free days and times.", TextFormat.Html, 4096,
+            "<b>When</b>\n\nPick a day, then the times: up to {max} in this order. Times are {zone} time.\n\n{picked}",
+            ["max", "zone", "picked", "card"]),
+        new(AdsNoSlots, "No free times", "When a card has no free time left to book.", TextFormat.Html, 4096,
+            "There are no free times for this right now. Check back soon.", ["card"]),
+        new(AdsPreview, "Check and send", "Under the preview of the ad, before it goes for review.", TextFormat.Html, 4096,
+            "<b>Your order</b>\n\n{card} × {count} = <b>{total} USDT</b>\n{slots}\n\nThe ad above is how it will look. Send it for review when it’s right.",
+            ["card", "count", "total", "slots"]),
+        new(AdsSent, "Sent for review", "Once the order is sent.", TextFormat.Html, 4096,
+            "✅ <b>Order #{order} is in review.</b>\n\nYour times are held for {hours} hours while we look at it. You’ll hear back here.",
+            ["order", "hours", "card", "first_name"]),
+        new(AdsCancelled, "Cancelled", "When someone cancels while ordering.", TextFormat.Html, 4096,
+            "Cancelled. Nothing is booked.", []),
+        new(AdsTooLong, "Text too long", "When the ad’s text or an answer is too long.", TextFormat.Html, 4096,
+            "That’s {length} characters; this takes up to {limit}. Shorten it and send it again.", ["length", "limit"]),
+        new(AdsNeedText, "Text needed", "When the text step gets something else.", TextFormat.Html, 4096,
+            "Send the text as a message.", []),
+        new(AdsNeedMedia, "Picture needed", "When the picture step gets something else.", TextFormat.Html, 4096,
+            "Send a {media} here.", ["media"]),
+        new(AdsBadLink, "Not a link", "When the link step gets something that isn’t one.", TextFormat.Html, 4096,
+            "That doesn’t look like a link. Send one that starts with https://", []),
+        new(AdsBadChannel, "Channel not ready", "When their channel can’t take part yet.", TextFormat.Html, 4096,
+            "That channel can’t take part yet. {problem}", ["problem", "bot"]),
+        new(AdsSlotsTaken, "Times just taken", "When someone else booked one of the picked times first.", TextFormat.Html, 4096,
+            "Someone just booked one of your times. Pick again: the calendar shows what’s still free.", []),
+        new(AdsTooMany, "Too many times", "Pops up when someone picks more times than one order takes.", TextFormat.Plain, 200,
+            "Up to {max} times in one order.", ["max"]),
+        new(AdsApproved, "Approved", "When you approve an order.", TextFormat.Html, 4096,
+            "✅ <b>Order #{order} is approved.</b>\n\n{card} × {count}\n{slots}\n\nTotal: <b>{total} USDT</b>. The payment details follow here.",
+            ["order", "card", "count", "slots", "total", "first_name"]),
+        new(AdsRejected, "Not approved", "When you reject an order, with your reason.", TextFormat.Html, 4096,
+            "<b>Order #{order} wasn’t approved.</b>\n\n{reason}\n\nThe times you picked are free again. Send /ads to order something else.",
+            ["order", "reason", "card", "first_name"]),
+        new(AdsExpired, "Not reviewed in time", "When an order’s review time runs out.", TextFormat.Html, 4096,
+            "Order #{order} wasn’t reviewed in time, so its times are free again. Send /ads to order again.",
+            ["order", "card", "first_name"]),
+        new(AdsOrders, "My orders", "Above their orders, on /orders.", TextFormat.Html, 4096,
+            "<b>Your orders</b>\n\n{orders}", ["orders", "first_name"]),
+        new(AdsNoOrders, "No orders yet", "On /orders before they ordered anything.", TextFormat.Html, 4096,
+            "You haven’t ordered anything yet. Send /ads to see what you can book.", ["first_name"]),
+        new(AdsWithdrawn, "Withdrawn", "When they withdraw an order waiting for review.", TextFormat.Html, 4096,
+            "Order #{order} was withdrawn, and its times are free again.", ["order"]),
+        new(AdsStatusReview, "Status: in review", "In their orders list.", TextFormat.Plain, 64, "⏳ In review", []),
+        new(AdsStatusPayment, "Status: approved", "In their orders list.", TextFormat.Plain, 64, "✅ Approved, awaiting payment", []),
+        new(AdsStatusPaid, "Status: paid", "In their orders list.", TextFormat.Plain, 64, "💚 Paid", []),
+        new(AdsStatusRejected, "Status: not approved", "In their orders list.", TextFormat.Plain, 64, "✖ Not approved", []),
+        new(AdsStatusCancelled, "Status: withdrawn", "In their orders list.", TextFormat.Plain, 64, "↩ Withdrawn", []),
+        new(AdsStatusExpired, "Status: expired", "In their orders list.", TextFormat.Plain, 64, "⌛ Expired", []),
+        new(AdsBookButton, "Book button", "Under a rate card.", TextFormat.Plain, 64, "Book · {price} USDT", ["price"]),
+        new(AdsSkipButton, "Skip button", "On steps the card makes optional.", TextFormat.Plain, 64, "Skip", []),
+        new(AdsBackButton, "Back button", "On every step.", TextFormat.Plain, 64, "‹ Back", []),
+        new(AdsCancelButton, "Cancel button", "On every step.", TextFormat.Plain, 64, "✖ Cancel", []),
+        new(AdsDoneButton, "Done button", "Under the calendar, once times are picked.", TextFormat.Plain, 64, "Done · {count}", ["count"]),
+        new(AdsDaysButton, "Back to days", "Under a day’s times.", TextFormat.Plain, 64, "‹ Days", []),
+        new(AdsSendButton, "Send button", "Under the order, to send it for review.", TextFormat.Plain, 64, "✅ Send for review", []),
+        new(AdsAgainButton, "Start over button", "Under the order, to change it.", TextFormat.Plain, 64, "✏️ Start over", []),
+        new(AdsOrdersButton, "My orders button", "Under the shop.", TextFormat.Plain, 64, "My orders", []),
+        new(AdsWithdrawButton, "Withdraw button", "Under an order waiting for review.", TextFormat.Plain, 64, "Withdraw #{order}", ["order"]),
+        new(AdsLinkButton, "The ad’s button", "Under an ad with a link: the button people tap.", TextFormat.Plain, 64, "Learn more", []),
+        new(AdsCommand, "Menu: /ads", "The bot’s menu entry for the ad shop.", TextFormat.Plain, 64, "Advertise here", []),
     ];
 
     /// <summary>What each variable stands for, for the panel.</summary>
@@ -71,6 +196,25 @@ public static partial class MessageTexts
         ["channel"] = "The channel’s name",
         ["missing"] = "The channels still to join",
         ["duration"] = "How long it stays, like “30 minutes”",
+        ["card"] = "The rate card’s name",
+        ["price"] = "The price of one slot, in USDT",
+        ["terms"] = "What the card sells, a line each",
+        ["description"] = "The card’s description",
+        ["limit"] = "The most characters allowed",
+        ["media"] = "“photo”, “video” or “photo or video”",
+        ["question"] = "Your question",
+        ["number"] = "Which question this is",
+        ["max"] = "The most times one order takes",
+        ["zone"] = "Your workspace’s time zone",
+        ["picked"] = "The times picked so far",
+        ["total"] = "The order’s total, in USDT",
+        ["slots"] = "The order’s times, a line each",
+        ["order"] = "The order’s number",
+        ["hours"] = "How long the review may take",
+        ["reason"] = "Your reason",
+        ["orders"] = "Their orders, a line each",
+        ["problem"] = "What’s wrong with the channel",
+        ["length"] = "How long theirs is",
     };
 
     /// <summary>Stand-ins used to check lengths and to preview.</summary>
@@ -85,6 +229,25 @@ public static partial class MessageTexts
         ["channel"] = "Cinema Club",
         ["missing"] = "Cinema Club, Film Facts",
         ["duration"] = "30 minutes",
+        ["card"] = "Post in @cinema_club, 24 h",
+        ["price"] = "15",
+        ["terms"] = "• Posted in @cinema_club\n• Up for 24 h, then deleted\n• Pinned for 6 h",
+        ["description"] = "Your ad in front of 52,000 film fans for a full day.",
+        ["limit"] = "1,024",
+        ["media"] = "photo or video",
+        ["question"] = "Which product is this for?",
+        ["number"] = "1",
+        ["max"] = "3",
+        ["zone"] = "Asia/Tehran",
+        ["picked"] = "• Wed, Oct 14 · 10:00\n• Thu, Oct 15 · 21:00",
+        ["total"] = "45",
+        ["slots"] = "• Wed, Oct 14 · 10:00\n• Thu, Oct 15 · 21:00\n• Fri, Oct 16 · 14:00",
+        ["order"] = "1042",
+        ["hours"] = "24",
+        ["reason"] = "These dates are taken by a launch of ours. Any week in November works.",
+        ["orders"] = "#1042 · Post in @cinema_club, 24 h\n⏳ In review",
+        ["problem"] = "@night_owl_bot isn’t an admin there yet.",
+        ["length"] = "1,180",
     };
 
     public static TextSpec? Find(string key) => All.FirstOrDefault(s => s.Key == key);
@@ -133,7 +296,7 @@ public static partial class MessageTexts
             switch (token.Kind)
             {
                 case Kind.Var when values.TryGetValue(token.Value, out var value):
-                    output.Append(html ? WebUtility.HtmlEncode(value ?? "") : value ?? "");
+                    output.Append(html ? Escape(value) : value ?? "");
                     break;
                 case Kind.Var:
                     output.Append('{').Append(token.Value).Append('}');
@@ -293,6 +456,13 @@ public static partial class MessageTexts
         VarInText().Replace(attr, m => values.TryGetValue(m.Groups[1].Value, out var v)
             ? WebUtility.HtmlEncode(Uri.EscapeDataString(v ?? ""))
             : m.Value);
+
+    /// <summary>
+    /// Escapes a value for Telegram's HTML: only &amp;, &lt;, &gt; and quotes need it; everything else (·, é, emoji, Persian)
+    /// goes as it is.
+    /// </summary>
+    public static string Escape(string? value) =>
+        (value ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
     /// <summary>Escapes &lt;, &gt; and &amp; that aren't part of a tag or an entity Telegram knows.</summary>
     private static string EscapeStray(string text)

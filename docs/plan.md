@@ -16,8 +16,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 4     | Channels and the forced-join gate                                        | Done  | `99e4914` |
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Done  | `ab68840` |
 | 6     | Ad shop 1: rate cards and the availability calendar                      | Done  | `f71243f` |
-| 7     | Ad shop 2: ordering in the bot and the review queue                      | Next  |           |
-| 8     | Ad shop 3: TRON payments and running the ads                             |       |           |
+| 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  |           |
+| 8     | Ad shop 3: TRON payments and running the ads                             | Next  |           |
 | 9     | Statistics                                                               |       |           |
 | 10    | Users, broadcasts and channel posts                                      |       |           |
 | 11    | Team and security                                                        |       |           |
@@ -567,6 +567,69 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   - approve, or reject with a reason, which the bot sends to the advertiser and which frees the slots;
   - the owner can change an order's slots before approving.
 - The advertiser's "My orders" in the bot, with each order's state.
+
+**Done 2026-10-10.** What phase 7 delivered, and where it differs from the list above:
+
+- **The shop in the bot.** `/ads` (and `t.me/<bot>?start=ads`) lists the cards this bot sells that can be booked right
+  now: active, runnable (a post's bot can still post in its channel), with a free slot. A card opens in place with its
+  terms and a Book button. `/ads` and `/orders` are in the bot's menu (`setMyCommands`) while it sells something, and
+  taken out when it sells nothing.
+- **An order, step by step.** The steps follow the card:
+  - a sponsorship asks for the advertiser's channel (by @username, link or a forwarded post), checked live: every bot
+    of the card must be an admin there with "Invite users via link";
+  - a post or broadcast asks for the text (its length checked, its formatting kept as Telegram's entities), the photo
+    or video (only the kinds the card allows), and the link (read leniently: `example.com` becomes
+    `https://example.com/`, plain words are refused);
+  - then each of the owner's questions.
+
+  Every step has Back and Cancel, and Skip where the card makes it optional; a mistake is answered with the step's
+  buttons, so Skip or Back is right there. A photo or video sent with a caption at the text step answers both steps.
+  If both text and picture were skipped, the order goes back for one of them. `/cancel` drops the order in the making.
+  Buttons from an earlier step do nothing (each carries its step).
+- **The calendar in the bot.** Only free days (pages of 12, three to a row), then a day's free times to tick, up to the
+  per-order limit (a pop-up says so beyond it), in the workspace's time with the zone named. Times taken meanwhile drop
+  out on their own.
+- **The preview** is the ad exactly as it will run: the photo or video with the text as its caption and the link as a
+  button, or the text alone; for a sponsorship, the bot's gate with the advertiser's channel as its Join button. Then
+  the order with its times and total, and Send, Start over, Back, Cancel.
+- **Send** holds every slot at once through `AdCalendar.HoldAsync` (inside the update's transaction, behind a
+  savepoint): all or none. If one was taken meanwhile, the advertiser is told and goes back to the calendar with the
+  rest still picked. The order gets a number (#1001 and up) and is held until the review deadline.
+- **Every word the advertiser reads is editable** per bot on its Messages page (four new groups: ordering, mistakes,
+  decisions, buttons and the menu, with previews), so a bot can run its shop in Persian. What stays English: dates
+  ("Wed, Oct 14"), the lines describing what a card sells, and the channel problems Telegram reports.
+- **The review queue** (Orders): to review, awaiting payment, closed, all; the time left on each, red under three
+  hours; what's in review is worth; a badge in the menu and a banner on the Overview.
+- **An order's page**: the ad drawn as it will run (the picture is fetched from Telegram once and kept; a video shows
+  its thumbnail), the advertiser's answers, the review deadline counting down, the times with their states, the
+  advertiser (with a link to their Telegram) and the total.
+  - **Approve**: the times stay held, now as "awaiting payment", and the bot tells the advertiser, with the times and
+    the total.
+  - **Reject** with a reason (four ready ones to start from): the times are freed and the bot passes the reason on.
+  - **Change times** before approving: any future time of the card with room (the owner isn't held to the lead time or
+    the horizon); the new ones are held, the old ones freed, and the total follows.
+- **Deadlines.** The shop's rules gain "time to review" (1–168 hours, 24 by default). An order nobody reviewed in time
+  expires on the clock, its times are freed and the advertiser is told. Drafts left alone for a day are dropped.
+- **My orders** (`/orders`) lists the advertiser's last ten orders with their state; one still in review can be
+  withdrawn, which frees its times.
+- **The calendar links to orders**: a booking that belongs to an order says "Order #1042" and opens it.
+- **Removing a bot** gives back the places its orders held before its orders go (the bookings stay as history).
+- **Checks.** 231 backend tests, including the whole conversation through the fake Telegram:
+  - every step, with its errors, Back and Skip;
+  - the calendar with the per-order limit, then the preview and Send;
+  - the panel's queue, the order's page and its picture;
+  - approve, change times, reject with a reason;
+  - expiry, a time taken meanwhile, `/cancel` and withdrawing;
+  - a sponsorship's channel check;
+  - the skip rules;
+  - the menu and the deep link;
+  - the steps, links, answers and Telegram's formatting into HTML (bold, links, nesting, crossing entities, emoji
+    offsets).
+
+  The panel passes `tsc`, ESLint and `next build`. It was checked in headless Chrome at 1440 px light and dark and at
+  390 px against demo orders, approving one and rejecting another through the order page.
+- **Not done here:** the payment itself (phase 8: an approved order waits, its times held, with no deadline yet), and
+  a live test with the real Telegram.
 
 ### Phase 8: Ad shop 3, TRON payments and running the ads
 

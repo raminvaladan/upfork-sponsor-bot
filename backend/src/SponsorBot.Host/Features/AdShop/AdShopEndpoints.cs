@@ -4,6 +4,7 @@ using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
 
@@ -21,7 +22,7 @@ public sealed record PostChannel(Guid ChannelId, Guid BotId, string BotUsername,
 
 public sealed record RateCardList(IReadOnlyList<RateCardRow> Cards, IReadOnlyList<PostChannel> Channels, AdShopSettings Settings);
 
-public sealed record SettingsInput(int? HorizonDays, int? LeadHours, int? MaxSlotsPerOrder);
+public sealed record SettingsInput(int? HorizonDays, int? LeadHours, int? MaxSlotsPerOrder, int? ReviewHours = null);
 
 public sealed record CardOrderInput(Guid[]? Ids);
 
@@ -42,7 +43,7 @@ public sealed record ReserveInput(Guid? CardId, string? Note);
 public sealed record BlockInput(DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, string? Note);
 
 public sealed record BookingRow(Guid Id, Guid RateCardId, BookingState State, DateTimeOffset? HoldUntil, Guid? OrderId,
-    string? Note, DateTimeOffset CreatedAt);
+    long? OrderNumber, string? Note, DateTimeOffset CreatedAt);
 
 public sealed record SlotRow(Guid Id, Guid? PatternId, DateTimeOffset StartsAt, int Capacity, int Taken, Guid[] Cards,
     bool Edited, bool Removed, bool Blocked, IReadOnlyList<BookingRow> Bookings);
@@ -58,7 +59,7 @@ public sealed record StateCount(BookingState State, int Count);
 public sealed record ScheduleSummary(int Slots, int Capacity, int Booked, int Open, IReadOnlyList<StateCount> ByState);
 
 public sealed record UpcomingBooking(Guid Id, Guid SlotId, DateTimeOffset StartsAt, Guid RateCardId, BookingState State,
-    DateTimeOffset? HoldUntil, string? Note);
+    DateTimeOffset? HoldUntil, string? Note, Guid? OrderId, long? OrderNumber);
 
 public sealed record CardRef(Guid Id, string Name, AdKind Kind, bool Active, decimal Price, Guid[] Bots);
 
@@ -82,11 +83,13 @@ public static class AdShopEndpoints
             var errors = new FieldErrors()
                 .Check("horizonDays", AdShopRules.CheckHorizon(input.HorizonDays))
                 .Check("leadHours", AdShopRules.CheckLead(input.LeadHours))
-                .Check("maxSlotsPerOrder", AdShopRules.CheckMaxPerOrder(input.MaxSlotsPerOrder));
+                .Check("maxSlotsPerOrder", AdShopRules.CheckMaxPerOrder(input.MaxSlotsPerOrder))
+                .Check("reviewHours", OrderRules.CheckReviewHours(input.ReviewHours ?? AdShopSettings.Default.ReviewHours));
             if (input.LeadHours is { } lead && input.HorizonDays is { } horizon && lead >= horizon * 24)
                 errors.Check("leadHours", "That's longer than the whole horizon.");
             if (errors.Any) return errors.ToResult();
-            var settings = new AdShopSettings(input.HorizonDays!.Value, input.LeadHours!.Value, input.MaxSlotsPerOrder);
+            var settings = new AdShopSettings(input.HorizonDays!.Value, input.LeadHours!.Value, input.MaxSlotsPerOrder,
+                input.ReviewHours ?? AdShopSettings.Default.ReviewHours);
             await AdShopStore.SetAsync(db, settings, clock.GetUtcNow(), ct);
             Audit.Add(db, http, clock, "adshop.settings", data: settings);
             await db.SaveChangesAsync(ct);
@@ -103,33 +106,39 @@ public static class AdShopEndpoints
                 await AdShopStore.GetAsync(db, ct)));
         });
 
-        shop.MapPost("/cards", (RateCardInput input, RateCardService service, AdCalendar calendar, SponsorBotDbContext db,
-            HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
+        shop.MapPost("/cards", (RateCardInput input, RateCardService service, AdCalendar calendar, AdCommands commands,
+            Outbox outbox, SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var errors = await service.CheckAsync(input, null, ct);
             if (errors.Any) return errors.ToResult();
             var card = await service.CreateAsync(input, ct);
             Audit.Add(db, http, clock, "adshop.card.create", target: card.Id.ToString(), data: new { card.Name, card.Kind, card.Price });
+            await commands.SyncAsync(card.BotIds, ct);
             await db.SaveChangesAsync(ct);
+            await outbox.FlushAsync(ct);
             return Results.Ok((await CardRowsAsync(db, calendar, clock, [card], ct))[0]);
         })).RequireAuthorization(manage);
 
         shop.MapPut("/cards/{id:guid}", (Guid id, RateCardInput input, RateCardService service, AdCalendar calendar,
-            SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
+            AdCommands commands, Outbox outbox, SponsorBotDbContext db, HttpContext http, TimeProvider clock,
+            CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var card = await db.RateCards.SingleOrDefaultAsync(c => c.Id == id, ct);
             if (card is null) return CardNotFound();
             var errors = await service.CheckAsync(input, card, ct);
             if (errors.Any) return errors.ToResult();
+            var before = card.BotIds;
             await service.UpdateAsync(card, input, ct);
             Audit.Add(db, http, clock, "adshop.card.update", target: id.ToString(), data: new { card.Name, card.Price, card.Active });
+            await commands.SyncAsync(before.Union(card.BotIds), ct);
             await db.SaveChangesAsync(ct);
+            await outbox.FlushAsync(ct);
             return Results.Ok((await CardRowsAsync(db, calendar, clock, [card], ct))[0]);
         })).RequireAuthorization(manage);
 
         // Just the switch: a card whose channel went away can always be taken out of the shop.
-        shop.MapPut("/cards/{id:guid}/active", async (Guid id, ActiveInput input, AdCalendar calendar, SponsorBotDbContext db,
-            HttpContext http, TimeProvider clock, CancellationToken ct) =>
+        shop.MapPut("/cards/{id:guid}/active", async (Guid id, ActiveInput input, AdCalendar calendar, AdCommands commands,
+            Outbox outbox, SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) =>
         {
             var card = await db.RateCards.SingleOrDefaultAsync(c => c.Id == id, ct);
             if (card is null) return CardNotFound();
@@ -137,17 +146,23 @@ public static class AdShopEndpoints
             card.UpdatedAt = clock.GetUtcNow();
             Audit.Add(db, http, clock, input.Active ? "adshop.card.on" : "adshop.card.off", target: id.ToString(), data: new { card.Name });
             await db.SaveChangesAsync(ct);
+            await commands.SyncAsync(card.BotIds, ct);
+            await db.SaveChangesAsync(ct);
+            await outbox.FlushAsync(ct);
             return Results.Ok((await CardRowsAsync(db, calendar, clock, [card], ct))[0]);
         }).RequireAuthorization(manage);
 
-        shop.MapDelete("/cards/{id:guid}", (Guid id, RateCardService service, SponsorBotDbContext db, HttpContext http,
-            TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
+        shop.MapDelete("/cards/{id:guid}", (Guid id, RateCardService service, AdCommands commands, Outbox outbox,
+            SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var card = await db.RateCards.SingleOrDefaultAsync(c => c.Id == id, ct);
             if (card is null) return CardNotFound();
             await service.DeleteAsync(card, ct);
             Audit.Add(db, http, clock, "adshop.card.delete", target: id.ToString(), data: new { card.Name });
             await db.SaveChangesAsync(ct);
+            await commands.SyncAsync(card.BotIds, ct);
+            await db.SaveChangesAsync(ct);
+            await outbox.FlushAsync(ct);
             return Results.NoContent();
         })).RequireAuthorization(manage);
 
@@ -346,9 +361,10 @@ public static class AdShopEndpoints
         var byState = (await active.Where(x => x.StartsAt <= month).GroupBy(x => x.b.State)
                 .Select(g => new { State = g.Key, Count = g.Count() }).ToListAsync(ct))
             .Select(g => new StateCount(g.State, g.Count)).OrderBy(g => g.State).ToList();
-        var upcoming = (await active.OrderBy(x => x.StartsAt).Take(8).ToListAsync(ct))
-            .Select(x => new UpcomingBooking(x.b.Id, x.b.SlotId, x.StartsAt, x.b.RateCardId, x.b.State, x.b.HoldUntil, x.b.Note))
-            .ToList();
+        var next = await active.OrderBy(x => x.StartsAt).Take(8).ToListAsync(ct);
+        var numbers = await OrderNumbersAsync(db, next.Select(x => x.b.OrderId), ct);
+        var upcoming = next.Select(x => new UpcomingBooking(x.b.Id, x.b.SlotId, x.StartsAt, x.b.RateCardId, x.b.State,
+            x.b.HoldUntil, x.b.Note, x.b.OrderId, x.b.OrderId is { } o ? numbers.GetValueOrDefault(o) : null)).ToList();
         var cards = await db.RateCards.AsNoTracking().OrderBy(c => c.Position).ThenBy(c => c.CreatedAt)
             .Select(c => new CardRef(c.Id, c.Name, c.Kind, c.Active, c.Price, c.BotIds)).ToListAsync(ct);
 
@@ -383,9 +399,10 @@ public static class AdShopEndpoints
     {
         if (slots.Count == 0) return [];
         var ids = slots.Select(s => s.Id).ToList();
-        var bookings = (await db.AdBookings.AsNoTracking().Where(b => ids.Contains(b.SlotId) && b.ReleasedAt == null)
-                .OrderBy(b => b.CreatedAt).ToListAsync(ct))
-            .ToLookup(b => b.SlotId);
+        var active = await db.AdBookings.AsNoTracking().Where(b => ids.Contains(b.SlotId) && b.ReleasedAt == null)
+            .OrderBy(b => b.CreatedAt).ToListAsync(ct);
+        var numbers = await OrderNumbersAsync(db, active.Select(b => b.OrderId), ct);
+        var bookings = active.ToLookup(b => b.SlotId);
         if (blocks is null)
         {
             var first = slots.Min(s => s.StartsAt);
@@ -394,8 +411,17 @@ public static class AdShopEndpoints
         }
         return slots.Select(s => new SlotRow(s.Id, s.PatternId, s.StartsAt, s.Capacity, s.Taken, s.RateCardIds, s.Edited,
             s.Removed, blocks.Any(b => b.Covers(s.StartsAt)),
-            bookings[s.Id].Select(b => new BookingRow(b.Id, b.RateCardId, b.State, b.HoldUntil, b.OrderId, b.Note, b.CreatedAt))
-                .ToList())).ToList();
+            bookings[s.Id].Select(b => new BookingRow(b.Id, b.RateCardId, b.State, b.HoldUntil, b.OrderId,
+                b.OrderId is { } o ? numbers.GetValueOrDefault(o) : null, b.Note, b.CreatedAt)).ToList())).ToList();
+    }
+
+    private static async Task<Dictionary<Guid, long?>> OrderNumbersAsync(SponsorBotDbContext db, IEnumerable<Guid?> orderIds,
+        CancellationToken ct)
+    {
+        var ids = orderIds.OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.AdOrders.AsNoTracking().Where(o => ids.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, o => (long?)o.Number, ct);
     }
 
     private static async Task<List<PatternRow>> PatternRowsAsync(SponsorBotDbContext db, TimeProvider clock,

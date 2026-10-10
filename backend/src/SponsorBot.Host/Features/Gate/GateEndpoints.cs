@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Bots;
 using SponsorBot.Host.Features.Overview;
+using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
 
@@ -176,8 +178,8 @@ public static class GateEndpoints
                 ? Results.Ok(Texts(await SettingsAsync(db, botId, tracked: false, ct)))
                 : BotNotFound());
 
-        bot.MapPut("/texts", async (Guid botId, TextsRequest request, SponsorBotDbContext db, HttpContext http,
-            TimeProvider clock, CancellationToken ct) =>
+        bot.MapPut("/texts", async (Guid botId, TextsRequest request, SponsorBotDbContext db, AdCommands commands,
+            Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
         {
             if (!await db.Bots.AnyAsync(b => b.Id == botId, ct)) return BotNotFound();
             var settings = await SettingsAsync(db, botId, tracked: true, ct);
@@ -206,6 +208,13 @@ public static class GateEndpoints
             settings.UpdatedAt = clock.GetUtcNow();
             Audit.Add(db, http, clock, "bot.texts", target: botId.ToString(), data: new { Changed = request.Texts?.Keys });
             await db.SaveChangesAsync(ct);
+            // The menu's words are texts too.
+            if (request.Texts?.Keys.Any(k => k is MessageTexts.AdsCommand or MessageTexts.AdsOrdersButton) == true)
+            {
+                await commands.SyncAsync([botId], ct, clearIdle: false);
+                await db.SaveChangesAsync(ct);
+                await outbox.FlushAsync(ct);
+            }
             return Results.Ok(Texts(settings));
         }).RequireAuthorization(manage);
     }

@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the fourth session)
+## State on 2026-10-10 (end of the fifth session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -15,10 +15,11 @@ details and what each delivered, is in [plan.md](plan.md).
 | 4     | Channels and the forced-join gate                 | Done, **not tested live** | `99e4914` |
 | 5     | Sponsor campaigns                                 | Done, **not tested live** | `ab68840` |
 | 6     | Ad shop 1: rate cards and the calendar            | Done, **not tested live** | `f71243f` |
-| 7     | Ad shop 2: ordering in the bot and the review queue | **Next**               |           |
-| 8–12  | Ad shop 3, statistics, users and broadcasts, team and security, scale and ship | To do | |
+| 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** |          |
+| 8     | Ad shop 3: TRON payments and running the ads      | **Next**                 |           |
+| 9–12  | Statistics, users and broadcasts, team and security, scale and ship | To do |   |
 
-The backend has 209 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 231 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -44,12 +45,18 @@ The backend has 209 tests, all passing. The panel passes `tsc`, ESLint and `next
   the bot will list them. Booking rules (horizon, lead time, slots per order). The calendar: weekly patterns that fill
   it up to the horizon, slots of their own, blocks, month and week views with drag to create, bookings coloured by
   state, reservations by hand. A database CHECK keeps every slot within its capacity. Today's slots on the Overview.
+- **Ad shop 2 (phase 7).** `/ads` in the bot (and in its menu): the cards on sale, then a step-by-step order (a
+  sponsorship's channel checked live, or the ad's text, picture and link; the owner's questions), each step with Back,
+  Cancel and Skip where allowed; an inline calendar of free days and times within the per-order limit; a preview of
+  the ad exactly as it will run; Send holds the times. `/orders` lists the advertiser's orders and withdraws one in
+  review. The panel's Orders: the review queue with deadlines, an order's page with the ad drawn as it will run,
+  approve, reject with a reason the bot passes on, change times. Orders not reviewed in time expire. Every word the
+  advertiser reads is editable per bot.
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 7 | Ad shop 2: ordering and review | `/ads` in the bot: a step-by-step order, an inline calendar of free slots, a preview; holds that expire; the panel's review queue (approve, reject with a reason, move slots); "My orders" |
 | 8 | Ad shop 3: TRON payments and running ads | Payment settings (address, TronGrid key, network, windows); TXID checks; partial payments with 48 h; expiry and "refund due"; the run queue (posts on time, pins, deletions, gate sponsorships as campaigns, broadcasts); reports to advertisers; revenue |
 | 9 | Statistics | Events and hourly roll-ups; the dashboard (users, gate funnel, campaigns, content, sources, ad revenue, heatmap); CSV export |
 | 10 | Users, broadcasts, channel posts | User search and profiles, ban; broadcasts with segments, throttling, progress, schedule; posting to the owner's channels |
@@ -58,35 +65,36 @@ The backend has 209 tests, all passing. The panel passes `tsc`, ESLint and `next
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 7". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 8". Before writing code:
 
-1. Read the phase 7 section of [plan.md](plan.md), then the "What phase 7 needs to know" list below.
+1. Read the phase 8 section of [plan.md](plan.md), then the "What phase 8 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 7 needs to know (learned so far)
+### What phase 8 needs to know (learned so far)
 
-- **Booking a slot is solved; call it, don't copy it.** `AdCalendar.FreeSlotsAsync(cardId, from, to)` lists what a card
-  can be booked in right now (after the lead time, within the horizon, unblocked, with room). `AdCalendar.HoldAsync(slotIds,
-  cardId, BookingState.Review, holdUntil, orderId, note: null, byOwner: false)` holds all the order's slots or none,
-  enforcing the per-order limit, and throws `BotProblem` with a sentence the bot can pass on. `ReleaseAsync(bookingId,
-  ReleaseReason.Rejected | Cancelled | Expired)` gives a place back. A hold's `HoldUntil` is released by the
-  `AdShopClock` on its own (every 30 s); phase 7 should tell the advertiser when that happens (hook in after
-  `ExpireHoldsAsync`, or have the order clock do it).
-- **`ad_bookings.order_id` is already there**, indexed, with no foreign key yet: phase 7 adds the orders table and the
-  key. The panel's slot dialog already says "An advertiser's order" for bookings with an order id, and refuses to free
-  them by hand ("Handle it in Orders").
-- **What a card asks for** is on the card: `TextNeed`/`TextLimit`, `MediaNeed` with `AllowPhoto`/`AllowVideo`,
-  `LinkNeed`, and `Questions` (JSON of `AdQuestion(Id, Label, Required, Long)`, read with `AdShopRules.ReadQuestions`).
-  A sponsorship asks only for the advertiser's channel (the bot must be admin there, as for campaigns). The panel's
-  card editor previews the `/ads` listing (`cardTerms` in `panel/src/lib/ad-shop.ts`); the bot's real texts should
-  be owner-editable like the other bot texts (`MessageTexts`).
-- **Cards are sold per bot** (`RateCard.BotIds`): a bot's `/ads` lists the active cards whose `BotIds` contain it.
-- **Times**: slots are instants; show them in the workspace zone (`WorkspaceClock`, `AdShopRules.DayOf`). The bot's
-  inline calendar can page by days using `FreeSlotsAsync` with a day's bounds.
-- **Demo data**: `sponsorbot_demo` has 6 rate cards, 3 weekly patterns, 2 blocks, one-off slots and bookings in every
-  state. The non-reserved ones were inserted by SQL with random order ids (no orders table yet), and the two
-  "awaiting payment" holds expire after 1 and 3 hours, so they may be gone. Phase 7 can drop them.
+- **Approval is where payment starts.** `AdOrderService.ApproveAsync` moves the order to `Payment` and its bookings to
+  `BookingState.Payment` with no hold time. Phase 8 adds the payment window there: set the bookings' `HoldUntil`
+  (`AdCalendar.SetOrderStateAsync(orderId, state, holdUntil)`), keep a deadline on the order, and send the payment
+  message (address, amount, QR) after the approval text (`ads_approved` already says "The payment details follow
+  here"). `RejectAsync` already works in `Payment` too (it frees the times).
+- **The order clock** is `AdOrderService.TickAsync`, run by `AdShopClock` every 30 s before the calendar's own chores:
+  payment deadlines (and the 48-hour partial window) belong there, next to review expiry. Bookings of orders are never
+  released by the calendar's `ExpireHoldsAsync`; only orders release their own.
+- **Statuses**: `OrderStatus` has `Paid` already; partial payments and "refund due" need new states (or flags) and
+  their words for the advertiser (`ads_status_*` texts, plus the panel's labels in `lib/orders.ts`).
+- **TXIDs arrive as messages**: the bot's `UpdateHandler` hands any message from someone with a draft to `AdDesk`;
+  payment is after the draft (the order is in `Payment`), so a TXID needs its own route (for example "the person has an
+  order in `Payment`, and the message looks like a 64-hex hash").
+- **Running the ad**: `AdDesk.AdMessage(order, profile, chatId)` builds the exact Bot API call for a post or
+  broadcast (photo or video with caption and entities, or text, with the link button); the run queue can send it to a
+  channel's chat id. A sponsorship order carries the advertiser's channel (`ChannelChatId`, title, username) for
+  `CampaignService.CreateAsync` (bots = the card's bots, start at the slot, end after the card's days or at its joins).
+- **New bot texts** go in `MessageTexts` (keys `ads_*`), and into the panel's Messages page groups and preview
+  (`components/bots/texts-view.tsx`: `groups`, `adButtonHosts`, `adScene`); new variables need a sample in
+  `lib/telegram-html.tsx` and in `MessageTexts.Samples`.
+- **Demo data**: `sponsorbot_demo` has orders #1002–#1007 (in review, awaiting payment, rejected, expired) written
+  by SQL with made-up file ids; their pictures are kept in `ad_order_media`, so the panel shows them without Telegram.
 
 ## Not done yet, or waiting on Ramin
 
@@ -103,6 +111,9 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
 - **Docker compose has never been run** (this laptop has no Docker). That's phase 12, on a server outside Iran, where
   webhooks get tested too.
+- **Phase 7's conversation hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): put a card on
+  sale for @Upfork_sponser_bot with a slot, then from a second account send `/ads`, order it through every step with a
+  photo, send it, and approve or reject it in the panel; check `/orders` and the menu.
 - **Pinning rights aren't checked.** Telegram's "Edit messages of others" right (needed to pin in a channel) isn't stored
   on channel rows yet, so a pinned-post card only says what the bot needs. Phase 8 (the run queue) should check it.
 - **Product decisions for Ramin:**
@@ -148,6 +159,17 @@ repo's `.claude/launch.json` (feat/next).
 - **Security, already fixed:** HttpClient's default logging wrote Bot API URLs, and with them tokens, to the log. The
   Telegram client has `RemoveAllLoggers()`, and a test fails if a token reaches any log line. Keep both when adding
   HTTP clients for Telegram. Public pages (the sponsor report) go through a rate limit and never show bots or prices.
+- **Calendar holds inside a bot update**: the update is one transaction, so `AdCalendar` runs holds and releases
+  behind a savepoint there (`AtomicallyAsync`); a failed hold rolls back alone and the update goes on to explain.
+- **Escaping for Telegram's HTML**: `MessageTexts.Escape` (only `& < > "`). `WebUtility.HtmlEncode` turned `·` and `é`
+  into `&#183;` and `&#233;`.
+- **JSON names that differ only by case collide**: a record with `UserName` and `Username` made System.Text.Json
+  throw (a 500). The order row calls the advertiser's name `Name`.
+- **Bot conversation tests**: wait for the queued update's own id to be handled (`inbox.update_id`, status Done), not
+  for an empty inbox, which is empty before the poller even fetched it. And look orders up by `Number`, never by
+  "newest" (the test clock is frozen).
+- **psql from scripts**: pass `PGPASSWORD` and `-w` (or it waits for a password forever), and feed long SQL through
+  stdin (`-f -`): a command line has a length limit.
 - **The panel's lint is React Compiler aware:** `Date.now()` in a render is refused (`react-hooks/purity`); pass a `now`
   from a `useNow()` state instead.
 - **Phones and nested grids:** a CSS grid without explicit columns sizes to its content, so one wide segmented control

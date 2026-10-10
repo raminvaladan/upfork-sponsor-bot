@@ -25,7 +25,78 @@ const groups: { title: string; keys: string[] }[] = [
   { title: "The gate", keys: ["gate", "join_button", "joined_button", "not_joined"] },
   { title: "Getting content", keys: ["welcome", "not_available", "timed_note"] },
   { title: "Leaving a channel", keys: ["regate", "regate_removed"] },
+  {
+    title: "Ad shop: ordering",
+    keys: [
+      "ads_intro", "ads_empty", "ads_card", "ads_ask_channel", "ads_ask_text", "ads_ask_media", "ads_ask_link",
+      "ads_ask_question", "ads_ask_slots", "ads_no_slots", "ads_preview", "ads_sent", "ads_cancelled",
+    ],
+  },
+  {
+    title: "Ad shop: mistakes",
+    keys: ["ads_too_long", "ads_need_text", "ads_need_media", "ads_bad_link", "ads_bad_channel", "ads_slots_taken", "ads_too_many"],
+  },
+  {
+    title: "Ad shop: decisions",
+    keys: [
+      "ads_approved", "ads_rejected", "ads_expired", "ads_withdrawn", "ads_orders", "ads_no_orders", "ads_status_review",
+      "ads_status_payment", "ads_status_paid", "ads_status_rejected", "ads_status_cancelled", "ads_status_expired",
+    ],
+  },
+  {
+    title: "Ad shop: buttons and menu",
+    keys: [
+      "ads_book_button", "ads_skip_button", "ads_back_button", "ads_cancel_button", "ads_done_button", "ads_days_button",
+      "ads_send_button", "ads_again_button", "ads_orders_button", "ads_withdraw_button", "ads_link_button", "ads_command",
+    ],
+  },
 ];
+
+/** Where each ad shop button shows: under a message saying what it's for. */
+const adButtonHosts: Record<string, string> = {
+  ads_book_button: "ads_card",
+  ads_skip_button: "ads_ask_media",
+  ads_back_button: "ads_ask_text",
+  ads_cancel_button: "ads_ask_text",
+  ads_done_button: "ads_ask_slots",
+  ads_days_button: "ads_ask_slots",
+  ads_send_button: "ads_preview",
+  ads_again_button: "ads_preview",
+  ads_orders_button: "ads_intro",
+  ads_withdraw_button: "ads_orders",
+  ads_command: "ads_intro",
+};
+
+/** An ad shop text in its conversation: the advertiser's /ads, then the bot's message, its buttons or its pop-up. */
+function adScene(key: string, text: (key: string) => string, values: Record<string, string>): { messages: PreviewMessage[]; popup?: string } {
+  const ask: PreviewMessage = { key: "ask", from: "user", text: key === "ads_orders" || key === "ads_no_orders" || key.startsWith("ads_status") ? "/orders" : "/ads" };
+  if (key === "ads_too_many")
+    return { messages: [ask, { key: "slots", from: "bot", html: text("ads_ask_slots"), values }], popup: renderPlain(text(key), values) };
+  if (key.startsWith("ads_status"))
+    return { messages: [ask, { key: "orders", from: "bot", html: `<b>Your orders</b>\n\n<b>#1042</b> · Post in @cinema_club, 24 h\n${renderPlain(text(key), values)}`, values }] };
+  if (key === "ads_link_button")
+    return {
+      messages: [
+        ask,
+        { key: "ad", from: "bot", text: "🍿 Fresh popcorn, every night at Night Owl Cinemas.", buttons: [{ key: "link", text: renderPlain(text(key), values), url: true }] },
+      ],
+    };
+  const host = adButtonHosts[key];
+  if (host)
+    return {
+      messages: [
+        ask,
+        {
+          key: "host",
+          from: "bot",
+          html: text(host),
+          values,
+          buttons: [{ key: "button", text: key === "ads_command" ? `/ads — ${renderPlain(text(key), values)}` : renderPlain(text(key), values), url: false }],
+        },
+      ],
+    };
+  return { messages: [ask, { key: "text", from: "bot", html: text(key), values }] };
+}
 
 const tools: { label: string; icon: React.ReactNode; open: string; close: string }[] = [
   { label: "Bold", icon: <Bold />, open: "<b>", close: "</b>" },
@@ -54,6 +125,7 @@ function sceneFor(key: string, text: (key: string) => string, bot: string): { me
   };
   const start: PreviewMessage = { key: "start", from: "user", text: "/start" };
   const file: PreviewMessage = { key: "file", from: "bot", text: "🎬 Interstellar.2014.1080p.mkv" };
+  if (key.startsWith("ads_")) return adScene(key, text, values);
   switch (key) {
     case "not_joined":
       return { messages: [start, gate], popup: renderPlain(text("not_joined"), { missing: channels[1], count: "1" }) };

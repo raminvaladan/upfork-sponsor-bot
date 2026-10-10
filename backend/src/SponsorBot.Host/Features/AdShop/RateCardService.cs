@@ -29,7 +29,9 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
             errors.Check("kind", "Pick what it sells.");
             return errors;
         }
-        if (existing is not null && existing.Kind != kind && await db.AdBookings.AnyAsync(b => b.RateCardId == existing.Id, ct))
+        if (existing is not null && existing.Kind != kind &&
+            (await db.AdBookings.AnyAsync(b => b.RateCardId == existing.Id, ct) ||
+             await db.AdOrders.AnyAsync(o => o.RateCardId == existing.Id && o.Status != OrderStatus.Draft, ct)))
             errors.Check("kind", "It has bookings, so what it sells can't change. Make a new card instead.");
         if (existing is null && await db.RateCards.CountAsync(ct) >= AdShopRules.MaxCards)
             errors.Check("name", $"At most {AdShopRules.MaxCards} rate cards.");
@@ -145,8 +147,11 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
     /// </summary>
     public async Task DeleteAsync(RateCard card, CancellationToken ct)
     {
-        if (await db.AdBookings.AnyAsync(b => b.RateCardId == card.Id, ct))
+        if (await db.AdBookings.AnyAsync(b => b.RateCardId == card.Id, ct) ||
+            await db.AdOrders.AnyAsync(o => o.RateCardId == card.Id && o.Status != OrderStatus.Draft, ct))
             throw new BotProblem(409, "in_use", "It has bookings, so it stays for the record. Switch it off instead: it leaves the shop.");
+        // Orders still being put together for it just stop.
+        await db.AdOrders.Where(o => o.RateCardId == card.Id && o.Status == OrderStatus.Draft).ExecuteDeleteAsync(ct);
         await calendar.ForgetCardAsync(card.Id, ct);
         db.RateCards.Remove(card);
         await db.SaveChangesAsync(ct);

@@ -32,11 +32,15 @@ its id comes from the name, so it stays the same across restarts. To start the d
 Campaigns run on a clock in the worker (every 30 s). Tests switch it off (`Campaigns:Clock=false`) and tick it by hand
 through `CampaignClock.TickAsync`.
 
-The ad shop's calendar has a clock of its own (every 30 s it releases holds that ran out; every 10 minutes it fills the
-weekly patterns up to the booking horizon). Tests switch it off too (`AdShop:Clock=false`) and tick it through
-`AdShopClock.TickAsync(sync)`. The demo database's ad shop (rate cards, patterns, blocks, a few bookings in every
-state) was seeded through the API; bookings other than "reserved" were written straight into `ad_bookings`, because
-orders only arrive in phase 7.
+The ad shop has a clock of its own (every 30 s orders nobody reviewed in time expire and other holds that ran out are
+released; every 10 minutes it fills the weekly patterns up to the booking horizon). Tests switch it off too
+(`AdShop:Clock=false`) and tick it through `AdShopClock.TickAsync(sync)`. The demo database's ad shop (rate cards,
+patterns, blocks, reservations) was seeded through the API; its orders (#1002–#1007) were written straight into
+`ad_orders` and `ad_bookings`, with their pictures in `ad_order_media`, because the demo bots talk to the in-process
+fake Telegram, which nothing outside the host can send updates to.
+
+Orders are made in the bot. To try the conversation in development, use the integration tests
+(`AdOrderTests` drives every step through the fake Telegram), or the real Telegram with `sponsorbot-api-live`.
 
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
 

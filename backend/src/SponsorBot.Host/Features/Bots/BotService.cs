@@ -181,6 +181,18 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
                     e.Description);
             }
         }
+        // Its ad orders go with it: the places they hold in the calendar are given back first.
+        var now = clock.GetUtcNow();
+        await db.Database.ExecuteSqlAsync($"""
+            WITH gone AS (
+                UPDATE ad_bookings b SET released_at = {now}, released_for = 'Cancelled', updated_at = {now}
+                FROM ad_orders o
+                WHERE b.order_id = o.id AND o.bot_id = {bot.Id} AND b.released_at IS NULL
+                RETURNING b.slot_id)
+            UPDATE ad_slots s SET taken = s.taken - g.n, updated_at = {now}
+            FROM (SELECT slot_id, count(*)::int AS n FROM gone GROUP BY slot_id) g
+            WHERE s.id = g.slot_id
+            """, ct);
         db.Bots.Remove(bot);
         await db.SaveChangesAsync(ct);
         directory.Forget(bot.Id);

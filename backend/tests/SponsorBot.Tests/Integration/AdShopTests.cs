@@ -107,6 +107,19 @@ public class AdShopTests : IAsyncLifetime
         return await run(scope.ServiceProvider.GetRequiredService<AdCalendar>());
     }
 
+    /// <summary>An advertiser's order in review for a card, as the bot makes them (phase 7), for bookings to belong to.</summary>
+    private Task<Guid> OrderAsync(Guid card) => _api.DbAsync(async db =>
+    {
+        var order = new AdOrder
+        {
+            BotId = _botId, UserId = 777, UserName = "Advertiser", RateCardId = card, CardName = "Card", Price = 15,
+            Status = OrderStatus.Review, CreatedAt = Now, UpdatedAt = Now,
+        };
+        db.AdOrders.Add(order);
+        await db.SaveChangesAsync();
+        return order.Id;
+    });
+
     private async Task SettingsAsync(int horizonDays, int leadHours, int? maxSlotsPerOrder) =>
         await OkAsync(await _owner.PutAsJsonAsync("/api/ad-shop/settings", new { horizonDays, leadHours, maxSlotsPerOrder }));
 
@@ -275,7 +288,7 @@ public class AdShopTests : IAsyncLifetime
         {
             try
             {
-                await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Review, Now.AddHours(12), Guid.NewGuid(), null,
+                await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Review, Now.AddHours(12), null, null,
                     byOwner: false, CancellationToken.None));
                 return true;
             }
@@ -309,13 +322,13 @@ public class AdShopTests : IAsyncLifetime
         var ids = added.GetProperty("added").EnumerateArray().Select(Id).ToList();
 
         // Over the per-order limit.
-        (await Should.ThrowAsync<BotProblem>(() => CalendarAsync(c => c.HoldAsync(ids, card, BookingState.Review, null, Guid.NewGuid(),
+        (await Should.ThrowAsync<BotProblem>(() => CalendarAsync(c => c.HoldAsync(ids, card, BookingState.Review, null, null,
             null, byOwner: false, CancellationToken.None)))).Message.ShouldBe("At most 2 slots in one order.");
 
         // One of two is full: the other one isn't held either.
         await OkAsync(await _owner.PostAsJsonAsync($"/api/ad-shop/slots/{ids[1]}/reserve", new { cardId = card }));
         await Should.ThrowAsync<BotProblem>(() => CalendarAsync(c => c.HoldAsync([ids[0], ids[1]], card, BookingState.Review, null,
-            Guid.NewGuid(), null, byOwner: false, CancellationToken.None)));
+            null, null, byOwner: false, CancellationToken.None)));
         (await _api.DbAsync(db => db.AdSlots.AsNoTracking().SingleAsync(s => s.Id == ids[0]))).Taken.ShouldBe(0);
     }
 
@@ -325,7 +338,7 @@ public class AdShopTests : IAsyncLifetime
         var card = await CardAsync();
         var slot = Id((await OkAsync(await _owner.PostAsJsonAsync("/api/ad-shop/slots",
             new { starts = new[] { Tehran(13, 10) }, capacity = 1, cards = new[] { card } }))).GetProperty("added")[0]);
-        var hold = (await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Payment, Now.AddMinutes(15), Guid.NewGuid(), null,
+        var hold = (await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Payment, Now.AddMinutes(15), null, null,
             byOwner: false, CancellationToken.None)))[0];
         (await CalendarAsync(c => c.FreeSlotsAsync(card, null, null, CancellationToken.None))).ShouldBeEmpty();
 
@@ -415,7 +428,8 @@ public class AdShopTests : IAsyncLifetime
         var reserved = await OkAsync(await _owner.PostAsJsonAsync($"/api/ad-shop/slots/{slot}/reserve", new { cardId = card, note = "Barter" }));
         var booking = reserved.GetProperty("bookings")[0];
         booking.GetProperty("state").GetString().ShouldBe("reserved");
-        var order = (await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Review, null, Guid.NewGuid(), null, false,
+        var orderId = await OrderAsync(card);
+        var order = (await CalendarAsync(c => c.HoldAsync([slot], card, BookingState.Review, null, orderId, null, false,
             CancellationToken.None)))[0];
 
         (await ErrorAsync(await _owner.DeleteAsync($"/api/ad-shop/bookings/{order.Id}"), HttpStatusCode.Conflict))

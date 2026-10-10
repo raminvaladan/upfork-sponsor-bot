@@ -141,10 +141,13 @@ public sealed class AdBooking
     public bool IsActive => ReleasedAt is null;
 }
 
-/// <summary>The shop's rules: how far ahead people can book, how close to the time, and how many slots one order takes.</summary>
-public sealed record AdShopSettings(int HorizonDays, int LeadHours, int? MaxSlotsPerOrder)
+/// <summary>
+/// The shop's rules: how far ahead people can book, how close to the time, how many slots one order takes, and how
+/// long an order may wait for review before its slots are freed.
+/// </summary>
+public sealed record AdShopSettings(int HorizonDays, int LeadHours, int? MaxSlotsPerOrder, int ReviewHours = 24)
 {
     public const string Key = "adshop";
 
-    public static readonly AdShopSettings Default = new(60, 6, 3);
+    public static readonly AdShopSettings Default = new(60, 6, 3, 24);
 }

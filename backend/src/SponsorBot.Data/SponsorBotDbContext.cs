@@ -72,6 +72,10 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
 
     public DbSet<AdBooking> AdBookings => Set<AdBooking>();
 
+    public DbSet<AdOrder> AdOrders => Set<AdOrder>();
+
+    public DbSet<AdOrderMedia> AdOrderMedia => Set<AdOrderMedia>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<PanelUser>(e =>
@@ -432,7 +436,51 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.HasIndex(x => x.OrderId);
             e.HasOne<AdSlot>().WithMany().HasForeignKey(x => x.SlotId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RateCard>().WithMany().HasForeignKey(x => x.RateCardId).OnDelete(DeleteBehavior.Restrict);
+            // A removed bot takes its orders with it; their bookings were released first and stay as history.
+            e.HasOne<AdOrder>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.SetNull);
             e.Ignore(x => x.IsActive);
+        });
+
+        model.Entity<AdOrder>(e =>
+        {
+            e.ToTable("ad_orders");
+            e.HasKey(x => x.Id);
+            // The number people quote: #1001 and up.
+            e.Property(x => x.Number).UseIdentityByDefaultColumn().HasIdentityOptions(startValue: 1001);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.Property(x => x.UserName).HasMaxLength(256);
+            e.Property(x => x.Username).HasMaxLength(64);
+            e.Property(x => x.CardName).HasMaxLength(AdShopRules.MaxNameLength);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Price).HasPrecision(18, 6);
+            e.Property(x => x.Total).HasPrecision(18, 6);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Step).HasMaxLength(48);
+            e.Property(x => x.Entities).HasColumnType("jsonb");
+            e.Property(x => x.MediaKind).HasMaxLength(16);
+            e.Property(x => x.MediaFileId).HasMaxLength(256);
+            e.Property(x => x.PreviewFileId).HasMaxLength(256);
+            e.Property(x => x.Link).HasMaxLength(OrderRules.MaxLinkLength);
+            e.Property(x => x.ChannelTitle).HasMaxLength(256);
+            e.Property(x => x.ChannelUsername).HasMaxLength(64);
+            e.Property(x => x.Answers).HasColumnType("jsonb");
+            e.Property(x => x.RejectReason).HasMaxLength(OrderRules.MaxReasonLength);
+            // One order in the making per person and bot.
+            e.HasIndex(x => new { x.BotId, x.UserId }).IsUnique().HasFilter("status = 'Draft'");
+            e.HasIndex(x => new { x.BotId, x.UserId, x.CreatedAt });
+            e.HasIndex(x => new { x.Status, x.ReviewBy });
+            e.HasIndex(x => x.RateCardId);
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<RateCard>().WithMany().HasForeignKey(x => x.RateCardId).OnDelete(DeleteBehavior.Restrict);
+            e.Ignore(x => x.Holds);
+        });
+
+        model.Entity<AdOrderMedia>(e =>
+        {
+            e.ToTable("ad_order_media");
+            e.HasKey(x => x.OrderId);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.HasOne<AdOrder>().WithOne().HasForeignKey<AdOrderMedia>(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         SnakeCase.Apply(model);

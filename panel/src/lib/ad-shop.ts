@@ -71,6 +71,8 @@ export interface ShopSettings {
   leadHours: number;
   /** Null: an order may take every free slot. */
   maxSlotsPerOrder: number | null;
+  /** How long an order may wait for review before its slots are freed. */
+  reviewHours: number;
 }
 
 export interface RateCardList {
@@ -106,6 +108,7 @@ export interface BookingRow {
   state: BookingState;
   holdUntil: string | null;
   orderId: string | null;
+  orderNumber: number | null;
   note: string | null;
   createdAt: string;
 }
@@ -168,6 +171,8 @@ export interface UpcomingBooking {
   state: BookingState;
   holdUntil: string | null;
   note: string | null;
+  orderId: string | null;
+  orderNumber: number | null;
 }
 
 export interface CardRef {

@@ -39,7 +39,7 @@ export function RulesLine({ settings, onEdit, canManage }: { settings: ShopSetti
         <span className="font-medium text-foreground">
           {settings.maxSlotsPerOrder === null ? "any number of free slots" : plural(settings.maxSlotsPerOrder, "slot")}
         </span>{" "}
-        in one order.
+        in one order. You have <span className="font-medium text-foreground">{plural(settings.reviewHours, "hour")}</span> to review each.
       </p>
       {canManage && (
         <Button size="sm" variant="secondary" onClick={onEdit}>

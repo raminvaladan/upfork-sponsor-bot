@@ -5,6 +5,7 @@ using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Queue;
@@ -16,12 +17,11 @@ public sealed record ClaimedUpdate(long Id, Guid BotId, long UpdateId, string Ki
 
 /// <summary>
 /// What a bot does with each update: remember who started it, hand out content from links behind the gate, let
-/// uploaders add content, and keep track of who blocked it, which channels it was added to, and who left a gate
-/// channel. Later phases hang the ad shop off the same switch. Everything one update does is saved together, or not
-/// at all.
+/// uploaders add content, take ad orders, and keep track of who blocked it, which channels it was added to, and who
+/// left a gate channel. Everything one update does is saved together, or not at all.
 /// </summary>
 public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, DeliveryService delivery, UploadDesk uploads,
-    GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, TimeProvider clock)
+    GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, AdDesk ads, TimeProvider clock)
 {
     public async Task HandleAsync(ClaimedUpdate claimed, CancellationToken ct)
     {
@@ -36,7 +36,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 await OnMessageAsync(claimed.BotId, message, raw.RootElement.GetProperty("message"), ct);
                 break;
             case "callback_query" when update.CallbackQuery is { } query:
-                if (await gate.OnCallbackAsync(claimed.BotId, query, ct) is { } passed)
+                if (query.Data?.StartsWith(AdDesk.CallbackPrefix, StringComparison.Ordinal) == true)
+                    await ads.OnCallbackAsync(claimed.BotId, query, ct);
+                else if (await gate.OnCallbackAsync(claimed.BotId, query, ct) is { } passed)
                     await delivery.DeliverAfterGateAsync(passed, query.From, ct);
                 break;
             case "my_chat_member" when update.MyChatMember is { } change:
@@ -68,7 +70,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
 
         if (isStart)
         {
-            if (isInvite)
+            if (payload == AdDesk.StartPayload)
+                await ads.ShowShopAsync(botId, from, null, ct);
+            else if (isInvite)
                 await uploads.ClaimAsync(botId, botUsername, from, payload!, ct);
             else if (isClaim)
                 await claims.OpenAsync(botId, from, payload!, ct);
@@ -86,8 +90,17 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
             return;
         }
 
+        if (AdDesk.Command(message.Text) is { } command)
+        {
+            await ads.OnCommandAsync(botId, from, command, ct);
+            return;
+        }
+
         // A post forwarded to add a private channel from the panel.
         if (await claims.TakeForwardAsync(botId, from, raw, ct)) return;
+
+        // Someone in the middle of an ad order: what they send is the next step's answer.
+        if (await ads.OnMessageAsync(botId, from, raw, ct)) return;
 
         // Anything else matters only from uploaders: files become content. Others' messages are just remembered.
         if (await uploads.IsUploaderAsync(botId, from.Id, ct))

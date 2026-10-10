@@ -269,39 +269,39 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
             if (AdShopRules.WhyNotBookable(slot, cardId, blocks, settings, now, byOwner) is { } why)
                 throw new BotProblem(409, "unavailable", why);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var bookings = new List<AdBooking>();
-        // Always in the same order, so two orders after the same slots never wait on each other.
-        foreach (var slot in slots.OrderBy(s => s.Id))
+        return await AtomicallyAsync(async () =>
         {
-            var took = await db.AdSlots.Where(s => s.Id == slot.Id && !s.Removed && s.Taken < s.Capacity)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(s => s.Taken, s => s.Taken + 1)
-                    .SetProperty(s => s.UpdatedAt, now), ct);
-            if (took == 0) throw new BotProblem(409, "full", "Someone just took the last place in that slot.");
-            bookings.Add(new AdBooking
+            var bookings = new List<AdBooking>();
+            // Always in the same order, so two orders after the same slots never wait on each other.
+            foreach (var slot in slots.OrderBy(s => s.Id))
             {
-                SlotId = slot.Id,
-                RateCardId = cardId,
-                State = state,
-                HoldUntil = holdUntil,
-                OrderId = orderId,
-                Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
-                CreatedAt = now,
-                UpdatedAt = now,
-            });
-        }
-        db.AdBookings.AddRange(bookings);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return bookings;
+                var took = await db.AdSlots.Where(s => s.Id == slot.Id && !s.Removed && s.Taken < s.Capacity)
+                    .ExecuteUpdateAsync(u => u
+                        .SetProperty(s => s.Taken, s => s.Taken + 1)
+                        .SetProperty(s => s.UpdatedAt, now), ct);
+                if (took == 0) throw new BotProblem(409, "full", "Someone just took the last place in that slot.");
+                bookings.Add(new AdBooking
+                {
+                    SlotId = slot.Id,
+                    RateCardId = cardId,
+                    State = state,
+                    HoldUntil = holdUntil,
+                    OrderId = orderId,
+                    Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                });
+            }
+            db.AdBookings.AddRange(bookings);
+            await db.SaveChangesAsync(ct);
+            return bookings;
+        }, ct);
     }
 
     /// <summary>Gives a booking's place back to its slot. False when it was already released.</summary>
-    public async Task<bool> ReleaseAsync(Guid bookingId, ReleaseReason reason, CancellationToken ct)
+    public Task<bool> ReleaseAsync(Guid bookingId, ReleaseReason reason, CancellationToken ct) => AtomicallyAsync(async () =>
     {
         var now = clock.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var slotId = await db.AdBookings.Where(b => b.Id == bookingId && b.ReleasedAt == null)
             .Select(b => (Guid?)b.SlotId).SingleOrDefaultAsync(ct);
         if (slotId is null) return false;
@@ -313,16 +313,66 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
         await db.AdSlots.Where(s => s.Id == slotId).ExecuteUpdateAsync(u => u
             .SetProperty(s => s.Taken, s => s.Taken - 1)
             .SetProperty(s => s.UpdatedAt, now), ct);
-        await transaction.CommitAsync(ct);
         return true;
+    }, ct);
+
+    /// <summary>Gives back every place an order holds. Returns how many it held.</summary>
+    public async Task<int> ReleaseOrderAsync(Guid orderId, ReleaseReason reason, CancellationToken ct)
+    {
+        var ids = await db.AdBookings.Where(b => b.OrderId == orderId && b.ReleasedAt == null).Select(b => b.Id).ToListAsync(ct);
+        var released = 0;
+        foreach (var id in ids)
+            if (await ReleaseAsync(id, reason, ct))
+                released++;
+        return released;
     }
 
-    /// <summary>Releases holds whose time ran out (an order not reviewed or not paid in time). Returns how many.</summary>
+    /// <summary>Moves every place an order holds to a new state (approved: waiting for payment; paid), with its hold time.</summary>
+    public Task<int> SetOrderStateAsync(Guid orderId, BookingState state, DateTimeOffset? holdUntil, CancellationToken ct) =>
+        db.AdBookings.Where(b => b.OrderId == orderId && b.ReleasedAt == null).ExecuteUpdateAsync(u => u
+            .SetProperty(b => b.State, state)
+            .SetProperty(b => b.HoldUntil, holdUntil)
+            .SetProperty(b => b.UpdatedAt, clock.GetUtcNow()), ct);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> all or nothing: in a transaction of its own, or, inside one already open (a bot's
+    /// update is handled in one), behind a savepoint that is rolled back if it fails, so the rest of the update goes on.
+    /// </summary>
+    private async Task<T> AtomicallyAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is { } outer)
+        {
+            var savepoint = "adshop_" + Guid.NewGuid().ToString("N")[..12];
+            await outer.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                var result = await work();
+                await outer.ReleaseSavepointAsync(savepoint, ct);
+                return result;
+            }
+            catch
+            {
+                await outer.RollbackToSavepointAsync(savepoint, ct);
+                foreach (var entry in db.ChangeTracker.Entries<AdBooking>().Where(e => e.State == EntityState.Added).ToList())
+                    entry.State = EntityState.Detached;
+                throw;
+            }
+        }
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var value = await work();
+        await transaction.CommitAsync(ct);
+        return value;
+    }
+
+    /// <summary>
+    /// Releases holds whose time ran out. Orders' holds are left to the orders' own clock, which also tells the
+    /// advertiser. Returns how many.
+    /// </summary>
     public async Task<int> ExpireHoldsAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var due = await db.AdBookings
-            .Where(b => b.ReleasedAt == null && b.HoldUntil != null && b.HoldUntil <= now)
+            .Where(b => b.ReleasedAt == null && b.OrderId == null && b.HoldUntil != null && b.HoldUntil <= now)
             .OrderBy(b => b.HoldUntil).Select(b => b.Id).Take(500).ToListAsync(ct);
         var expired = 0;
         foreach (var id in due)

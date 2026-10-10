@@ -52,21 +52,7 @@ export const navGroups: NavGroup[] = [
       { title: "Campaigns", href: "/campaigns", icon: Target },
       { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags },
       { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays },
-      {
-        title: "Orders",
-        href: "/ad-shop/orders",
-        icon: Inbox,
-        planned: {
-          phase: 7,
-          summary: "Ad orders from your bot, waiting for your review, then for payment, then for their turn to run.",
-          points: [
-            "See the ad exactly as it will look",
-            "Approve, or reject with a reason the bot passes on",
-            "USDT payments on TRON, checked with TronGrid",
-            "Partial payments, deadlines and refunds tracked",
-          ],
-        },
-      },
+      { title: "Orders", href: "/ad-shop/orders", icon: Inbox },
     ],
   },
   {

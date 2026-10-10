@@ -1,0 +1,228 @@
+using Microsoft.EntityFrameworkCore;
+using SponsorBot.Core.AdShop;
+using SponsorBot.Core.Bots;
+using SponsorBot.Data;
+using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Gate;
+using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Features.Workspace;
+using SponsorBot.Host.Infrastructure;
+using SponsorBot.Telegram;
+
+namespace SponsorBot.Host.Features.AdShop;
+
+public sealed record OrderRow(Guid Id, long Number, Guid BotId, string BotUsername, long UserId, string Name,
+    string? Username, Guid RateCardId, string CardName, AdKind Kind, decimal Price, int SlotCount, decimal Total,
+    OrderStatus Status, DateTimeOffset? FirstSlotAt, DateTimeOffset? SubmittedAt, DateTimeOffset? ReviewBy,
+    DateTimeOffset? DecidedAt, string? MediaKind, bool HasPreview, string? ChannelTitle, DateTimeOffset CreatedAt);
+
+/// <summary>Waiting for review and for payment, what's in review is worth, and how many run out within three hours.</summary>
+public sealed record OrderSummary(int Review, int Payment, decimal InReview, int ExpiringSoon);
+
+public sealed record OrderList(IReadOnlyList<OrderRow> Orders, OrderSummary Summary);
+
+public sealed record OrderSlot(Guid SlotId, DateTimeOffset StartsAt, BookingState? State);
+
+/// <summary>An order with everything the review needs, including the ad ready to draw: its HTML and its button's words.</summary>
+public sealed record OrderDetail(OrderRow Order, string? Text, string Html, string? Link, string LinkButton,
+    long? ChannelChatId, string? ChannelUsername, string GateHtml, string JoinButton, IReadOnlyList<AdAnswer> Answers,
+    IReadOnlyList<OrderSlot> Slots, string? RejectReason, string? DecidedByName, DateTimeOffset? ClosedAt, string BotName,
+    bool BotHasPhoto, Guid? PostChannelId, string? PostChannelTitle, bool PostChannelHasPhoto);
+
+public sealed record SlotOption(Guid Id, DateTimeOffset StartsAt, int Capacity, int Taken, bool Held);
+
+public sealed record RejectInput(string? Reason);
+
+public sealed record OrderSlotsInput(Guid[]? SlotIds);
+
+/// <summary>The review queue in the panel: ad orders from the bots, to approve, reject, or move to other times first.</summary>
+public static class AdOrderEndpoints
+{
+    public const long MaxPreviewBytes = 1_000_000;
+
+    public static void MapAdOrders(this RouteGroupBuilder api)
+    {
+        var manage = WorkspaceEndpoints.ManagePolicy;
+        var orders = api.MapGroup("/ad-shop/orders");
+
+        orders.MapGet("/", ListAsync);
+        orders.MapGet("/attention", async (SponsorBotDbContext db, CancellationToken ct) =>
+            Results.Ok(new { review = await db.AdOrders.CountAsync(o => o.Status == OrderStatus.Review, ct) }));
+        orders.MapGet("/{id:guid}", async (Guid id, SponsorBotDbContext db, AdCalendar calendar, BotProfiles profiles,
+            CancellationToken ct) =>
+        {
+            var order = await db.AdOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.Status != OrderStatus.Draft, ct);
+            return order is null ? NotFound() : Results.Ok(await DetailAsync(db, profiles, order, ct));
+        });
+        orders.MapGet("/{id:guid}/media", MediaAsync);
+        orders.MapGet("/{id:guid}/slot-options", SlotOptionsAsync);
+
+        orders.MapPost("/{id:guid}/approve", (Guid id, AdOrderService service, SponsorBotDbContext db, BotProfiles profiles,
+            Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+            Act(id, db, profiles, outbox, http, clock, "adshop.order.approve", o => service.ApproveAsync(o, http.User.UserId(), ct), ct))
+            .RequireAuthorization(manage);
+
+        orders.MapPost("/{id:guid}/reject", (Guid id, RejectInput input, AdOrderService service, SponsorBotDbContext db,
+            BotProfiles profiles, Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (OrderRules.CheckReason(input.Reason) is { } error) return Task.FromResult(new FieldErrors().Check("reason", error).ToResult());
+            return Act(id, db, profiles, outbox, http, clock, "adshop.order.reject",
+                o => service.RejectAsync(o, input.Reason!, http.User.UserId(), ct), ct);
+        }).RequireAuthorization(manage);
+
+        orders.MapPut("/{id:guid}/slots", (Guid id, OrderSlotsInput input, AdOrderService service, SponsorBotDbContext db,
+            BotProfiles profiles, Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+            Act(id, db, profiles, outbox, http, clock, "adshop.order.slots",
+                o => service.ChangeSlotsAsync(o, input.SlotIds ?? [], ct), ct))
+            .RequireAuthorization(manage);
+    }
+
+    private static async Task<IResult> ListAsync(string? state, Guid? bot, SponsorBotDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var query = db.AdOrders.AsNoTracking().Where(o => o.Status != OrderStatus.Draft);
+        if (bot is { } botId) query = query.Where(o => o.BotId == botId);
+        var all = await query.ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var shown = state switch
+        {
+            "payment" => all.Where(o => o.Status == OrderStatus.Payment),
+            "closed" => all.Where(o => o.Status is OrderStatus.Rejected or OrderStatus.Cancelled or OrderStatus.Expired or OrderStatus.Paid),
+            "all" => all,
+            _ => all.Where(o => o.Status == OrderStatus.Review),
+        };
+        // Waiting ones by their deadline, the rest newest first.
+        var ordered = shown.OrderBy(o => o.Status == OrderStatus.Review ? 0 : 1)
+            .ThenBy(o => o.Status == OrderStatus.Review ? o.ReviewBy : null)
+            .ThenByDescending(o => o.SubmittedAt ?? o.CreatedAt)
+            .Take(200).ToList();
+        var review = all.Where(o => o.Status == OrderStatus.Review).ToList();
+        return Results.Ok(new OrderList(await RowsAsync(db, ordered, ct), new OrderSummary(
+            review.Count,
+            all.Count(o => o.Status == OrderStatus.Payment),
+            review.Sum(o => o.Total),
+            review.Count(o => o.ReviewBy <= now.AddHours(3)))));
+    }
+
+    internal static async Task<List<OrderRow>> RowsAsync(SponsorBotDbContext db, IReadOnlyList<AdOrder> orders, CancellationToken ct)
+    {
+        if (orders.Count == 0) return [];
+        var bots = await db.Bots.AsNoTracking().ToDictionaryAsync(b => b.Id, b => b.Username, ct);
+        var slotIds = orders.SelectMany(o => o.SlotIds).Distinct().ToList();
+        var starts = await db.AdSlots.AsNoTracking().Where(s => slotIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.StartsAt, ct);
+        return orders.Select(o => new OrderRow(o.Id, o.Number, o.BotId, bots.GetValueOrDefault(o.BotId, "removed bot"),
+            o.UserId, o.UserName, o.Username, o.RateCardId, o.CardName, o.Kind, o.Price, o.SlotCount, o.Total, o.Status,
+            o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>()
+                .Order().Cast<DateTimeOffset?>().FirstOrDefault(),
+            o.SubmittedAt, o.ReviewBy, o.DecidedAt, o.MediaKind, o.PreviewFileId is not null, o.ChannelTitle, o.CreatedAt)).ToList();
+    }
+
+    private static async Task<OrderDetail> DetailAsync(SponsorBotDbContext db, BotProfiles profiles, AdOrder order,
+        CancellationToken ct)
+    {
+        var row = (await RowsAsync(db, [order], ct))[0];
+        var profile = await profiles.GetAsync(order.BotId, ct);
+        var bot = await db.Bots.AsNoTracking().Where(b => b.Id == order.BotId).Select(b => new { b.Name, b.Id }).SingleAsync(ct);
+        var hasPhoto = await db.BotPhotos.AnyAsync(p => p.BotId == order.BotId, ct);
+        var ids = order.SlotIds;
+        var starts = await db.AdSlots.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.StartsAt, ct);
+        var states = await db.AdBookings.AsNoTracking().Where(b => b.OrderId == order.Id && b.ReleasedAt == null)
+            .ToDictionaryAsync(b => b.SlotId, b => b.State, ct);
+        var decidedBy = order.DecidedBy is { } by
+            ? await db.PanelUsers.Where(u => u.Id == by).Select(u => u.Name).SingleOrDefaultAsync(ct)
+            : null;
+        // A post runs in the card's channel: the preview says so.
+        var card = await db.RateCards.AsNoTracking().Where(c => c.Id == order.RateCardId)
+            .Select(c => new { c.ChannelId, c.ChatTitle }).SingleOrDefaultAsync(ct);
+        var channel = card?.ChannelId is { } channelId
+            ? await db.Channels.AsNoTracking().Where(c => c.Id == channelId).Select(c => new { c.Id, c.Title, c.HasPhoto }).SingleOrDefaultAsync(ct)
+            : null;
+        return new OrderDetail(row, order.Text, TelegramEntities.ToHtml(order.Text, order.Entities), order.Link,
+            profile.Text(MessageTexts.AdsLinkButton), order.ChannelChatId, order.ChannelUsername,
+            profile.Text(MessageTexts.Gate, ("first_name", ""), ("title", "…"), ("count", 1)),
+            profile.Text(MessageTexts.JoinButton, ("channel", order.ChannelTitle ?? "their channel")),
+            OrderRules.ReadAnswers(order.Answers),
+            ids.Where(starts.ContainsKey).Select(id => new OrderSlot(id, starts[id], states.TryGetValue(id, out var s) ? s : null))
+                .OrderBy(s => s.StartsAt).ToList(),
+            order.RejectReason, decidedBy, order.ClosedAt, bot.Name, hasPhoto,
+            order.Kind == AdKind.ChannelPost ? channel?.Id : null,
+            order.Kind == AdKind.ChannelPost ? channel?.Title ?? card?.ChatTitle : null,
+            order.Kind == AdKind.ChannelPost && channel?.HasPhoto == true);
+    }
+
+    /// <summary>A still of the ad's picture (the photo, or the video's thumbnail), fetched from Telegram once and kept.</summary>
+    private static async Task<IResult> MediaAsync(Guid id, SponsorBotDbContext db, BotDirectory directory, TelegramApi api,
+        TimeProvider clock, HttpContext http, ILoggerFactory logs, CancellationToken ct)
+    {
+        var cached = await db.AdOrderMedia.AsNoTracking().SingleOrDefaultAsync(m => m.OrderId == id, ct);
+        if (cached is null)
+        {
+            var order = await db.AdOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, ct);
+            if (order?.PreviewFileId is not { } fileId || await directory.GetAsync(order.BotId, ct) is not { } bot) return Results.NotFound();
+            try
+            {
+                var file = await api.GetFileAsync(bot.Token, fileId, ct);
+                if (file.FilePath is null) return Results.NotFound();
+                var bytes = await api.DownloadFileAsync(bot.Token, file.FilePath, MaxPreviewBytes, ct);
+                var type = Path.GetExtension(file.FilePath).ToLowerInvariant() switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg",
+                };
+                cached = new AdOrderMedia { OrderId = id, Data = bytes, ContentType = type, FetchedAt = clock.GetUtcNow() };
+                db.AdOrderMedia.Add(cached);
+                await db.SaveChangesAsync(ct);
+            }
+            catch (TelegramException ex)
+            {
+                logs.CreateLogger("AdOrders").LogInformation("Order {Id}: its picture couldn't be fetched: {Error}", id, ex.Description);
+                return Results.NotFound();
+            }
+            catch (DbUpdateException)
+            {
+                // Two requests fetched it at once: the other one kept it.
+            }
+        }
+        if (cached is null) return Results.NotFound();
+        http.Response.Headers.CacheControl = "private, max-age=3600";
+        return Results.File(cached.Data, cached.ContentType);
+    }
+
+    /// <summary>
+    /// The times an order could move to: every future slot of its card with room (the owner isn't held to the lead
+    /// time or the horizon), and the ones it holds now.
+    /// </summary>
+    private static async Task<IResult> SlotOptionsAsync(Guid id, SponsorBotDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var order = await db.AdOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, ct);
+        if (order is null) return NotFound();
+        var now = clock.GetUtcNow();
+        var held = await db.AdBookings.Where(b => b.OrderId == id && b.ReleasedAt == null).Select(b => b.SlotId).ToListAsync(ct);
+        var cardId = order.RateCardId;
+        var slots = await db.AdSlots.AsNoTracking()
+            .Where(s => !s.Removed && s.StartsAt > now && s.RateCardIds.Contains(cardId) && (s.Taken < s.Capacity || held.Contains(s.Id)))
+            .OrderBy(s => s.StartsAt).Take(400).ToListAsync(ct);
+        var first = slots.FirstOrDefault()?.StartsAt ?? now;
+        var last = slots.LastOrDefault()?.StartsAt ?? now;
+        var blocks = await db.AdBlocks.AsNoTracking().Where(b => b.EndsAt > first && b.StartsAt <= last).ToListAsync(ct);
+        return Results.Ok(slots.Where(s => held.Contains(s.Id) || !blocks.Any(b => b.Covers(s.StartsAt)))
+            .Select(s => new SlotOption(s.Id, s.StartsAt, s.Capacity, s.Taken, held.Contains(s.Id))).ToList());
+    }
+
+    /// <summary>Loads the order, runs the decision, audits it, saves, wakes the bot's sender, and answers with the order.</summary>
+    private static Task<IResult> Act(Guid id, SponsorBotDbContext db, BotProfiles profiles, Outbox outbox, HttpContext http,
+        TimeProvider clock, string action, Func<AdOrder, Task> run, CancellationToken ct) => BotsEndpoints.Run(async () =>
+    {
+        var order = await db.AdOrders.SingleOrDefaultAsync(o => o.Id == id && o.Status != OrderStatus.Draft, ct);
+        if (order is null) return NotFound();
+        await run(order);
+        Audit.Add(db, http, clock, action, target: order.Id.ToString(),
+            data: new { order.Number, order.Status, order.SlotCount, order.Total, order.RejectReason });
+        await db.SaveChangesAsync(ct);
+        await outbox.FlushAsync(ct);
+        return Results.Ok(await DetailAsync(db, profiles, order, ct));
+    });
+
+    private static IResult NotFound() => ApiResults.Error(404, "not_found", "That order doesn't exist any more.");
+}

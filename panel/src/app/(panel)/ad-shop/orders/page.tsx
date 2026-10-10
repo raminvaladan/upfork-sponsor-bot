@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/shell/planned-page";
+import { OrdersView } from "@/components/ad-shop/orders-view";
 
 export const metadata: Metadata = { title: "Orders" };
 
 export default function Page() {
-  return <PlannedPage />;
+  return <OrdersView />;
 }

@@ -194,6 +194,217 @@ namespace SponsorBot.Data.Migrations
                     b.ToTable("ad_bookings", (string)null);
                 });
 
+            modelBuilder.Entity("SponsorBot.Core.AdShop.AdOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answers")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("answers");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<string>("CardName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("card_name");
+
+                    b.Property<long?>("ChannelChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("channel_chat_id");
+
+                    b.Property<string>("ChannelTitle")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("channel_title");
+
+                    b.Property<string>("ChannelUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("channel_username");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Entities")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("entities");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("link");
+
+                    b.Property<string>("MediaFileId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("media_file_id");
+
+                    b.Property<string>("MediaKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("media_kind");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Number"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<long>("Number"), 1001L, null, null, null, null, null);
+
+                    b.Property<string>("PreviewFileId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("preview_file_id");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("price");
+
+                    b.Property<Guid>("RateCardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rate_card_id");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reject_reason");
+
+                    b.Property<DateTimeOffset?>("ReviewBy")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_by");
+
+                    b.Property<int>("SlotCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("slot_count");
+
+                    b.PrimitiveCollection<Guid[]>("SlotIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("slot_ids");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Step")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("step");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("total");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("user_name");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ad_orders");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ad_orders_number");
+
+                    b.HasIndex("RateCardId")
+                        .HasDatabaseName("ix_ad_orders_rate_card_id");
+
+                    b.HasIndex("BotId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ad_orders_bot_id_user_id")
+                        .HasFilter("status = 'Draft'");
+
+                    b.HasIndex("Status", "ReviewBy")
+                        .HasDatabaseName("ix_ad_orders_status_review_by");
+
+                    b.HasIndex("BotId", "UserId", "CreatedAt")
+                        .HasDatabaseName("ix_ad_orders_bot_id_user_id_created_at");
+
+                    b.ToTable("ad_orders", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.AdShop.AdOrderMedia", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.HasKey("OrderId")
+                        .HasName("pk_ad_order_media");
+
+                    b.ToTable("ad_order_media", (string)null);
+                });
+
             modelBuilder.Entity("SponsorBot.Core.AdShop.AdSlot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1827,6 +2038,12 @@ namespace SponsorBot.Data.Migrations
 
             modelBuilder.Entity("SponsorBot.Core.AdShop.AdBooking", b =>
                 {
+                    b.HasOne("SponsorBot.Core.AdShop.AdOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ad_bookings_ad_orders_order_id");
+
                     b.HasOne("SponsorBot.Core.AdShop.RateCard", null)
                         .WithMany()
                         .HasForeignKey("RateCardId")
@@ -1840,6 +2057,33 @@ namespace SponsorBot.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ad_bookings_ad_slots_slot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.AdShop.AdOrder", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ad_orders_bots_bot_id");
+
+                    b.HasOne("SponsorBot.Core.AdShop.RateCard", null)
+                        .WithMany()
+                        .HasForeignKey("RateCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ad_orders_rate_cards_rate_card_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.AdShop.AdOrderMedia", b =>
+                {
+                    b.HasOne("SponsorBot.Core.AdShop.AdOrder", null)
+                        .WithOne()
+                        .HasForeignKey("SponsorBot.Core.AdShop.AdOrderMedia", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ad_order_media_ad_orders_order_id");
                 });
 
             modelBuilder.Entity("SponsorBot.Core.AdShop.AdSlot", b =>

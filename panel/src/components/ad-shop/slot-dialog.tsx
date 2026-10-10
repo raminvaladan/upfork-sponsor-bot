@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarClock, Repeat, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Repeat, RotateCcw, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -153,7 +154,13 @@ export function SlotDialog({
                       <Badge tone={stateTones[booking.state]}>{stateLabels[booking.state]}</Badge>
                     </span>
                     <span className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">
-                      {booking.note ?? (booking.orderId ? "An advertiser’s order" : "")}
+                      {booking.orderId ? (
+                        <Link href={`/ad-shop/orders/${booking.orderId}`} className="inline-flex items-center gap-0.5 font-medium text-blue-text hover:underline">
+                          Order #{booking.orderNumber} <ArrowUpRight className="size-3" />
+                        </Link>
+                      ) : (
+                        booking.note
+                      )}
                       {booking.holdUntil && (
                         <span className="text-amber-text">
                           {booking.note || booking.orderId ? " · " : ""}held until {dateTime(booking.holdUntil, timeZone)} ({fromNow(booking.holdUntil)})

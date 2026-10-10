@@ -3,8 +3,9 @@ using SponsorBot.Host.Features.Queue;
 namespace SponsorBot.Host.Features.AdShop;
 
 /// <summary>
-/// Runs the calendar's chores on one worker (by lease): every half minute it releases holds that ran out, and every ten
-/// minutes it fills every weekly pattern up to the booking horizon, so the horizon moves forward with the days.
+/// Runs the ad shop's chores on one worker (by lease): every half minute orders nobody reviewed in time expire and holds
+/// that ran out are released, and every ten minutes every weekly pattern is filled up to the booking horizon, so the
+/// horizon moves forward with the days.
 /// </summary>
 public sealed class AdShopClock(IServiceScopeFactory scopes, LeaseStore leases, IConfiguration config, TimeProvider time,
     ILogger<AdShopClock> logger) : BackgroundService
@@ -48,6 +49,7 @@ public sealed class AdShopClock(IServiceScopeFactory scopes, LeaseStore leases, 
     public async Task<int> TickAsync(bool sync, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<AdCalendar>().TickAsync(sync, ct);
+        var expired = await scope.ServiceProvider.GetRequiredService<AdOrderService>().TickAsync(ct);
+        return expired + await scope.ServiceProvider.GetRequiredService<AdCalendar>().TickAsync(sync, ct);
     }
 }

@@ -23,6 +23,7 @@ import {
 import { navGroups, settingsItem, type NavItem } from "@/content/nav";
 import { roleLabels, useMe, useSignOut } from "@/lib/session";
 import { useCampaignAttention } from "@/lib/campaigns";
+import { useOrderAttention } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 function isActive(pathname: string, href: string) {
@@ -121,6 +122,7 @@ function UserMenu() {
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: attention } = useCampaignAttention();
+  const { data: orders } = useOrderAttention();
   const pathname = usePathname();
   const { data: me } = useMe();
 
@@ -147,7 +149,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     item={item}
                     active={isActive(pathname, item.href)}
                     onNavigate={onNavigate}
-                    badge={item.href === "/campaigns" ? attention?.count : undefined}
+                    badge={item.href === "/campaigns" ? attention?.count : item.href === "/ad-shop/orders" ? orders?.review : undefined}
                   />
                 </li>
               ))}

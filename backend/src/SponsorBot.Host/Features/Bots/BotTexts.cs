@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace SponsorBot.Host.Features.Bots;
 
 /// <summary>
@@ -10,7 +8,7 @@ namespace SponsorBot.Host.Features.Bots;
 public static class BotTexts
 {
     /// <summary>Escapes text for Telegram's HTML parse mode.</summary>
-    public static string H(string? text) => WebUtility.HtmlEncode(text ?? "");
+    public static string H(string? text) => SponsorBot.Core.Bots.MessageTexts.Escape(text);
 
     public static string UploaderHelp(string botUsername) => $"""
         <b>You can upload to @{H(botUsername)}.</b>

@@ -17,7 +17,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 5     | Sponsor campaigns: caps, attribution, watchdog, sponsor reports          | Done  | `ab68840` |
 | 6     | Ad shop 1: rate cards and the availability calendar                      | Done  | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
-| 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `PHASE8`  |
+| 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
 | 9     | Statistics                                                               | Next  |           |
 | 10    | Users, broadcasts and channel posts                                      |       |           |
 | 11    | Team and security                                                        |       |           |

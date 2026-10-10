@@ -16,7 +16,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 5     | Sponsor campaigns                                 | Done, **not tested live** | `ab68840` |
 | 6     | Ad shop 1: rate cards and the calendar            | Done, **not tested live** | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
-| 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `PHASE8` |
+| 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
 | 9     | Statistics                                        | **Next**                 |           |
 | 10–12 | Users and broadcasts, team and security, scale and ship | To do              |           |
 

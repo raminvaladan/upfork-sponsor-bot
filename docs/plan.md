@@ -18,7 +18,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 6     | Ad shop 1: rate cards and the availability calendar                      | Done  | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
-| 9     | Statistics                                                               | Done  | (this commit) |
+| 9     | Statistics                                                               | Done  | `4c8b408` |
 | 10    | Users, broadcasts and channel posts                                      | Next  |           |
 | 11    | Team and security                                                        |       |           |
 | 12    | Scale and ship                                                           |       |           |
@@ -734,7 +734,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   - an hour × weekday heatmap.
 - CSV export from every table.
 
-**Done 2026-10-10.** What phase 9 delivered, and where it differs from the list above:
+**Done 2026-10-10 (`4c8b408`).** What phase 9 delivered, and where it differs from the list above:
 
 - **Events, written with the update that caused them.** A new `stat_events` table gets one row per thing that happened:
   a start, a new person (with the source tag of the link that brought them), a person active this hour, a content link

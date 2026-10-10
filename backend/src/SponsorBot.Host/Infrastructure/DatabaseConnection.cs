@@ -8,7 +8,10 @@ namespace SponsorBot.Host.Infrastructure;
 /// <item>at most 50 connections a process, so an api and a worker stay well inside PostgreSQL's limit (docker compose
 /// raises it to 200);</item>
 /// <item>statements prepared once they repeat, which spares PostgreSQL parsing and planning the same queries all day
-/// (about a third of its CPU under load).</item>
+/// (about a third of its CPU under load);</item>
+/// <item>no GSS (Kerberos) encryption: Npgsql tries it on every new connection otherwise, and in the Docker image, which
+/// has no Kerberos library, .NET then writes "Error: libgssapi_krb5.so.2: cannot open shared object file" to the log
+/// whenever a process starts. Sponsor Bot signs in to PostgreSQL with a password.</item>
 /// </list>
 /// </summary>
 public static class DatabaseConnection
@@ -22,6 +25,7 @@ public static class DatabaseConnection
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         if (!Mentions(connectionString, "Pool Size")) builder.MaxPoolSize = MaxPoolSize;
         if (!Mentions(connectionString, "Auto Prepare")) builder.MaxAutoPrepare = MaxAutoPrepare;
+        if (!Mentions(connectionString, "Gss Encryption Mode")) builder.GssEncryptionMode = GssEncryptionMode.Disable;
         return given.ConnectionString == builder.ConnectionString ? connectionString : builder.ConnectionString;
     }
 

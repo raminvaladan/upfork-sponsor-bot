@@ -15,7 +15,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 4     | Channels and the forced-join gate                 | Done, **not tested live** | `99e4914` |
 | 5     | Sponsor campaigns                                 | Done, **not tested live** | `ab68840` |
 | 6     | Ad shop 1: rate cards and the calendar            | Done, **not tested live** | `f71243f` |
-| 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** |          |
+| 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads      | **Next**                 |           |
 | 9–12  | Statistics, users and broadcasts, team and security, scale and ship | To do |   |
 

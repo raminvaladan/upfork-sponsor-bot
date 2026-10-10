@@ -97,6 +97,15 @@ fi
 mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "$mem_mb" -ge 1800 ] || warn "This server has ${mem_mb} MB of memory; 2 GB is the minimum, 4 GB is comfortable."
 
+# Caddy needs 80 and 443 (our own Caddy, from an earlier run, listens through docker-proxy).
+holders=$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' | grep -v docker-proxy \
+  | sed -nE 's/.*users:\(\("([^"]+)".*/\1/p' | sort -u | paste -sd, - || true)
+if [ -n "$holders" ]; then
+  warn "Caddy needs ports 80 and 443, but $holders already listens there, so the panel won't start."
+  warn "Stop it first (for example: systemctl disable --now $(printf '%s' "$holders" | cut -d, -f1))."
+  confirm "Continue anyway?" || exit 1
+fi
+
 # ── Docker ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then

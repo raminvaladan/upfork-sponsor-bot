@@ -28,7 +28,8 @@ bash install.sh --domain panel.example.com
 
 The installer:
 
-- checks that the server can reach Telegram, that the domain points at it and that it has enough memory;
+- checks that the server can reach Telegram, that the domain points at it, that it has enough memory and that no
+  other web server holds ports 80 and 443 (Caddy needs them: use a server that doesn't run a website already);
 - installs Docker if it isn't there (with Docker's official script);
 - writes `deploy/.env` with your domain and a new random database password (keep this file: it's in the backups'
   restore steps);

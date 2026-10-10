@@ -35,7 +35,8 @@ if [ -n "$ZIP" ]; then
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   unzip -q "$ZIP" -d "$work"
-  source_dir=$(find "$work" -mindepth 1 -maxdepth 2 -name docker-compose.yml -path '*/deploy/*' -printf '%h\n' | head -n1)
+  # sponsor-bot/deploy/docker-compose.yml in a release, deploy/docker-compose.yml if it was zipped without the folder.
+  source_dir=$(find "$work" -mindepth 2 -maxdepth 3 -name docker-compose.yml -path '*/deploy/*' -printf '%h\n' | head -n1)
   [ -n "$source_dir" ] || fail "That ZIP isn't a Sponsor Bot release (no deploy/docker-compose.yml in it)."
   source_dir=$(dirname "$source_dir")
   # Everything is replaced except the settings and the backups (and git, if there is one).

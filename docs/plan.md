@@ -958,7 +958,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   processes, one database), and, at start-up in development, every channel the database knows. Before that, each
   restart made every demo channel "Gone" and paused the campaigns in them.
 - **Installing** ([install.md](install.md)): `install.sh` checks the server (Telegram reachable, the domain pointing
-  here, memory), installs Docker with its official script if needed, writes `deploy/.env` (the domain, a random
+  here, memory, ports 80 and 443 free), installs Docker with its official script if needed, writes `deploy/.env` (the domain, a random
   database password, the proxy, the backup times), opens 80 and 443 in ufw, builds and starts everything and waits for
   the api. `update.sh <release.zip>` backs up first, puts the new files in place keeping `.env` and the backups,
   rebuilds and restarts. The guide covers DNS, the install, first sign-in and two-step, BotFather, making the bot a
@@ -974,17 +974,29 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   dark at 1440×900, two phone shots) and a 40-second tour, `sponsor-bot-tour.mp4` (1440×900, 1.9 MB), both made with
   headless Chrome; the video converted with ffmpeg. `LISTING.md` has every field for upfork.dev and the description.
 - **Live**: with the real Telegram (VPN on), version 1.0.0 ran against the two real test bots: both reachable, each
-  with its sender and poller alive, no errors. **Docker**: the release was unzipped on a fresh Ubuntu 24.04 (a
-  disposable WSL distro) and `install.sh` run there: it installed Docker with the official script and wrote the
-  settings, then stopped at `docker compose`, because `.env.example` had come out of the ZIP with Windows line endings
-  (Git for Windows) and the empty password line read as filled. Fixed twice over: the release forces LF (and checks),
-  and the installer strips `\r` from `.env`. The re-run, which builds the images and starts the stack, couldn't happen
-  in this session: WSL's service hung (it needs an administrator or a restart).
+  with its sender and poller alive, no errors.
+- **Docker, on a real server**: the release was installed on the UpFork server (Ubuntu 24.04, 6 cores, in France)
+  for a temporary `sponsorbot-test.upfork.dev` behind Cloudflare, then removed. UpFork's nginx holds port 443 there, so
+  Caddy served plain HTTP on 127.0.0.1 behind it (a compose override named in `.env`'s `COMPOSE_FILE`), Docker ran
+  capped at 3 cores and 6 GB, and the installer's ufw step was only written down; the rest was the buyer's steps.
+  `install.sh` installed Docker, built the images and started everything in 3 minutes. Through Cloudflare: the health
+  check, the sign-in page and its headers; first-run setup; the worker reporting in; a backup, also in Settings →
+  Backups; [backups.md](backups.md)'s restore after every volume was deleted (the session from before came back signed
+  in); and two runs of `update.sh`, one with a code change (56 s, only the api and the worker restarted, still signed
+  in). The api took the visitor's address from Caddy's `X-Forwarded-For`, and set the session cookie `Secure` when
+  told the connection was HTTPS. UpFork answered every check meanwhile (its origin in 0.21 s at most), and afterwards
+  the server matched a snapshot taken before: packages, firewall, kernel modules, network and files.
+- **What the installs found and fixed**: `update.sh` looked for the release one folder too shallow in its ZIP, so
+  every update stopped with "That ZIP isn't a Sponsor Bot release" (`b13afde`, which also makes `install.sh` warn
+  when another web server holds 80 and 443); Npgsql's GSS encryption attempt wrote
+  `Error: libgssapi_krb5.so.2: cannot open shared object file` to the log at every start (turned off, `401e721`);
+  and, in a WSL distro first, `.env.example` came out of the ZIP with Windows line endings, so the empty password
+  line read as filled (the release forces LF and checks; the installer strips `\r` from `.env`).
 - **Checks.** 353 backend tests (one new: a bot sends to several chats at once and each chat's messages stay in order;
   the other tests keep one at a time); the panel passes `tsc`, ESLint and `next build` (23 pages, no UI kit).
 - **Not done here:** the live end-to-end test with a second Telegram account, the test channel and a Nile payment
-  needs Ramin (handoff); the Docker images haven't been built yet (the re-run above), and a real server with a real
-  domain, HTTPS certificate and webhooks hasn't been used yet.
+  needs Ramin (handoff); Caddy getting its own Let's Encrypt certificate and Telegram's webhooks reaching the server
+  weren't part of the server test (Caddy sat behind UpFork's nginx, and no bot was connected).
 
 ## After the plan
 

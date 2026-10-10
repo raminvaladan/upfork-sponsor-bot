@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the tenth session: the plan is done)
+## State on 2026-10-10 (the plan is done, and the release installed on a real server)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -21,6 +21,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
 | 11    | Team and security                                 | Done                     | `0c3e538` |
 | 12    | Scale and ship                                    | Done, smoke-tested live  | `7eecc9f` |
+| —     | Real-server install: update.sh, ports, GSS log fixes | Done, installed on a server | `b13afde`, `401e721` |
 
 The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next build`. The release is
 `dist/sponsor-bot-1.0.0.zip` (`bash scripts/release.sh`), not yet listed on upfork.dev.
@@ -94,8 +95,10 @@ All 13 phases are built. What's left is outside the plan, and mostly Ramin's:
 
 1. **The live end-to-end test** with a second Telegram account, the test channel and a Nile payment ("Not done yet"
    below lists every step). Only the bots' connection was checked live in phase 12.
-2. **A real server**: install the release on a VPS outside Iran with a real domain, so HTTPS, webhooks and the backup
-   service run where they will for buyers (docs/install.md is the script for it).
+2. **Caddy's certificate and the webhooks on a server of their own.** The release was installed and checked on the
+   UpFork server (plan.md, phase 12: install, setup, worker, backup, restore, update), but there Caddy sat behind
+   UpFork's nginx and no bot was connected. A VPS outside Iran where Caddy holds 80 and 443 itself would show the Let's
+   Encrypt certificate and Telegram's webhooks; item 1 can run on it.
 3. **Listing it on upfork.dev** with `LISTING.md`, the ZIP, the screenshots and the video in `dist/`; the name and the
    price are still open.
 4. The ideas in plan.md's "After the plan".
@@ -113,7 +116,7 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say which
 
 ### What phase 12 needed to know (kept for reference)
 
-- **Docker has never run** the setup, and phase 11 added to it: the `backup` service (the postgres image running
+- **Docker hadn't run** the setup yet (it has since, on the UpFork server: all of this passed), and phase 11 added to it: the `backup` service (the postgres image running
   `deploy/backup.sh`, which relies on BusyBox `date -d HH:MM` for its daily wait), Caddy's `?` header defaults, and the
   backup settings in `.env.example`. On the server: `docker compose run --rm backup once`, check Settings → Backups,
   then rehearse [backups.md](backups.md)'s restore once on a scratch copy.
@@ -121,7 +124,7 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say which
   say where backups go. The release ZIP must leave out `deploy/backups` and any `data/keys`.
 - **Client addresses behind Caddy.** The join limit and the "who" of every audit entry and session use the client's
   address: check that `Http__TrustProxy` makes `RemoteIpAddress` the visitor's, not Caddy's, or every visitor shares
-  one join limit.
+  one join limit. (Checked on the server: the audit log recorded the address Caddy forwarded.)
 - **Rate limits** are per user or address: 600 API calls a minute by default (`RateLimits:ApiPerMinute`). Telegram's
   webhooks (`/tg/...`) aren't limited, so the load test isn't affected; a panel left open polls a few endpoints every
   5 to 30 seconds, far below it.
@@ -232,17 +235,11 @@ Things that work as built but that a later phase, or a decision, may change:
     in. Leave the channel: "Left again" goes to 1.
 - **Rotate the two test tokens.** Both appeared in a dev log before `d19801f`. Ramin should `/revoke` them in
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
-- **Docker images have never been built, and the stack has never run.** Phase 12's first run of `install.sh` on a
-  fresh Ubuntu 24.04 (the WSL distro `sponsorbot-test`, root without a password, Docker now installed there) installed
-  Docker and wrote `deploy/.env`, then stopped on a bug since fixed (CRLF in the `.env`). The re-run was blocked by
-  WSL's service hanging: after `wsl --shutdown` from an administrator terminal (or a restart), run in that distro as
-  root: unzip `dist/sponsor-bot-1.0.0.zip` into `/root`, `bash install.sh --domain panel.localhost --yes` (Caddy gives
-  `.localhost` a certificate of its own), then check through Caddy with
-  `curl -sk --resolve panel.localhost:443:127.0.0.1 https://panel.localhost/api/health`, run the first-run setup with
-  a POST to `/api/setup`, see `/api/system/status` report the worker, `docker compose run --rm backup once`, and
-  `bash update.sh /root/sponsor-bot-1.0.0.zip`. Then the same on a real VPS with a real domain, where webhooks and
-  Let's Encrypt get tested too. Remove the distro afterwards with `wsl --unregister sponsorbot-test` if it's not
-  needed.
+- **The server test is done and gone.** On 2026-10-10 the release ran on the UpFork server under
+  `sponsorbot-test.upfork.dev` (plan.md, phase 12), and was then removed: the DNS record, the nginx file, Docker with
+  its firewall rules, and the test's folders; the server was compared with a snapshot taken before. Still on this
+  laptop: the WSL distro `sponsorbot-test` (Docker installed, image downloads half done through the VPN, which was too
+  slow for it). Remove it with `wsl --unregister sponsorbot-test` if it's not needed.
 - **Phase 7's conversation hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): put a card on
   sale for @Upfork_sponser_bot with a slot, then from a second account send `/ads`, order it through every step with a
   photo, send it, and approve or reject it in the panel; check `/orders` and the menu.
@@ -406,6 +403,16 @@ repo's `.claude/launch.json` (feat/next).
   `tr -cd '\r' | wc -c`.
 - **WSL as a Docker test bench**: `wsl --install Ubuntu-24.04 --name sponsorbot-test --no-launch` gives a distro where
   `-u root` needs no password (the everyday Ubuntu needs one); `get.docker.com` installs Docker there. WSL's service
-  wedged once after heavy use (`wsl --shutdown` hung, needs an administrator or a restart).
+  wedged once after heavy use (`wsl --shutdown` hung, needs an administrator or a restart). Image downloads through
+  the VPN (~100 KB/s, long downloads cut off) made it impractical for building.
+- **Testing on a server that already runs something** (how the UpFork server stayed untouched): Docker publishes ports
+  past ufw, so `/etc/docker/daemon.json` had `"ip": "127.0.0.1"` before Docker's first start; `"cgroup-parent"` plus a
+  `Slice=` drop-in for docker and containerd put dockerd, the containers and the image builds in one capped slice
+  (`CPUQuota=300%`, `MemoryMax=6G`); `COMPOSE_FILE=docker-compose.yml:<override>` in `deploy/.env` adds an override
+  to every compose command and survives `update.sh` (a `docker-compose.override.yml` in `deploy/` would not: the
+  update replaces the folder); a `ufw` stand-in early on `PATH` kept the installer's `ufw allow`; and
+  `NEEDRESTART_SUSPEND=1` kept apt from restarting services. Purging Docker leaves its iptables chains, empty `nat`
+  and `raw` tables, `docker0`, `ip_forward=1`, `/run/runc` and the `docker` group: remove them by hand and compare with
+  a snapshot taken before.
 - **Live latency:** a cold TLS connection to Telegram costs ~2.5 s through the VPN. Senders warm up with `getMe`, and
   connections stay open for 15 minutes.

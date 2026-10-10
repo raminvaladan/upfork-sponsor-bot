@@ -32,6 +32,7 @@ public static partial class MessageTexts
     public const string TimedNote = "timed_note";
     public const string Regate = "regate";
     public const string RegateRemoved = "regate_removed";
+    public const string Banned = "banned";
 
     // The ad shop: what advertisers read while they order, and what they hear back.
     public const string AdsIntro = "ads_intro";
@@ -131,6 +132,8 @@ public static partial class MessageTexts
             TextFormat.Html, 4096,
             "You left <b>{channel}</b>, so the files you got from @{bot} were removed. Join again, then open the post’s link once more.",
             ["first_name", "channel", "bot"]),
+        new(Banned, "Banned", "The only answer someone you banned gets, when they start the bot.", TextFormat.Html, 4096,
+            "Sorry, you can’t use this bot.", ["first_name", "bot"]),
 
         new(AdsIntro, "Ad shop", "Above the rate cards, on /ads.", TextFormat.Html, 4096,
             "📣 <b>Advertise with @{bot}</b>\n\nPick what you’d like to book. Prices are in USDT.", ["first_name", "bot"]),

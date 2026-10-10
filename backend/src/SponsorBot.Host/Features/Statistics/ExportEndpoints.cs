@@ -104,12 +104,13 @@ public static class ExportEndpoints
                                    orderby u.FirstSeenAt descending
                                    select new { User = u, Bot = b.Username }).ToListAsync(ct);
                 csv.Row("Telegram id", "First name", "Last name", "Username", "Language", "Premium", "Bot", "First seen",
-                    "Last seen", "Came from", "Starts", "Blocked the bot");
+                    "Last seen", "Came from", "Starts", "Blocked the bot", "Banned", "Ban reason");
                 foreach (var row in users)
                 {
                     var u = row.User;
                     csv.Row(u.UserId, u.FirstName, u.LastName, u.Username, u.LanguageCode,
-                        u.IsPremium, row.Bot, u.FirstSeenAt, u.LastSeenAt, u.FirstSource, u.Starts, u.BlockedAt);
+                        u.IsPremium, row.Bot, u.FirstSeenAt, u.LastSeenAt, u.FirstSource, u.Starts, u.BlockedAt, u.BannedAt,
+                        u.BanReason);
                 }
                 return users.Count;
             })).RequireAuthorization(WorkspaceEndpoints.ManagePolicy);

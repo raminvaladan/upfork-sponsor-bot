@@ -15,6 +15,7 @@ using SponsorBot.Host.Features.Account;
 using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Auth;
 using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Broadcasts;
 using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
@@ -23,6 +24,7 @@ using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Setup;
 using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Host.Features.System;
+using SponsorBot.Host.Features.Users;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
@@ -158,6 +160,9 @@ builder.Services.AddSingleton<AdShopRunner>();
 builder.Services.AddScoped<StatsLog>();
 builder.Services.AddScoped<StatisticsQuery>();
 builder.Services.AddSingleton<StatsRollup>();
+builder.Services.AddScoped<BroadcastService>();
+builder.Services.AddScoped<ChannelPostService>();
+builder.Services.AddSingleton<BroadcastRunner>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -174,6 +179,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService(services => services.GetRequiredService<AdShopClock>());
     builder.Services.AddHostedService(services => services.GetRequiredService<AdShopRunner>());
     builder.Services.AddHostedService(services => services.GetRequiredService<StatsRollup>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<BroadcastRunner>());
 }
 
 var app = builder.Build();
@@ -231,6 +237,9 @@ if (role.ServesApi())
     api.MapAdPayments();
     api.MapStatistics();
     api.MapExports();
+    api.MapUsers();
+    api.MapBroadcasts();
+    api.MapChannelPosts();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

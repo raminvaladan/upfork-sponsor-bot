@@ -19,8 +19,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
 | 9     | Statistics                                                               | Done  | `4c8b408` |
-| 10    | Users, broadcasts and channel posts                                      | Next  |           |
-| 11    | Team and security                                                        |       |           |
+| 10    | Users, broadcasts and channel posts                                      | Done  | (this commit) |
+| 11    | Team and security                                                        | Next  |           |
 | 12    | Scale and ship                                                           |       |           |
 
 ## What the product does
@@ -793,6 +793,65 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - Broadcasts: compose with text, media and buttons, preview, then send to everyone or a segment through a throttled
   queue that yields to gate replies. Live progress, pause, cancel and schedule.
 - Channel posts: publish a post with the *Watch* button to one of the owner's channels, now or on a schedule.
+
+**Done 2026-10-10.** What phase 10 delivered, and where it differs from the list above:
+
+- **Users** (`/users`, for all bots or the one in the top bar): search by name, @username or Telegram id; All, New this
+  week, Active this week, Blocked and Banned, each with its count; newest, last seen or by name; 50 a page; every row
+  opens the person. The bot page's "Newest people" rows open them too, and the people CSV (phase 9) gained the ban.
+- **A person's profile** (`/users/<bot>/<id>`): name, @username, Telegram id (copy), language and Premium; content
+  taken, gates passed and channels joined through them, sponsor joins, days around, starts; the last 30 days as a
+  strip; where they came from (the link's tag, an untagged link, the ad shop, no link), first and last seen, the other
+  bots they use (each linking to its own profile); what they took, which channels they joined (through the gate or a
+  sponsor's link, and whether they left again), and their ad orders. **Ban** (with a reason only the team sees, here
+  or in every bot they use) and **Unban**; a banned person's /start gets only the new editable "Banned" text (on the
+  Messages page), anything else gets nothing, a tap on a button is answered without a word, and broadcasts leave them
+  out. **Message** sends them one formatted message now ({first_name} filled in), refused if they blocked the bot.
+  Bans and messages are audited.
+- **Broadcasts** (`/broadcasts`): drafts, scheduled, going out and sent, each with its reach. The composer: a name, the
+  bots (each person hears it once, through the first bot they use), who gets it (everyone, or new in the last N days,
+  active in the last N days, away for N+ days, came from source tags or untagged links, took a given content,
+  speaking given languages, Telegram Premium; never anyone who blocked the bot or is banned), with the count right
+  now and per bot; the message in Telegram's HTML with {first_name} (filled per person and escaped), a picture, MP4
+  video or GIF (dropped or picked, 10 or 20 MB), up to six link buttons, silent and protected options and a speed
+  (5 to 25 a second per bot). The preview on the right is the message as people see it. **Send a test** to one
+  person (searched), **schedule** for a time, or **send now** (after a confirm showing the count). Scheduled ones can
+  be changed or unscheduled until their time.
+- **How a broadcast goes out** (`BroadcastService`, `BroadcastRunner` once a second on one worker): its audience is
+  worked out when it starts and stored per person (`broadcast_recipients`); each second every bot is handed its next
+  few people (up to its speed, never more than three seconds' worth waiting in the send queue), at broadcast
+  priority. The sender now takes at most 10 broadcast messages in a batch, so a reply to someone using the bot waits
+  behind 10 at most. What the queue did is read back into each person's state (sent, blocked the bot, failed, skipped
+  because they blocked or were banned since, cancelled) and the broadcast's counts. **Pause** holds what's already
+  queued (a new `Held` state in the outbox) and queues nothing new; **resume** releases it; **cancel** drops what's
+  queued (`Cancelled`) and everyone not reached yet. A picture or video is uploaded with the first message through
+  each bot and the rest use the file id Telegram gave back; three failures in a row pause it with Telegram's reason.
+  A scheduled broadcast whose bots aren't running waits paused, with the reason. Recipients are claimed with
+  `SKIP LOCKED` and counts are added in SQL, so two ticks at once can't send twice or lose a number. The live view
+  shows reached of audience, the bar by outcome, time left at its pace, per-bot progress, and Pause, Resume, Cancel,
+  Duplicate and Delete.
+- **Ad shop broadcasts** (phase 8) now run as broadcasts: they show on the Broadcasts page with their order, can be
+  followed, paused or cancelled there, and the order's run reads its reach from them. Ones started before keep the
+  old way until they finish.
+- **Channel posts** (`/channel-posts`, and "Post it" on a content's page): pick the content, one of the bot's own
+  channels (each shown with what stops the bot posting there, if anything), the text (the content's title by
+  default), the button ("▶️ Watch" by default), the source tag on the link (the channel's username by default, so
+  Statistics show what the post brought), an optional cover picture, pin, silent, and now or a time. A scheduled post
+  can be changed or cancelled. At its time it's checked (the bot runs, may post there, the content is on), handed to
+  the bot's queue, then marked posted with its link and pinned if asked; a post that can't go out keeps trying for two
+  hours, then fails with the reason.
+- **Checks.** 302 backend tests (33 new): the broadcast and post rules, file ids from Telegram's answers, safe file
+  names; end to end through the fake Telegram: search and filters, a profile, bans (here and everywhere) and unbans,
+  a message; a broadcast's audience by segment, once per person across bots, names and buttons, done with its counts;
+  a few a second, pausing that holds the queue (during a Telegram slow-down), resuming, cancelling; a picture uploaded
+  once and sent by its file id; schedules, unscheduling and a stopped bot; a test; ad shop broadcasts on the page;
+  channel posts now with the Watch link and pin, scheduled then changed and cancelled, one that can't go out failing
+  after two hours, and a cover. The panel passes `tsc`, ESLint and `next build`, and was driven in headless Chrome at
+  1440 px light and dark and 390 px against the demo database: a broadcast written with a picture, a segment and a
+  button, sent to 4,814 people in about two minutes, followed live.
+- **Not done here:** per-post view counts (Telegram doesn't give bots those); broadcasts don't write statistics events
+  of their own (their numbers are on the broadcast); a channel post's picture is a cover only (the content itself
+  stays behind the gate); an ad's picture uploaded in one bot still can't be sent through another bot's broadcast.
 
 ### Phase 11: Team and security
 

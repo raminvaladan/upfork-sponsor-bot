@@ -1161,6 +1161,19 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("active_hour");
 
+                    b.Property<string>("BanReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ban_reason");
+
+                    b.Property<DateTimeOffset?>("BannedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("banned_at");
+
+                    b.Property<Guid?>("BannedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("banned_by");
+
                     b.Property<DateTimeOffset?>("BlockedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("blocked_at");
@@ -1217,6 +1230,356 @@ namespace SponsorBot.Data.Migrations
                         .HasDatabaseName("ix_bot_users_bot_id_last_seen_at");
 
                     b.ToTable("bot_users", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.Broadcast", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AdRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ad_run_id");
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("integer")
+                        .HasColumnName("audience");
+
+                    b.Property<int>("Blocked")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocked");
+
+                    b.PrimitiveCollection<Guid[]>("BotIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("bot_ids");
+
+                    b.Property<string>("Buttons")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("buttons");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("MediaKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("media_kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<long?>("OrderNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_number");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_at");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("problem");
+
+                    b.Property<bool>("Protect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("protect");
+
+                    b.Property<int>("Rate")
+                        .HasColumnType("integer")
+                        .HasColumnName("rate");
+
+                    b.Property<DateTimeOffset?>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_at");
+
+                    b.Property<string>("Segment")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("segment");
+
+                    b.Property<int>("Sent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent");
+
+                    b.Property<bool>("Silent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("silent");
+
+                    b.Property<int>("Skipped")
+                        .HasColumnType("integer")
+                        .HasColumnName("skipped");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_broadcasts");
+
+                    b.HasIndex("AdRunId")
+                        .HasDatabaseName("ix_broadcasts_ad_run_id")
+                        .HasFilter("ad_run_id IS NOT NULL");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_broadcasts_created_at");
+
+                    b.HasIndex("Status", "ScheduledAt")
+                        .HasDatabaseName("ix_broadcasts_status_scheduled_at");
+
+                    b.ToTable("broadcasts", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.BroadcastMedia", b =>
+                {
+                    b.Property<Guid>("BroadcastId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broadcast_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<string>("FileIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("file_ids");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("file_name");
+
+                    b.HasKey("BroadcastId")
+                        .HasName("pk_broadcast_media");
+
+                    b.ToTable("broadcast_media", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.BroadcastRecipient", b =>
+                {
+                    b.Property<Guid>("BroadcastId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broadcast_id");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset?>("DoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("done_at");
+
+                    b.Property<long?>("OutboxId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("outbox_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("BroadcastId", "BotId", "UserId")
+                        .HasName("pk_broadcast_recipients");
+
+                    b.HasIndex("BroadcastId", "UserId")
+                        .HasDatabaseName("ix_broadcast_recipients_broadcast_id_user_id");
+
+                    b.HasIndex("BroadcastId", "BotId", "State", "UserId")
+                        .HasDatabaseName("ix_broadcast_recipients_broadcast_id_bot_id_state_user_id");
+
+                    b.ToTable("broadcast_recipients", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.ChannelPost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<string>("ButtonText")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("button_text");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_id");
+
+                    b.Property<string>("ChatTitle")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("chat_title");
+
+                    b.Property<string>("ChatUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("chat_username");
+
+                    b.Property<Guid>("ContentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("content_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("MessageId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("message_id");
+
+                    b.Property<long?>("OutboxId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("outbox_id");
+
+                    b.Property<bool>("Pin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pin");
+
+                    b.Property<DateTimeOffset>("PostAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("post_at");
+
+                    b.Property<DateTimeOffset?>("PostedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("posted_at");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("problem");
+
+                    b.Property<bool>("Silent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("silent");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_posts");
+
+                    b.HasIndex("ChannelId")
+                        .HasDatabaseName("ix_channel_posts_channel_id");
+
+                    b.HasIndex("ContentId")
+                        .HasDatabaseName("ix_channel_posts_content_id");
+
+                    b.HasIndex("BotId", "PostAt")
+                        .HasDatabaseName("ix_channel_posts_bot_id_post_at");
+
+                    b.HasIndex("Status", "PostAt")
+                        .HasDatabaseName("ix_channel_posts_status_post_at");
+
+                    b.ToTable("channel_posts", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.ChannelPostMedia", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("file_name");
+
+                    b.HasKey("PostId")
+                        .HasName("pk_channel_post_media");
+
+                    b.ToTable("channel_post_media", (string)null);
                 });
 
             modelBuilder.Entity("SponsorBot.Core.Gating.BotSettings", b =>
@@ -2262,6 +2625,10 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("bot_id");
 
+                    b.Property<Guid?>("BroadcastId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broadcast_id");
+
                     b.Property<long>("ChatId")
                         .HasColumnType("bigint")
                         .HasColumnName("chat_id");
@@ -2324,6 +2691,10 @@ namespace SponsorBot.Data.Migrations
                     b.HasIndex("AdRunId", "Status")
                         .HasDatabaseName("ix_outbox_ad_run_id_status")
                         .HasFilter("ad_run_id IS NOT NULL");
+
+                    b.HasIndex("BroadcastId", "BotId", "Status")
+                        .HasDatabaseName("ix_outbox_broadcast_id_bot_id_status")
+                        .HasFilter("broadcast_id IS NOT NULL");
 
                     b.HasIndex("BotId", "Status", "Priority", "Id")
                         .HasDatabaseName("ix_outbox_bot_id_status_priority_id");
@@ -2576,6 +2947,69 @@ namespace SponsorBot.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_bot_users_bots_bot_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.Broadcast", b =>
+                {
+                    b.HasOne("SponsorBot.Core.AdShop.AdRun", null)
+                        .WithMany()
+                        .HasForeignKey("AdRunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_broadcasts_ad_runs_ad_run_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.BroadcastMedia", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Broadcasts.Broadcast", null)
+                        .WithOne()
+                        .HasForeignKey("SponsorBot.Core.Broadcasts.BroadcastMedia", "BroadcastId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_broadcast_media_broadcasts_broadcast_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.BroadcastRecipient", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Broadcasts.Broadcast", null)
+                        .WithMany()
+                        .HasForeignKey("BroadcastId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_broadcast_recipients_broadcasts_broadcast_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.ChannelPost", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Bots.Bot", null)
+                        .WithMany()
+                        .HasForeignKey("BotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_posts_bots_bot_id");
+
+                    b.HasOne("SponsorBot.Core.Gating.Channel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_posts_channels_channel_id");
+
+                    b.HasOne("SponsorBot.Core.Library.Content", null)
+                        .WithMany()
+                        .HasForeignKey("ContentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_posts_contents_content_id");
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Broadcasts.ChannelPostMedia", b =>
+                {
+                    b.HasOne("SponsorBot.Core.Broadcasts.ChannelPost", null)
+                        .WithOne()
+                        .HasForeignKey("SponsorBot.Core.Broadcasts.ChannelPostMedia", "PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_post_media_channel_posts_post_id");
                 });
 
             modelBuilder.Entity("SponsorBot.Core.Gating.BotSettings", b =>

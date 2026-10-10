@@ -341,13 +341,26 @@ public sealed class FakeTelegram : HttpMessageHandler
     {
         var message = new FakeSent(method, payload, Interlocked.Increment(ref _nextMessageId));
         bot.Sent.Enqueue(message);
-        return new JsonObject
+        var result = new JsonObject
         {
             ["message_id"] = message.MessageId,
             ["date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             ["chat"] = new JsonObject { ["id"] = payload["chat_id"]?.DeepClone(), ["type"] = "private" },
             ["text"] = payload["text"]?.DeepClone(),
         };
+        if (payload["caption"] is { } caption) result["caption"] = caption.DeepClone();
+        // A file sent by id comes back with that id; an uploaded one gets a new id, as Telegram gives it.
+        foreach (var kind in new[] { "photo", "video", "animation", "document" })
+        {
+            if (payload[kind] is not { } file) continue;
+            var id = file is JsonValue value && value.TryGetValue<string>(out var given) ? given : $"{kind}-{message.MessageId}";
+            result[kind] = kind == "photo"
+                ? new JsonArray(
+                    new JsonObject { ["file_id"] = id + "-small", ["file_unique_id"] = "s" + id, ["width"] = 90, ["height"] = 90 },
+                    new JsonObject { ["file_id"] = id, ["file_unique_id"] = "u" + id, ["width"] = 1280, ["height"] = 720 })
+                : new JsonObject { ["file_id"] = id, ["file_unique_id"] = "u" + id };
+        }
+        return result;
     }
 
     /// <summary>Records a call that doesn't produce a message (deletions, callback answers) and answers true.</summary>

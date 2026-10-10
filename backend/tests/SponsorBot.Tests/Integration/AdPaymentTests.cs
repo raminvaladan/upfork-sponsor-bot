@@ -535,6 +535,12 @@ public class AdPaymentTests : IAsyncLifetime
 
         await RunAsync();
         (await _api.DbAsync(db => db.AdRuns.AsNoTracking().SingleAsync())).Reached.ShouldBe(3);
+        // It ran as a broadcast, so it shows on the Broadcasts page with its order.
+        var listed = (await _owner.GetFromJsonAsync<JsonElement>("/api/broadcasts")).EnumerateArray().Single();
+        listed.GetProperty("name").GetString().ShouldBe("Ad order #1001");
+        listed.GetProperty("orderNumber").GetInt64().ShouldBe(1001);
+        listed.GetProperty("status").GetString().ShouldBe("done");
+        listed.GetProperty("sent").GetInt32().ShouldBe(3);
         Text(Seen()[^2]).ShouldContain("Order #1001: your ad reached <b>3</b> people.");
         Text(Last()).ShouldContain("Order #1001 has run in full.");
     }

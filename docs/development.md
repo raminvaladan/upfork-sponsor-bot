@@ -60,6 +60,12 @@ next run rolls up everything the events table holds. The demo database got a mon
 (about 2,300 people with ids from 7000000001, nine more pieces of content, 3,600 deliveries and their events) so the
 Statistics page has something to show; it was written by SQL, like the demo's orders.
 
+Broadcasts and channel posts go round on their own loop (`BroadcastRunner`, once a second, by lease): it starts
+scheduled broadcasts, hands each bot its next few people, reads back what the send queue did, and posts channel
+posts at their time. Tests switch it off (`Broadcasts:Runner=false`) and call `BroadcastRunner.TickAsync`, where each
+call stands for a second. On 2026-10-10 the demo database got a test broadcast ("Weekend picks", 4,814 people) sent
+through the fake Telegram.
+
 Every table's CSV comes from the API (`/api/statistics/export/{table}` and `/api/export/{list}`), never from the
 browser, so a file always has every row.
 

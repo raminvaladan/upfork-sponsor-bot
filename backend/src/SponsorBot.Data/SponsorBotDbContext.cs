@@ -3,6 +3,7 @@ using SponsorBot.Core.Accounts;
 using SponsorBot.Core.AdShop;
 using SponsorBot.Core.Audit;
 using SponsorBot.Core.Bots;
+using SponsorBot.Core.Broadcasts;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
@@ -87,6 +88,16 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
 
     public DbSet<UserDay> UserDays => Set<UserDay>();
 
+    public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
+
+    public DbSet<BroadcastMedia> BroadcastMedia => Set<BroadcastMedia>();
+
+    public DbSet<BroadcastRecipient> BroadcastRecipients => Set<BroadcastRecipient>();
+
+    public DbSet<ChannelPost> ChannelPosts => Set<ChannelPost>();
+
+    public DbSet<ChannelPostMedia> ChannelPostMedia => Set<ChannelPostMedia>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<PanelUser>(e =>
@@ -151,6 +162,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Username).HasMaxLength(64);
             e.Property(x => x.LanguageCode).HasMaxLength(16);
             e.Property(x => x.FirstSource).HasMaxLength(64);
+            e.Property(x => x.BanReason).HasMaxLength(300);
             e.Ignore(x => x.DisplayName);
             e.HasIndex(x => new { x.BotId, x.FirstSeenAt });
             e.HasIndex(x => new { x.BotId, x.LastSeenAt });
@@ -197,6 +209,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Error).HasMaxLength(2000);
             e.HasIndex(x => new { x.BotId, x.Status, x.Priority, x.Id });
             e.HasIndex(x => new { x.AdRunId, x.Status }).HasFilter("ad_run_id IS NOT NULL");
+            e.HasIndex(x => new { x.BroadcastId, x.BotId, x.Status }).HasFilter("broadcast_id IS NOT NULL");
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -566,6 +579,71 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
         {
             e.ToTable("user_days");
             e.HasKey(x => new { x.Day, x.BotId, x.UserId });
+        });
+
+        model.Entity<Broadcast>(e =>
+        {
+            e.ToTable("broadcasts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(BroadcastRules.MaxNameLength);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Segment).HasColumnType("jsonb");
+            e.Property(x => x.MediaKind).HasMaxLength(16);
+            e.Property(x => x.Buttons).HasColumnType("jsonb");
+            e.Property(x => x.Problem).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.ScheduledAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.AdRunId).HasFilter("ad_run_id IS NOT NULL");
+            e.HasOne<AdRun>().WithMany().HasForeignKey(x => x.AdRunId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.IsEditable);
+            e.Ignore(x => x.IsOver);
+        });
+
+        model.Entity<BroadcastMedia>(e =>
+        {
+            e.ToTable("broadcast_media");
+            e.HasKey(x => x.BroadcastId);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.Property(x => x.FileName).HasMaxLength(128);
+            e.Property(x => x.FileIds).HasColumnType("jsonb");
+            e.HasOne<Broadcast>().WithOne().HasForeignKey<BroadcastMedia>(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<BroadcastRecipient>(e =>
+        {
+            e.ToTable("broadcast_recipients");
+            e.HasKey(x => new { x.BroadcastId, x.BotId, x.UserId });
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+            // The runner takes the next waiting people per bot, and follows the queued ones.
+            e.HasIndex(x => new { x.BroadcastId, x.BotId, x.State, x.UserId });
+            e.HasIndex(x => new { x.BroadcastId, x.UserId });
+            e.HasOne<Broadcast>().WithMany().HasForeignKey(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChannelPost>(e =>
+        {
+            e.ToTable("channel_posts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ChatTitle).HasMaxLength(256);
+            e.Property(x => x.ChatUsername).HasMaxLength(64);
+            e.Property(x => x.ButtonText).HasMaxLength(BroadcastRules.MaxButtonText);
+            e.Property(x => x.Source).HasMaxLength(32);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Problem).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.PostAt });
+            e.HasIndex(x => new { x.BotId, x.PostAt });
+            e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Content>().WithMany().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ChannelPostMedia>(e =>
+        {
+            e.ToTable("channel_post_media");
+            e.HasKey(x => x.PostId);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.Property(x => x.FileName).HasMaxLength(128);
+            e.HasOne<ChannelPost>().WithOne().HasForeignKey<ChannelPostMedia>(x => x.PostId).OnDelete(DeleteBehavior.Cascade);
         });
 
         SnakeCase.Apply(model);

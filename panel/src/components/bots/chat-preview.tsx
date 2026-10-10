@@ -24,6 +24,8 @@ export interface PreviewMessage {
   text?: string;
   /** A picture above the text, which is then its caption (the payment details' QR code). */
   image?: React.ReactNode;
+  /** A photo or video filling the bubble's width above the caption (a broadcast's, a channel post's cover). */
+  media?: React.ReactNode;
   buttons?: PreviewButton[];
 }
 
@@ -43,8 +45,11 @@ export function ChatPreview({
   popup,
   className,
   footer,
+  subtitle = "bot",
 }: {
   bot: { id: string; name: string; username: string; hasPhoto: boolean };
+  /** Under the name: "bot", or a channel's members. */
+  subtitle?: string;
   messages: PreviewMessage[];
   /** A pop-up over the chat, like the one "I've joined" shows when channels are still missing. */
   popup?: string | null;
@@ -57,7 +62,7 @@ export function ChatPreview({
         <BotAvatar bot={bot} size={34} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-semibold">{bot.name}</div>
-          <div className="text-[12px] text-muted-foreground">bot</div>
+          <div className="text-[12px] text-muted-foreground">{subtitle}</div>
         </div>
         <span className="font-mono text-[11px] text-subtle">@{bot.username}</span>
       </div>
@@ -82,7 +87,8 @@ export function ChatPreview({
                 <motion.div key={message.key} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid max-w-[88%] gap-1">
                   <div dir="auto" className="overflow-hidden rounded-2xl rounded-bl-md border border-border bg-card text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
                     {message.image && <div className="grid place-items-center border-b border-border bg-white py-3">{message.image}</div>}
-                    <div className="px-3.5 py-2.5">
+                    {message.media && <div className="overflow-hidden [&>*]:block [&>*]:max-h-[300px] [&>*]:w-full [&>*]:object-cover">{message.media}</div>}
+                    <div className={cn("px-3.5 py-2.5", message.media && !message.html && !message.text && "py-1")}>
                       {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
                       <span className="float-right mt-1.5 ml-3 font-mono text-[10px] text-subtle">12:04</span>
                     </div>

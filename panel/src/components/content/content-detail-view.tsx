@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Copy, ExternalLink, Lock, MoreHorizontal, Tag, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Lock, Megaphone, MoreHorizontal, Tag, Timer, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -288,9 +288,16 @@ function PostCell({ content }: { content: ContentRow }) {
     <Cell
       title="Post for your channel"
       aside={
-        <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => copy(text, "Post text")}>
-          <Copy /> Copy text
-        </Button>
+        <span className="flex gap-1.5">
+          <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => copy(text, "Post text")}>
+            <Copy /> Copy text
+          </Button>
+          <Button asChild size="sm" className="h-7 px-2.5 text-xs">
+            <Link href={`/channel-posts?new=1&content=${content.id}&bot=${content.botId}`}>
+              <Megaphone /> Post it
+            </Link>
+          </Button>
+        </span>
       }
     >
       <div className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-3">

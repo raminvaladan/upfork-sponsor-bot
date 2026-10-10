@@ -26,6 +26,7 @@ const groups: { title: string; keys: string[] }[] = [
   { title: "The gate", keys: ["gate", "join_button", "joined_button", "not_joined"] },
   { title: "Getting content", keys: ["welcome", "not_available", "timed_note"] },
   { title: "Leaving a channel", keys: ["regate", "regate_removed"] },
+  { title: "Banned people", keys: ["banned"] },
   {
     title: "Ad shop: ordering",
     keys: [
@@ -199,6 +200,8 @@ function sceneFor(key: string, text: (key: string) => string, bot: string): { me
       return { messages: [start, { key: "na", from: "bot", html: text("not_available"), values }] };
     case "timed_note":
       return { messages: [start, file, { key: "timed", from: "bot", html: text("timed_note"), values }] };
+    case "banned":
+      return { messages: [start, { key: "banned", from: "bot", html: text("banned"), values }] };
     case "regate":
     case "regate_removed":
       return {

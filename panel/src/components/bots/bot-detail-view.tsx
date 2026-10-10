@@ -332,7 +332,7 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
           </THead>
           <tbody>
             {recentUsers.map((user) => (
-              <TRow key={user.userId}>
+              <TRow key={user.userId} href={`/users/${bot.id}/${user.userId}`}>
                 <TD>
                   <span className="flex items-center gap-3">
                     <Avatar name={user.name} size={30} />

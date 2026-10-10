@@ -50,6 +50,12 @@ public enum OutboxStatus
     Pending,
     Sent,
     Failed,
+
+    /// <summary>Kept back: a paused broadcast's messages wait here until it resumes.</summary>
+    Held,
+
+    /// <summary>Never sent: its broadcast or channel post was cancelled.</summary>
+    Cancelled,
 }
 
 /// <summary>
@@ -78,6 +84,9 @@ public sealed class OutboxMessage
 
     /// <summary>The ad run it's part of: an ad shop broadcast, counted when it's done.</summary>
     public Guid? AdRunId { get; set; }
+
+    /// <summary>The broadcast it's part of (phase 10): paused, resumed and counted with it.</summary>
+    public Guid? BroadcastId { get; set; }
 
     public OutboxStatus Status { get; set; }
 

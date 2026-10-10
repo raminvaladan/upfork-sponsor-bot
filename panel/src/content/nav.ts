@@ -5,6 +5,7 @@ import {
   Clapperboard,
   Inbox,
   LayoutGrid,
+  Megaphone,
   Palette,
   RadioTower,
   Send,
@@ -60,26 +61,9 @@ export const navGroups: NavGroup[] = [
   {
     label: "Audience",
     items: [
-      {
-        title: "Users",
-        href: "/users",
-        icon: Users,
-        planned: {
-          phase: 10,
-          summary: "Everyone who started one of your bots: where they came from, what they took, what they joined.",
-          points: ["Search and filters", "A profile per user", "Ban and unban"],
-        },
-      },
-      {
-        title: "Broadcasts",
-        href: "/broadcasts",
-        icon: Send,
-        planned: {
-          phase: 10,
-          summary: "Message every user of a bot, or a segment, without slowing the gate down.",
-          points: ["Text, media and buttons, with a preview", "Live progress, pause and cancel", "Scheduled sends"],
-        },
-      },
+      { title: "Users", href: "/users", icon: Users },
+      { title: "Broadcasts", href: "/broadcasts", icon: Send },
+      { title: "Channel posts", href: "/channel-posts", icon: Megaphone },
     ],
   },
   {

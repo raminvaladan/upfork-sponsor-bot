@@ -104,7 +104,14 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
         }
     }
 
-    private sealed record Pending(long Id, long ChatId, string Method, string Payload, int Attempts, long? DeliveryId);
+    private sealed record Pending(long Id, long ChatId, string Method, string Payload, int Attempts, long? DeliveryId,
+        short Priority);
+
+    /// <summary>
+    /// Broadcast messages in one batch at most: after these, the next batch starts with any reply that came in
+    /// meanwhile (the queue is read by priority), so people using the bot never wait behind a broadcast for long.
+    /// </summary>
+    public const int BroadcastBatch = 10;
 
     /// <summary>
     /// Remembers the message ids a delivery produced, for its timed view. If the deletion time already passed (a long
@@ -132,7 +139,7 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
     private async Task<List<Pending>> NextAsync(Guid botId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
-            SELECT id, chat_id, method, payload::text, attempts, delivery_id FROM outbox
+            SELECT id, chat_id, method, payload::text, attempts, delivery_id, priority FROM outbox
             WHERE bot_id = @bot AND status = 'Pending' AND not_before <= @now
             ORDER BY priority, id
             LIMIT 50
@@ -143,8 +150,9 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
             list.Add(new Pending(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3),
-                reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetInt64(5)));
-        return list;
+                reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetInt64(5), reader.GetInt16(6)));
+        var broadcasts = 0;
+        return list.TakeWhile(m => m.Priority < OutboxPriority.Broadcast || ++broadcasts <= BroadcastBatch).ToList();
     }
 
     private async Task MarkSentAsync(long id, string result, CancellationToken ct)

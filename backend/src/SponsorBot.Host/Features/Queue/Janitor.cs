@@ -52,6 +52,7 @@ public sealed class Janitor(NpgsqlDataSource dataSource, LeaseStore leases, Time
             DELETE FROM inbox WHERE status = 'Dead' AND received_at < @failed;
             DELETE FROM outbox WHERE status = 'Sent' AND sent_at < @done;
             DELETE FROM outbox WHERE status = 'Failed' AND created_at < @failed;
+            DELETE FROM outbox WHERE status = 'Cancelled' AND created_at < @done;
             DELETE FROM leases WHERE expires_at < @leases;
             DELETE FROM channel_claims WHERE expires_at < @leases;
             DELETE FROM gates WHERE created_at < @gates;

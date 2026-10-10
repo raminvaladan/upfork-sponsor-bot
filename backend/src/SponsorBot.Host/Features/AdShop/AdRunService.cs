@@ -3,10 +3,12 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.AdShop;
 using SponsorBot.Core.Bots;
+using SponsorBot.Core.Broadcasts;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Bots;
+using SponsorBot.Host.Features.Broadcasts;
 using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
@@ -16,16 +18,15 @@ namespace SponsorBot.Host.Features.AdShop;
 /// <summary>
 /// The run queue: every booked time of a paid order runs on its own. A channel post goes out through the posting bot's
 /// send queue at its time, is pinned and unpinned on schedule and deleted when its hours are up; a gate sponsorship
-/// becomes a campaign (phase 5) from its time; a broadcast is queued, behind everything else, to everyone who started
-/// the card's bots. The advertiser hears when it's up and how it went. A time that can't run (a bot lost its rights,
+/// becomes a campaign (phase 5) from its time; a broadcast goes, as a broadcast (phase 10), behind everything else, to
+/// everyone who started the card's bots. The advertiser hears when it's up and how it went. A time that can't run (a bot lost its rights,
 /// say) keeps trying for a while, then fails, and its share of the order is owed back.
 /// </summary>
 public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotices notices, BotProfiles profiles,
-    CampaignService campaigns, AdCalendar calendar, IConfiguration config, TimeProvider clock, ILogger<AdRunService> logger)
+    CampaignService campaigns, BroadcastService broadcasts, AdCalendar calendar, IConfiguration config, TimeProvider clock,
+    ILogger<AdRunService> logger)
 {
     public const string PostPurpose = "ad-run";
-
-    public const string BroadcastPurpose = "ad-broadcast";
 
     /// <summary>A paid order's times, each a run waiting for its time, with the card's terms as they are now.</summary>
     public async Task ScheduleAsync(AdOrder order, CancellationToken ct)
@@ -170,38 +171,20 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
     }
 
     /// <summary>
-    /// Queues the ad for everyone who started one of the card's bots and hasn't blocked it, once each (a person who uses
-    /// two of them hears from the first), behind every other message those bots send.
+    /// Sends the ad, as a broadcast, to everyone who started one of the card's bots and hasn't blocked it (or been
+    /// banned), once each (a person who uses two of them hears from the first), behind every other message those bots
+    /// send. It shows on the Broadcasts page, with its progress.
     /// </summary>
     private async Task<string?> StartBroadcastAsync(AdRun run, AdOrder order, RateCard card, DateTimeOffset now, CancellationToken ct)
     {
         var bots = await db.Bots.AsNoTracking().Where(b => card.BotIds.Contains(b.Id) && b.Status == BotStatus.Active)
             .Select(b => b.Id).ToListAsync(ct);
         if (bots.Count == 0) return "None of its bots is running.";
-        var audience = 0;
-        var earlier = new List<Guid>();
-        foreach (var botId in card.BotIds.Where(bots.Contains))
-        {
-            var profile = await profiles.GetAsync(botId, ct);
-            var (method, payload) = AdDesk.AdMessage(order, profile, 0)[0];
-            var template = payload.ToJsonString();
-            var before = earlier.ToArray();
-            audience += await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO outbox (bot_id, chat_id, method, payload, priority, purpose, status, attempts, not_before, created_at, ad_run_id)
-                SELECT {botId}, u.user_id, {method}, jsonb_set({template}::jsonb, ARRAY['chat_id'], to_jsonb(u.user_id)),
-                       {OutboxPriority.Broadcast}, {BroadcastPurpose}, 'Pending', 0, {now}, {now}, {run.Id}
-                FROM bot_users u
-                WHERE u.bot_id = {botId} AND u.blocked_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM bot_users e
-                                  WHERE e.bot_id = ANY({before}) AND e.user_id = u.user_id AND e.blocked_at IS NULL)
-                """, ct);
-            outbox.Touch(botId);
-            earlier.Add(botId);
-        }
-        run.Audience = audience;
+        var broadcast = await broadcasts.StartForAdAsync(run, order, card.BotIds.Where(bots.Contains).ToArray(), ct);
+        run.Audience = broadcast.Audience;
         run.StartedAt = now;
         run.State = RunState.Live;
-        logger.LogInformation("Order #{Number}: broadcast queued for {Audience} people", order.Number, audience);
+        logger.LogInformation("Order #{Number}: broadcast started for {Audience} people", order.Number, broadcast.Audience);
         return null;
     }
 
@@ -298,11 +281,21 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
 
     private async Task FollowBroadcastAsync(AdRun run, DateTimeOffset now, CancellationToken ct)
     {
-        var counts = await db.Outbox.Where(o => o.AdRunId == run.Id).GroupBy(o => o.Status)
-            .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
-        var reached = counts.Where(c => c.Status == OutboxStatus.Sent).Sum(c => c.Count);
-        run.Reached = Math.Max(run.Reached ?? 0, reached);
-        if (counts.Any(c => c.Status == OutboxStatus.Pending)) return;
+        var broadcast = await db.Broadcasts.SingleOrDefaultAsync(b => b.AdRunId == run.Id, ct);
+        if (broadcast is not null)
+        {
+            await broadcasts.TickAsync(broadcast, ct);
+            run.Reached = broadcast.Sent;
+            if (!broadcast.IsOver) return;
+        }
+        else
+        {
+            // Started before broadcasts existed (phase 8): its messages were queued all at once.
+            var counts = await db.Outbox.Where(o => o.AdRunId == run.Id).GroupBy(o => o.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
+            run.Reached = Math.Max(run.Reached ?? 0, counts.Where(c => c.Status == OutboxStatus.Sent).Sum(c => c.Count));
+            if (counts.Any(c => c.Status is OutboxStatus.Pending or OutboxStatus.Held)) return;
+        }
         Finish(run, now);
         var order = await db.AdOrders.SingleAsync(o => o.Id == run.OrderId, ct);
         await notices.SendAsync(order, MessageTexts.AdsRunBroadcastDone, ct, ("sent", AdShopText.Count(run.Reached ?? 0)));

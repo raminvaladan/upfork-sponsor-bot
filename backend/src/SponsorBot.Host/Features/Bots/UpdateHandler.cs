@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
@@ -26,7 +27,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
     GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, AdDesk ads, StatsLog stats,
     TimeProvider clock)
 {
-    private sealed record Seen(bool Inserted, DateTimeOffset? PreviousHour, DateTimeOffset? WasBlocked);
+    private sealed record Seen(bool Inserted, DateTimeOffset? PreviousHour, DateTimeOffset? WasBlocked, DateTimeOffset? BannedAt);
+
+    private sealed record Tapped(DateTimeOffset? PreviousHour, DateTimeOffset? BannedAt);
 
     public async Task HandleAsync(ClaimedUpdate claimed, CancellationToken ct)
     {
@@ -41,7 +44,13 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 await OnMessageAsync(claimed.BotId, message, raw.RootElement.GetProperty("message"), ct);
                 break;
             case "callback_query" when update.CallbackQuery is { } query:
-                if (!query.From.IsBot) await SeenAsync(claimed.BotId, query.From.Id, ct);
+                if (!query.From.IsBot && await SeenAsync(claimed.BotId, query.From.Id, ct))
+                {
+                    // Banned: the button stops spinning, and nothing happens.
+                    outbox.Enqueue(claimed.BotId, query.From.Id, "answerCallbackQuery",
+                        new JsonObject { ["callback_query_id"] = query.Id }, OutboxPriority.Interactive, "banned");
+                    break;
+                }
                 if (query.Data?.StartsWith(AdDesk.CallbackPrefix, StringComparison.Ordinal) == true)
                     await ads.OnCallbackAsync(claimed.BotId, query, ct);
                 else if (await gate.OnCallbackAsync(claimed.BotId, query, ct) is { } passed)
@@ -73,7 +82,16 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
         var isClaim = payload?.StartsWith(ChannelClaim.Prefix, StringComparison.Ordinal) == true;
         // Statistics group people and visits by the link's source tag (t.me/bot?start=code-tag).
         var tag = ContentRules.TryParseLink(payload, out _, out var linkSource) ? linkSource : null;
-        await RememberUserAsync(botId, from, at, isInvite || isClaim ? null : payload, isStart, tag, ct);
+        if (await RememberUserAsync(botId, from, at, isInvite || isClaim ? null : payload, isStart, tag, ct))
+        {
+            // Banned by the owner: a /start gets the "banned" text, anything else nothing.
+            if (isStart)
+            {
+                var banned = await profiles.GetAsync(botId, ct);
+                outbox.SendHtml(botId, from.Id, banned.For(from, MessageTexts.Banned), OutboxPriority.Interactive, "banned");
+            }
+            return;
+        }
         var botUsername = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleAsync(ct);
 
         if (isStart)
@@ -118,8 +136,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
     /// <summary>
     /// Adds the person, or refreshes their name and last visit (the first source is kept from the first visit), and
     /// writes what statistics need: a new person, a start, their first activity this hour, coming back after a block.
+    /// Returns true when the owner banned them.
     /// </summary>
-    private async Task RememberUserAsync(Guid botId, TgUser from, DateTimeOffset at, string? source, bool isStart,
+    private async Task<bool> RememberUserAsync(Guid botId, TgUser from, DateTimeOffset at, string? source, bool isStart,
         string? tag, CancellationToken ct)
     {
         var hour = await stats.HourAsync(ct);
@@ -141,7 +160,7 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 blocked_at = NULL,
                 active_hour = excluded.active_hour
             RETURNING (xmax = 0) AS "Inserted", (SELECT active_hour FROM prev) AS "PreviousHour",
-                      (SELECT blocked_at FROM prev) AS "WasBlocked"
+                      (SELECT blocked_at FROM prev) AS "WasBlocked", bot_users.banned_at AS "BannedAt"
             """).ToListAsync(ct)).Single();
 
         if (seen.Inserted) stats.Add(StatKind.NewUser, botId, from.Id, source: tag);
@@ -149,19 +168,21 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
         if (seen.PreviousHour != hour) stats.Add(StatKind.Active, botId, from.Id);
         // Writing to the bot again means they unblocked it (unless my_chat_member already said so).
         if (seen.WasBlocked is not null) stats.Add(StatKind.Unblock, botId, from.Id);
+        return seen.BannedAt is not null;
     }
 
-    /// <summary>A tap on one of the bot's buttons: they were here, and count as active this hour.</summary>
-    private async Task SeenAsync(Guid botId, long userId, CancellationToken ct)
+    /// <summary>A tap on one of the bot's buttons: they were here, and count as active this hour. True when banned.</summary>
+    private async Task<bool> SeenAsync(Guid botId, long userId, CancellationToken ct)
     {
         var hour = await stats.HourAsync(ct);
-        var previous = await db.Database.SqlQuery<DateTimeOffset?>($"""
+        var tapped = await db.Database.SqlQuery<Tapped>($"""
             WITH prev AS (SELECT active_hour FROM bot_users WHERE bot_id = {botId} AND user_id = {userId})
             UPDATE bot_users SET last_seen_at = GREATEST(last_seen_at, {clock.GetUtcNow()}), active_hour = {hour}
             WHERE bot_id = {botId} AND user_id = {userId}
-            RETURNING (SELECT active_hour FROM prev) AS "Value"
+            RETURNING (SELECT active_hour FROM prev) AS "PreviousHour", banned_at AS "BannedAt"
             """).ToListAsync(ct);
-        if (previous.Count == 1 && previous[0] != hour) stats.Add(StatKind.Active, botId, userId);
+        if (tapped.Count == 1 && tapped[0].PreviousHour != hour) stats.Add(StatKind.Active, botId, userId);
+        return tapped.Count == 1 && tapped[0].BannedAt is not null;
     }
 
     private async Task OnMyChatMemberAsync(Guid botId, TgChatMemberUpdated change, CancellationToken ct)

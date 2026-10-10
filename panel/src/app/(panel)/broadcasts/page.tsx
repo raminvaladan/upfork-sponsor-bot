@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/shell/planned-page";
+import { BroadcastsView } from "@/components/broadcasts/broadcasts-view";
 
 export const metadata: Metadata = { title: "Broadcasts" };
 
 export default function Page() {
-  return <PlannedPage />;
+  return <BroadcastsView />;
 }

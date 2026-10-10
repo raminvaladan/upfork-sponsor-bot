@@ -35,6 +35,13 @@ public sealed class BotUser
     /// </summary>
     public DateTimeOffset? ActiveHour { get; set; }
 
+    /// <summary>When the owner banned them from this bot: it answers them with the "banned" text and nothing else.</summary>
+    public DateTimeOffset? BannedAt { get; set; }
+
+    public string? BanReason { get; set; }
+
+    public Guid? BannedBy { get; set; }
+
     public string DisplayName => LastName is null ? FirstName : $"{FirstName} {LastName}";
 }
 

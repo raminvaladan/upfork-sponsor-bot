@@ -55,7 +55,34 @@ export async function api<T>(
     throw new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
   }
 
+  return read<T>(response);
+}
+
+/**
+ * A form with files (a broadcast's picture, a channel post's cover), sent as multipart. The browser sets the boundary,
+ * so no Content-Type header here.
+ */
+export async function upload<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "POST",
+      signal,
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      body: form,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
+  }
+  return read<T>(response);
+}
+
+async function read<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
+  if (response.status === 413) throw new ApiError(413, "too_large", "That file is too big to upload.");
 
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok) {

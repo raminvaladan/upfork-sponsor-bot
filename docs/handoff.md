@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the seventh session)
+## State on 2026-10-10 (end of the eighth session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -18,10 +18,11 @@ details and what each delivered, is in [plan.md](plan.md).
 | 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
-| 10    | Users, broadcasts and channel posts               | **Next**                 |           |
-| 11–12 | Team and security, scale and ship                 | To do                    |           |
+| 10    | Users, broadcasts and channel posts               | Done, **not tested live** | (this commit) |
+| 11    | Team and security                                 | **Next**                 |           |
+| 12    | Scale and ship                                    | To do                    |           |
 
-The backend has 269 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 302 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -67,24 +68,47 @@ The backend has 269 tests, all passing. The panel passes `tsc`, ESLint and `next
   against the range before, a day-by-day chart, the gate funnel, sources, a weekday × hour heatmap, top content, gate
   joins by channel, sponsor campaigns with retention and cost per join, ad shop occupancy and revenue by rate card.
   Every table in the panel downloads as CSV, whole.
+- **Users, broadcasts and channel posts (phase 10).** Users: search, filters with counts, a profile per person (where
+  they came from, what they took and joined, their orders, the last 30 days, their other bots), ban (here or in every
+  bot, with a reason) and unban, and a one-off message. Broadcasts: a composer with bots, a segment and its live count,
+  formatted text with {first_name}, a picture, video or GIF, link buttons, speed, silent and protected, a test to one
+  person, schedule or send now; it goes out a few a second per bot behind the bot's replies, with live progress,
+  pause, resume and cancel. Ad shop broadcasts run the same way. Channel posts: a content's Watch post in one of the
+  bot's channels, with a source tag, an optional cover and pin, now or later.
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 10 | Users, broadcasts, channel posts | User search and profiles, ban; broadcasts with segments, throttling, progress, schedule; posting to the owner's channels |
 | 11 | Team and security | Roles limited to bots, two-step sign-in, the audit log page, API rate limits and headers, sessions, nightly backups |
 | 12 | Scale and ship | Load test on the fake Telegram, `install.sh`, Caddy, update script, install guide, a live end-to-end test with a Nile payment, the tokenless ZIP under 95 MB, screenshots, a video and `LISTING.md` |
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 10". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 11". Before writing code:
 
-1. Read the phase 10 section of [plan.md](plan.md), then the "What phase 10 needs to know" list below.
+1. Read the phase 11 section of [plan.md](plan.md), then the "What phase 11 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 10 needs to know (learned so far)
+### What phase 11 needs to know (learned so far)
+
+- **Roles today**: `PanelRole` already lists Owner, Admin, Operator and Viewer, but only the first two exist in practice;
+  every changing endpoint uses `WorkspaceEndpoints.ManagePolicy` (owner or admin), reads are open to anyone signed in. Phase 11's operator and viewer roles, and "limited to some
+  bots", touch every endpoint group: Users (`/api/users`), Broadcasts (`/api/broadcasts`), Channel posts
+  (`/api/channel-posts`), Statistics and the exports (`/api/statistics`, `/api/export`; the people CSV is manage-only
+  now), plus everything from phases 2 to 8. Lists already take an optional `bot`; a bot-limited role should force it.
+- **The audit log** already gets: sign-ins, workspace and bot changes, channels, campaigns, the ad shop, payments,
+  every export (`export.*`), bans and unbans (`user.ban`, `user.unban`), one-off messages (`user.message`, without the
+  text), broadcasts (`broadcast.create/schedule/send/pause/resume/cancel/test/duplicate/delete`) and channel posts
+  (`channel-post.*`). The page phase 11 builds can group by these prefixes.
+- **Uploads** go through `HttpRequest.ReadFormAsync` (broadcast media, channel post covers), not `IFormFile` binding,
+  so there's no antiforgery middleware to set up; the session cookie is `SameSite=Strict`. Sizes are checked in
+  `BroadcastRules` (10 MB pictures, 20 MB video and GIFs); Kestrel's 30 MB body limit is the backstop.
+- **Rate limits**: only sign-in and the public sponsor report have them. Sending tests and one-off messages should get
+  one in phase 11 (they reach Telegram users).
+
+### What phase 10 needed to know (kept for reference)
 
 - **Users.** `bot_users` has everyone who started a bot (first and last seen, first source payload, starts, blocked,
   and now `active_hour`). Statistics already know each person's history as events in `stat_events` (90 days) and
@@ -134,8 +158,11 @@ Things that work as built but that a later phase, or a decision, may change:
   sentence around them is an editable text.
 - **Post views**: Telegram doesn't let bots read a post's view count, so the advertiser gets the post's link (the views
   show under the post) rather than a number.
-- **Ad broadcasts** go straight into the bots' send queues at broadcast priority, once per person. There is no pause,
-  cancel or progress bar for them yet: phase 10's broadcast tools should take them in.
+- **Ad broadcasts** run as broadcasts since phase 10. An ad's picture comes from the bot it was ordered in, so a card
+  sold in several bots still can't send that picture through the others (their sends fail); upload the picture again
+  per bot if that's ever needed.
+- **Cancelling an ad shop broadcast** finishes its run with the reach so far; nothing is owed back automatically.
+- **Broadcast and channel post texts** aren't per-language: write one per audience (the language filter helps).
 - **A paid order can't be cancelled from the panel**: reject works up to payment; after that, a time that can't run
   fails on its own (two hours, a day for a sponsorship) and its share is owed back. If the owner needs "cancel and
   refund" for a paid order, that's a small addition.
@@ -174,6 +201,10 @@ Things that work as built but that a later phase, or a decision, may change:
   second account, approve it, pay test USDT from a Nile wallet (test USDT from nileex.io) and send the hash to the bot;
   check the order books, then that the post goes up, pins and comes down on time. The TronGrid client itself was
   already run read-only against the real Nile testnet.
+- **Phase 10 hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): a broadcast with a picture and
+  a button to both bots, sent to your own accounts (a segment by source tag, or a test first); pause and resume it;
+  ban your second account and /start the bot from it; post a content to @upfork_sponsor with pin on, and check the
+  Watch button opens it with the tag.
 - **Phase 9 hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): open a content link from a
   second account, go through the gate, and check that Statistics counts the open, the gate, the pass, the join and the
   delivery within seconds (they're read live until the hour is rolled up), under the link's source tag.
@@ -203,6 +234,15 @@ fake's channel ids became stable; drop and recreate it if they get in the way. T
 repo's `.claude/launch.json` (feat/next).
 
 ## Lessons so far
+
+- **EF formats raw SQL**: `SqlQueryRaw`/`ExecuteSqlRaw` run it through `string.Format`, so a regex's `{6,16}` in the SQL
+  silently became a parameter name (no error, no matches). Keep braces out of raw SQL, or double them.
+- **`IsModified = false` puts the old value back**: after adding to a count in SQL, set the property's `OriginalValue`
+  to the new value instead, or the entity reads 0 again.
+- **A height-capped CSS grid squashes `overflow-hidden` children** to nothing (their minimum size is 0): scroll an
+  outer block and put the grid inside it.
+- **Telegram slow-downs make good pause tests**: `FakeTelegram.FailNext(..., 429, retryAfter: 3)` keeps queued
+  messages pending for three seconds, long enough to pause and see them held.
 
 - **EF's SQL-injection analyzer (EF1002) is an error here** (warnings are errors): SQL put together from code constants
   goes in a `static readonly string` first and is passed by name; anything a request carries stays a parameter.

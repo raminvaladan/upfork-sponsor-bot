@@ -379,7 +379,9 @@ public class GateFlowTests : IAsyncLifetime
         status.GetProperty("chatId").GetInt64().ShouldBe(Facts);
         status.GetProperty("title").GetString().ShouldBe("Film Facts");
         (await _api.DbAsync(db => db.Contents.CountAsync())).ShouldBe(0); // a claim's forward isn't an upload
-        SentTo(Uploader).Last().Payload["text"]!.GetValue<string>().ShouldContain("Got it");
+        // The reply goes through the send queue, a moment after the claim is saved.
+        await ApiFactory.Eventually(() => Task.FromResult(SentTo(Uploader).Last().Payload["text"]?.GetValue<string>().Contains("Got it") == true),
+            "the reply");
 
         // Someone else can't use the link afterwards.
         _api.Telegram.QueueUpdate(_token, Updates.Start(777, "Mallory", payload: $"ch_{code}"));

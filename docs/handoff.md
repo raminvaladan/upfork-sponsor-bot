@@ -277,7 +277,7 @@ Things that work as built but that a later phase, or a decision, may change:
 | API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, channels, gate history, five campaigns and the ad shop (cards, patterns, blocks, bookings) |
 | API, real Telegram | launch config `sponsorbot-api-live`: needs Ramin's system-wide VPN (X-VPN) on, because Telegram is blocked from Iran |
 | Panel | launch config `sponsorbot-panel` (port 4700), proxies `/api` to 5470. If another session's `next dev` already holds 4700 and its CSS looks stale, build and serve a copy: `npm --prefix panel run build`, then `npx next start -p 4710` in `panel` (same `/api` proxy) |
-| Panel sign-in | `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo (the same account in both databases). Ramin also signs in as `demo` / `demo`, an owner in both databases, written by SQL because the app requires 10 characters: local only |
+| Panel sign-in | Demo database: `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo. Both databases: `demo` / `demo`, an owner written by SQL because the app requires 10 characters (local only). On 2026-10-10 the main database was emptied for Ramin's step-by-step live test: only `demo` and the workspace ("Upfork Sponsor", Asia/Tehran) are left, no bots |
 | Sponsor report | `http://localhost:4700/r/<token>`, no sign-in; the link is on each campaign's page |
 | Test bots and TronGrid key | `C:\Ramin\upfork-sponsor-bot\telegram_bot.txt` and `tron_api.txt`, outside the repo. Never print them. |
 

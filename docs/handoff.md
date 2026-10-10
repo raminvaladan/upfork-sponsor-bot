@@ -237,9 +237,8 @@ Things that work as built but that a later phase, or a decision, may change:
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
 - **The server test is done and gone.** On 2026-10-10 the release ran on the UpFork server under
   `sponsorbot-test.upfork.dev` (plan.md, phase 12), and was then removed: the DNS record, the nginx file, Docker with
-  its firewall rules, and the test's folders; the server was compared with a snapshot taken before. Still on this
-  laptop: the WSL distro `sponsorbot-test` (Docker installed, image downloads half done through the VPN, which was too
-  slow for it). Remove it with `wsl --unregister sponsorbot-test` if it's not needed.
+  its firewall rules, and the test's folders; the server was compared with a snapshot taken before. The WSL distro
+  `sponsorbot-test` was unregistered too.
 - **Phase 7's conversation hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): put a card on
   sale for @Upfork_sponser_bot with a slot, then from a second account send `/ads`, order it through every step with a
   photo, send it, and approve or reject it in the panel; check `/orders` and the menu.
@@ -272,6 +271,7 @@ Things that work as built but that a later phase, or a decision, may change:
 
 | What | How |
 | --- | --- |
+| Ramin's launcher | `C:\Ramin\upfork-sponsor-bot\start-sponsor-bot-demo.cmd` (demo database, fake Telegram) or `start-sponsor-bot-live.cmd` (real Telegram, VPN on): the database, then the API and the panel in windows of their own, then the browser on :4700. Outside the repo, next to `secrets\` |
 | Dev database | `pwsh scripts/dev-db.ps1`: PostgreSQL 18 on port 5434, data in `C:\Ramin\upfork-sponsor-bot\dev-db` |
 | API, fake Telegram | launch config `sponsorbot-api` (port 5470): simulated visitors, demo tokens in the connect dialog |
 | API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, channels, gate history, five campaigns and the ad shop (cards, patterns, blocks, bookings) |

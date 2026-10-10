@@ -93,9 +93,35 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 - **Bot scope**: every list takes an optional `bot` (the top bar's "All bots" picker, `useBotScope()` in the panel).
 - **Tests**: `ApiFactory` has the fake Telegram and the fake TronGrid; the clocks are ticked by hand
   (`AdShopClock.TickAsync`, `AdShopRunner.TickAsync`, `CampaignClock.TickAsync`).
-- **Demo data**: `sponsorbot_demo` now has payment settings on Nile (a made-up address, no key), part-paid #1003,
-  unpaid #1005, #1007 refunded, and #1008 paid with one post up and one scheduled; #1002 was approved through the panel.
-  Its runner and clock run for real there, so these move on with the time.
+- **Demo data**: `sponsorbot_demo` has payment settings on Nile (a made-up address, no key) and orders in every
+  state: #1002 approved through the panel on 2026-10-10 and left unpaid, so it expires 15 minutes later; #1003 part
+  paid (20 of 38.50, the rest due 2026-10-12); #1005 unpaid (due 2026-10-10 11:23 Tehran, so expired by the next
+  session); #1004 and #1006 rejected; #1007 expired with a 20 USDT refund, marked refunded; #1008 paid, its first post
+  up since 2026-10-09 21:00 and its second due 2026-10-10 10:00. The demo host's clock and runner run for real, so
+  these move on with the time (expect #1002 and #1005 expired, #1008 done). Payments and runs were written by SQL with
+  made-up hashes; a fresh payment can't be checked there (no real Telegram to send a hash from).
+
+## Known gaps, carried forward
+
+Things that work as built but that a later phase, or a decision, may change:
+
+- **What the advertiser reads that isn't editable yet**: dates and times ("Wed, Oct 14 · 10:00"), the lines describing
+  what a card sells, time left ("15 minutes"), the network's name, and the channel problems Telegram reports. Every
+  sentence around them is an editable text.
+- **Post views**: Telegram doesn't let bots read a post's view count, so the advertiser gets the post's link (the views
+  show under the post) rather than a number.
+- **Ad broadcasts** go straight into the bots' send queues at broadcast priority, once per person. There is no pause,
+  cancel or progress bar for them yet: phase 10's broadcast tools should take them in.
+- **A paid order can't be cancelled from the panel**: reject works up to payment; after that, a time that can't run
+  fails on its own (two hours, a day for a sponsorship) and its share is owed back. If the owner needs "cancel and
+  refund" for a paid order, that's a small addition.
+- **Several sponsorship times for the same channel**: the next campaign can't start while the channel's previous one
+  is still open, so that run waits (up to a day) for it to finish.
+- **A new transaction hash wakes the payment loop only in the same process**; with separate api and worker processes
+  it's looked up within 5 seconds instead of at once.
+- **Refunds are by hand** (the bot never holds a wallet's private key) and so are payments sent before approval (the
+  owner can count them on the order's page).
+- **Statistics** (phase 9) don't exist yet beyond the Overview's charts, the campaign pages and the Payments revenue.
 
 ## Not done yet, or waiting on Ramin
 
@@ -135,7 +161,7 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 | API, fake Telegram | launch config `sponsorbot-api` (port 5470): simulated visitors, demo tokens in the connect dialog |
 | API, fake Telegram, demo data | launch config `sponsorbot-api-demo`: the `sponsorbot_demo` database, seeded with two demo bots, channels, gate history, five campaigns and the ad shop (cards, patterns, blocks, bookings) |
 | API, real Telegram | launch config `sponsorbot-api-live`: needs Ramin's system-wide VPN (X-VPN) on, because Telegram is blocked from Iran |
-| Panel | launch config `sponsorbot-panel` (port 4700), proxies `/api` to 5470 |
+| Panel | launch config `sponsorbot-panel` (port 4700), proxies `/api` to 5470. If another session's `next dev` already holds 4700 and its CSS looks stale, build and serve a copy: `npm --prefix panel run build`, then `npx next start -p 4710` in `panel` (same `/api` proxy) |
 | Panel sign-in | `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo (the same account in both databases) |
 | Sponsor report | `http://localhost:4700/r/<token>`, no sign-in; the link is on each campaign's page |
 | Test bots and TronGrid key | `C:\Ramin\upfork-sponsor-bot\telegram_bot.txt` and `tron_api.txt`, outside the repo. Never print them. |

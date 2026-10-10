@@ -4,10 +4,12 @@ using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
+using SponsorBot.Core.Statistics;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Bots;
 using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Telegram;
 
@@ -19,7 +21,7 @@ namespace SponsorBot.Host.Features.Gate;
 /// to what's still missing, or disappears and the content follows. People who leave soon after can be re-gated.
 /// </summary>
 public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membership membership, BotDirectory directory,
-    BotProfiles profiles, TimeProvider clock, ILogger<GateService> logger)
+    BotProfiles profiles, StatsLog stats, TimeProvider clock, ILogger<GateService> logger)
 {
     public const string CallbackPrefix = "gate:";
 
@@ -53,6 +55,7 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
             CreatedAt = clock.GetUtcNow(),
         };
         db.Gates.Add(gate);
+        stats.Add(StatKind.Gate, botId, user.Id, content.Id, source: source);
         await db.SaveChangesAsync(ct); // the button carries its id
 
         var text = profile.For(user, MessageTexts.Gate, ("title", content.Title), ("count", missing.Count));
@@ -113,6 +116,7 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
         var now = clock.GetUtcNow();
         gate.PassedAt = now;
         gate.Shown = [];
+        stats.Add(StatKind.Pass, botId, gate.UserId, gate.ContentId, source: gate.Source);
         var today = await TodayAsync(now, ct);
         foreach (var check in checks.Where(c => c.State == MemberState.Joined && gate.MissingAtStart.Contains(c.Channel.Id)))
         {
@@ -120,6 +124,7 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
             {
                 BotId = botId, ChannelId = check.Channel.Id, UserId = gate.UserId, GateId = gate.Id, At = now,
             });
+            stats.Add(StatKind.Join, botId, gate.UserId, gate.ContentId, check.Channel.Id, gate.Source);
             // Joined while the gate asked: the campaign gets it even if Telegram didn't say which link they used.
             if (check.Channel.CampaignId is { } campaignId)
                 await CampaignLedger.CreditAsync(db, campaignId, botId, gate.UserId, "gate", now, today, ct);

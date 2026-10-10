@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/data";
 import { Input } from "@/components/ui/input";
 import { Corners, IconTile } from "@/components/ui/marks";
+import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useBotScope } from "@/lib/bot-scope";
+import { listExportUrl } from "@/lib/statistics";
 import { useBots, type BotSummary } from "@/lib/bots";
 import { bytes, itemsLabel, shortDuration, useContentPage, type ContentFilters, type ContentRow } from "@/lib/content";
 import { count, relativeTime } from "@/lib/format";
@@ -150,6 +152,11 @@ export function ContentView() {
         eyebrow={data && data.total > 0 ? <Badge tone="outline">{count(data.total)} {data.total === 1 ? "item" : "items"}{scoped ? ` in @${scoped.username}` : ""}</Badge> : undefined}
         title="Content"
         description="Everything your bots hand out. You upload by sending files to a bot in Telegram; titles, timed views and protection are set here."
+        actions={
+          data && data.total > 0 ? (
+            <ExportButton href={listExportUrl("content", botId)} label="Export CSV" variant="secondary" title="Every item, with its link and deliveries, as CSV" />
+          ) : undefined
+        }
       />
       <PageSection>
         {isLoading ? (

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, EmptyState, Stat } from "@/components/ui/data";
 import { Corners } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
+import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
@@ -18,6 +19,7 @@ import { count } from "@/lib/format";
 import { orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
 import { usdtExact, usePaymentSettings } from "@/lib/payments";
 import { useMe } from "@/lib/session";
+import { listExportUrl } from "@/lib/statistics";
 import { dateTime, fromNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { KindTile } from "./parts";
@@ -118,6 +120,7 @@ export function OrdersView() {
         description="Ad orders from your bots’ shops. Each holds its times until you decide: approve it, move it to other times, or reject it with a reason the bot passes on."
         actions={
           <>
+            <ExportButton href={listExportUrl("orders", botId)} label="Export CSV" variant="secondary" title="Every order as CSV" />
             <Button asChild variant="secondary">
               <Link href="/ad-shop/calendar">
                 <CalendarDays /> Calendar

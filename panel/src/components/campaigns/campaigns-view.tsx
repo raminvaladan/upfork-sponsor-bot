@@ -10,10 +10,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ProgressDashes, Stat } from "@/components/ui/data";
 import { Corners } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
+import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { useBotScope } from "@/lib/bot-scope";
+import { listExportUrl } from "@/lib/statistics";
 import { useBots } from "@/lib/bots";
 import { money, pace, statusLine, statusTones, useCampaigns, type CampaignRow } from "@/lib/campaigns";
 import { useChannels } from "@/lib/channels";
@@ -106,11 +108,14 @@ export function CampaignsView() {
         title="Campaigns"
         description="Sponsor slots you sold. Each runs in the gate with its own invite link, credits every join and leave, ends on its own, and has a private report page for the sponsor."
         actions={
-          canManage && bots.length > 0 ? (
-            <Button onClick={() => setCreating(true)}>
-              <Plus /> New campaign
-            </Button>
-          ) : undefined
+          <>
+            <ExportButton href={listExportUrl("campaigns", botId)} label="Export CSV" variant="secondary" />
+            {canManage && bots.length > 0 && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus /> New campaign
+              </Button>
+            )}
+          </>
         }
       />
 

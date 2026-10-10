@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Bot, Check, Clapperboard, Database, Home, Inbox, Plus, RadioTower, Server, Settings2, Store, Undo2, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, BarChart3, Bot, Check, Clapperboard, Database, Home, Inbox, Plus, RadioTower, Server, Settings2, Store, Undo2, Workflow } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { ActivityChart } from "@/components/overview/activity-chart";
@@ -14,7 +14,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
-import { stateFills, stateLabels } from "@/lib/ad-shop";
+import { stateFills, stateLabels, usdt } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
 import { count, plural } from "@/lib/format";
@@ -373,7 +373,7 @@ export default function OverviewPage() {
             { label: "Bot users", value: value(overview?.botUsers), hint: overview ? `${plural(overview.newToday, "new person", "new people")} today${overview.blocked ? `, ${count(overview.blocked)} blocked` : ""}` : "People who started your bots", tone: "neutral" as const },
             { label: "Deliveries today", value: value(overview?.deliveriesToday), hint: overview ? `From ${plural(overview.contents, "piece", "pieces")} of content` : "Files handed out after the gate", tone: "blue" as const },
             { label: "Gate joins today", value: value(overview?.joinsToday), hint: overview ? `Into ${plural(overview.gateChannels, "channel")} in the gate` : "Channel joins the gate brought", tone: "green" as const },
-            { label: "Ad revenue, 30 days", value: "0", unit: "USDT", hint: "Paid orders from the ad shop", tone: "violet" as const },
+            { label: "Ad revenue, 30 days", value: overview ? usdt(overview.revenue30).replace(" USDT", "") : "–", unit: "USDT", hint: "Paid orders from the ad shop", tone: "violet" as const },
           ].map((stat, i) => (
             <Reveal
               key={stat.label}
@@ -425,16 +425,23 @@ export default function OverviewPage() {
               : `Content handed out per day over the last two weeks${scoped ? ` by @${scoped.username}` : ""}, in your workspace's time zone.`
           }
           actions={
-            <Segmented
-              label="Chart"
-              size="sm"
-              value={series}
-              onChange={setSeries}
-              options={[
-                { value: "people", label: "New people" },
-                { value: "deliveries", label: "Deliveries" },
-              ]}
-            />
+            <>
+              <Segmented
+                label="Chart"
+                size="sm"
+                value={series}
+                onChange={setSeries}
+                options={[
+                  { value: "people", label: "New people" },
+                  { value: "deliveries", label: "Deliveries" },
+                ]}
+              />
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/statistics">
+                  <BarChart3 /> Statistics
+                </Link>
+              </Button>
+            </>
           }
         />
         <div className="relative border border-border px-4 pt-6 pb-2 sm:px-6">

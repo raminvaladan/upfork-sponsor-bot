@@ -16,7 +16,7 @@ public sealed record AdSlotToday(DateTimeOffset StartsAt, int Capacity, int Take
 public sealed record OverviewResponse(int Bots, int ActiveBots, int BotUsers, int NewToday, int Blocked,
     int Contents, int DeliveriesToday, int GateChannels, int JoinsToday, int CampaignsRunning, int CampaignsAttention,
     IReadOnlyList<DayCount> NewUsersByDay, IReadOnlyList<DayCount> DeliveriesByDay, IReadOnlyList<AdSlotToday> AdToday,
-    int RateCards, int OpenPlaces, int OrdersInReview, int RefundsDue, int RunsWaiting);
+    int RateCards, int OpenPlaces, int OrdersInReview, int RefundsDue, int RunsWaiting, decimal Revenue30);
 
 /// <summary>The Overview page's numbers, for all bots or one, with days in the workspace's time zone.</summary>
 public static class OverviewEndpoints
@@ -32,6 +32,7 @@ public static class OverviewEndpoints
             var now = clock.GetUtcNow();
             var today = WorkspaceClock.StartOfDay(zone, now);
             var from = WorkspaceClock.StartOfDay(zone, now, Days - 1);
+            var from30 = WorkspaceClock.StartOfDay(zone, now, 29);
 
             var users = db.BotUsers.AsNoTracking();
             if (bot is { } only) users = users.Where(u => u.BotId == only);
@@ -104,7 +105,10 @@ public static class OverviewEndpoints
                 await (from r in db.AdRuns
                        join o in db.AdOrders on r.OrderId equals o.Id
                        where r.State == RunState.Scheduled && r.StartsAt <= now && r.Problem != null && (bot == null || o.BotId == bot)
-                       select r.Id).CountAsync(ct)));
+                       select r.Id).CountAsync(ct),
+                // USDT the shop received over the last 30 days (today and the 29 before, workspace time).
+                await db.AdPayments.Where(p => p.State == PaymentState.Credited && p.DecidedAt >= from30 && (bot == null || p.BotId == bot))
+                    .SumAsync(p => (decimal?)p.Amount, ct) ?? 0));
         });
     }
 

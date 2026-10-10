@@ -21,6 +21,7 @@ using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Overview;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Setup;
+using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Host.Features.System;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
@@ -154,6 +155,9 @@ builder.Services.AddScoped<AdDesk>();
 builder.Services.AddScoped<AdCommands>();
 builder.Services.AddSingleton<AdShopClock>();
 builder.Services.AddSingleton<AdShopRunner>();
+builder.Services.AddScoped<StatsLog>();
+builder.Services.AddScoped<StatisticsQuery>();
+builder.Services.AddSingleton<StatsRollup>();
 builder.Services.AddTransient<BotSender>();
 builder.Services.AddTransient<BotPoller>();
 
@@ -169,6 +173,7 @@ if (role.RunsWorker())
     builder.Services.AddHostedService(services => services.GetRequiredService<CampaignClock>());
     builder.Services.AddHostedService(services => services.GetRequiredService<AdShopClock>());
     builder.Services.AddHostedService(services => services.GetRequiredService<AdShopRunner>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<StatsRollup>());
 }
 
 var app = builder.Build();
@@ -224,6 +229,8 @@ if (role.ServesApi())
     api.MapAdShop();
     api.MapAdOrders();
     api.MapAdPayments();
+    api.MapStatistics();
+    api.MapExports();
 }
 
 app.Logger.LogInformation("Sponsor Bot {Version} started as {Role}{Fake}", SystemEndpoints.Version, role,

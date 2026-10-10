@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the sixth session)
+## State on 2026-10-10 (end of the seventh session)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -17,10 +17,11 @@ details and what each delivered, is in [plan.md](plan.md).
 | 6     | Ad shop 1: rate cards and the calendar            | Done, **not tested live** | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
-| 9     | Statistics                                        | **Next**                 |           |
-| 10–12 | Users and broadcasts, team and security, scale and ship | To do              |           |
+| 9     | Statistics                                        | Done, **not tested live** | (this commit) |
+| 10    | Users, broadcasts and channel posts               | **Next**                 |           |
+| 11–12 | Team and security, scale and ship                 | To do                    |           |
 
-The backend has 248 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 269 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
 
 ## What the product does today
 
@@ -59,25 +60,48 @@ The backend has 248 tests, all passing. The panel passes `tsc`, ESLint and `next
   approval, used once). Part payments get time for the rest with reminders; unpaid orders expire; money owed back
   shows as "refund due" until marked refunded. Paid times run on their own: posts go up, pin, unpin and come down;
   sponsorships become campaigns; broadcasts go to every user once. The advertiser hears when it's up and how it went.
+- **Statistics (phase 9).** Every update writes its events in its own transaction (starts, new people with their
+  source tag, active once an hour, links opened, gates shown and passed, deliveries, gate joins, blocks); an hourly
+  roll-up counts them per workspace hour, and the page reads the roll-up plus the live events after it. The
+  Statistics page: any range (presets, a two-month picker, step back and forward, in the address), eight numbers
+  against the range before, a day-by-day chart, the gate funnel, sources, a weekday × hour heatmap, top content, gate
+  joins by channel, sponsor campaigns with retention and cost per join, ad shop occupancy and revenue by rate card.
+  Every table in the panel downloads as CSV, whole.
 
 ## What's left
 
 | Phase | What | In short |
 | ----- | ---- | -------- |
-| 9 | Statistics | Events and hourly roll-ups; the dashboard (users, gate funnel, campaigns, content, sources, ad revenue, heatmap); CSV export |
 | 10 | Users, broadcasts, channel posts | User search and profiles, ban; broadcasts with segments, throttling, progress, schedule; posting to the owner's channels |
 | 11 | Team and security | Roles limited to bots, two-step sign-in, the audit log page, API rate limits and headers, sessions, nightly backups |
 | 12 | Scale and ship | Load test on the fake Telegram, `install.sh`, Caddy, update script, install guide, a live end-to-end test with a Nile payment, the tokenless ZIP under 95 MB, screenshots, a video and `LISTING.md` |
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 9". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 10". Before writing code:
 
-1. Read the phase 9 section of [plan.md](plan.md), then the "What phase 9 needs to know" list below.
+1. Read the phase 10 section of [plan.md](plan.md), then the "What phase 10 needs to know" list below.
 2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
 3. Run the backend tests once, to confirm the base is green.
 
-### What phase 9 needs to know (learned so far)
+### What phase 10 needs to know (learned so far)
+
+- **Users.** `bot_users` has everyone who started a bot (first and last seen, first source payload, starts, blocked,
+  and now `active_hour`). Statistics already know each person's history as events in `stat_events` (90 days) and
+  their active days in `user_days` (for good), keyed by bot and Telegram id: a profile's "visits", "content taken"
+  and "channels joined" can read `deliveries`, `channel_joins` and `campaign_joins`, and its activity `user_days`.
+- **Exports.** `/api/export/users?bot=` already writes everyone as CSV (owners and admins, audited): the Users page's
+  table should use it. Use `Csv` (`Infrastructure/Csv.cs`) for any new export; it handles the byte order mark,
+  quoting, workspace times and formula-like text.
+- **Broadcasts and statistics.** Ad-shop broadcasts already go straight into the send queues (see "Known gaps"). When
+  phase 10 builds broadcasts, a block noticed while sending is already counted (`BotSender.MarkBlockedAsync` writes
+  the event); a "broadcast" event kind would need adding to `StatKind`, `StatMetric` and the roll-up's `Buckets` if
+  the page should chart them.
+- **Recording something new.** Inject `StatsLog` and call `Add` inside the update's transaction; for a kind counted by
+  a dimension, extend `StatMetric` (the roll-up and the dashboard read it from there). Tests switch the roll-up off
+  (`Statistics:Rollup=false`) and run it with `StatsRollup.RollUpAsync`.
+
+### What phase 9 needed to know (kept for reference)
 
 - **Where the numbers already live.** People: `bot_users` (first and last seen, first source, blocked). Deliveries:
   `deliveries`. The gate: `gates` (each visit, which channels were missing, when they got through; kept 90 days by the
@@ -121,7 +145,11 @@ Things that work as built but that a later phase, or a decision, may change:
   it's looked up within 5 seconds instead of at once.
 - **Refunds are by hand** (the bot never holds a wallet's private key) and so are payments sent before approval (the
   owner can count them on the order's page).
-- **Statistics** (phase 9) don't exist yet beyond the Overview's charts, the campaign pages and the Payments revenue.
+- **Statistics count from phase 9 on**: starts and active hours before the migration were never recorded, so the
+  back-filled history uses each person's first and last visits for them. Gates older than 90 days had already gone.
+- **A time zone change** rolls the statistics up again on the new hours, but only as far back as the events go (90
+  days); older hours keep the old zone's hour boundaries (a difference of the zones' offset at day edges).
+- **Ad broadcasts and channel posts aren't charted** on the Statistics page: their reach and links are on each order.
 
 ## Not done yet, or waiting on Ramin
 
@@ -146,6 +174,9 @@ Things that work as built but that a later phase, or a decision, may change:
   second account, approve it, pay test USDT from a Nile wallet (test USDT from nileex.io) and send the hash to the bot;
   check the order books, then that the post goes up, pins and comes down on time. The TronGrid client itself was
   already run read-only against the real Nile testnet.
+- **Phase 9 hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): open a content link from a
+  second account, go through the gate, and check that Statistics counts the open, the gate, the pass, the join and the
+  delivery within seconds (they're read live until the hour is rolled up), under the link's source tag.
 - **Product decisions for Ramin:**
   - the name on upfork.dev ("Sponsor Bot" is the working name);
   - the price and plan;
@@ -172,6 +203,14 @@ fake's channel ids became stable; drop and recreate it if they get in the way. T
 repo's `.claude/launch.json` (feat/next).
 
 ## Lessons so far
+
+- **EF's SQL-injection analyzer (EF1002) is an error here** (warnings are errors): SQL put together from code constants
+  goes in a `static readonly string` first and is passed by name; anything a request carries stays a parameter.
+- **`date_trunc('hour', at, zone)`** (PostgreSQL 16+) gives the workspace's hours; with half-hour zones they start at
+  :30 UTC, and `HourStart` in C# must agree (now minus the local minutes and seconds).
+- **A test that moves the clock 100 days** outlives the session cookie: sign in again before calling the API.
+- **Usernames in CSV go without the @**: a formula guard that prefixes `'` to cells starting with `@` would otherwise
+  show `'@name` in every spreadsheet.
 
 - **Tests while the API runs:** a running host locks its DLLs. Stop it, or build the tests elsewhere:
   `dotnet test backend/SponsorBot.slnx --artifacts-path <scratch folder>`.

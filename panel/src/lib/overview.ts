@@ -30,6 +30,8 @@ export interface Overview {
   refundsDue: number;
   /** Paid ad times that came and can't run yet. */
   runsWaiting: number;
+  /** USDT the ad shop received in the last 30 days. */
+  revenue30: number;
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

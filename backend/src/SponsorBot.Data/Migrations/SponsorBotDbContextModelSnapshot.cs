@@ -1157,6 +1157,10 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("user_id");
 
+                    b.Property<DateTimeOffset?>("ActiveHour")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("active_hour");
+
                     b.Property<DateTimeOffset?>("BlockedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("blocked_at");
@@ -1442,6 +1446,9 @@ namespace SponsorBot.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_campaign_joins");
+
+                    b.HasIndex("JoinedAt")
+                        .HasDatabaseName("ix_campaign_joins_joined_at");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_campaign_joins_user_id");
@@ -2322,6 +2329,108 @@ namespace SponsorBot.Data.Migrations
                         .HasDatabaseName("ix_outbox_bot_id_status_priority_id");
 
                     b.ToTable("outbox", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Statistics.StatEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<Guid?>("ContentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("content_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("RefId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ref_id");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stat_events");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_stat_events_at");
+
+                    b.ToTable("stat_events", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Statistics.StatHour", b =>
+                {
+                    b.Property<DateTimeOffset>("Hour")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hour");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<string>("Metric")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("integer")
+                        .HasColumnName("value");
+
+                    b.HasKey("Hour", "BotId", "Metric", "Key")
+                        .HasName("pk_stat_hours");
+
+                    b.HasIndex("BotId", "Hour")
+                        .HasDatabaseName("ix_stat_hours_bot_id_hour");
+
+                    b.ToTable("stat_hours", (string)null);
+                });
+
+            modelBuilder.Entity("SponsorBot.Core.Statistics.UserDay", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<Guid>("BotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bot_id");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Day", "BotId", "UserId")
+                        .HasName("pk_user_days");
+
+                    b.ToTable("user_days", (string)null);
                 });
 
             modelBuilder.Entity("SponsorBot.Core.Workspace.AppSetting", b =>

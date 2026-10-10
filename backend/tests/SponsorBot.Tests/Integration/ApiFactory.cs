@@ -51,6 +51,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("PublicUrl", PublicUrl);
         builder.UseSetting("Campaigns:Clock", "false");
         builder.UseSetting("AdShop:Clock", "false");
+        builder.UseSetting("Statistics:Rollup", "false");
         builder.ConfigureLogging(logging =>
         {
             logging.SetMinimumLevel(LogLevel.Trace);

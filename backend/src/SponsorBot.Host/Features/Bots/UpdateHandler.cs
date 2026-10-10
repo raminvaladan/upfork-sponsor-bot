@@ -4,11 +4,13 @@ using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
+using SponsorBot.Core.Statistics;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Library;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Bots;
@@ -18,11 +20,14 @@ public sealed record ClaimedUpdate(long Id, Guid BotId, long UpdateId, string Ki
 /// <summary>
 /// What a bot does with each update: remember who started it, hand out content from links behind the gate, let
 /// uploaders add content, take ad orders, and keep track of who blocked it, which channels it was added to, and who
-/// left a gate channel. Everything one update does is saved together, or not at all.
+/// left a gate channel. Everything one update does is saved together, or not at all, statistics events included.
 /// </summary>
 public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, DeliveryService delivery, UploadDesk uploads,
-    GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, AdDesk ads, TimeProvider clock)
+    GateService gate, ChannelService channels, ChannelClaims claims, BotProfiles profiles, AdDesk ads, StatsLog stats,
+    TimeProvider clock)
 {
+    private sealed record Seen(bool Inserted, DateTimeOffset? PreviousHour, DateTimeOffset? WasBlocked);
+
     public async Task HandleAsync(ClaimedUpdate claimed, CancellationToken ct)
     {
         using var raw = JsonDocument.Parse(claimed.Payload);
@@ -36,6 +41,7 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 await OnMessageAsync(claimed.BotId, message, raw.RootElement.GetProperty("message"), ct);
                 break;
             case "callback_query" when update.CallbackQuery is { } query:
+                if (!query.From.IsBot) await SeenAsync(claimed.BotId, query.From.Id, ct);
                 if (query.Data?.StartsWith(AdDesk.CallbackPrefix, StringComparison.Ordinal) == true)
                     await ads.OnCallbackAsync(claimed.BotId, query, ct);
                 else if (await gate.OnCallbackAsync(claimed.BotId, query, ct) is { } passed)
@@ -65,7 +71,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
         var at = FromUnix(message.Date);
         var isInvite = payload?.StartsWith(ContentRules.InvitePrefix, StringComparison.Ordinal) == true;
         var isClaim = payload?.StartsWith(ChannelClaim.Prefix, StringComparison.Ordinal) == true;
-        await RememberUserAsync(botId, from, at, isInvite || isClaim ? null : payload, isStart ? 1 : 0, ct);
+        // Statistics group people and visits by the link's source tag (t.me/bot?start=code-tag).
+        var tag = ContentRules.TryParseLink(payload, out _, out var linkSource) ? linkSource : null;
+        await RememberUserAsync(botId, from, at, isInvite || isClaim ? null : payload, isStart, tag, ct);
         var botUsername = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleAsync(ct);
 
         if (isStart)
@@ -107,14 +115,21 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
             await uploads.HandleAsync(botId, botUsername, from, raw, ct);
     }
 
-    /// <summary>Adds the person, or refreshes their name and last visit. The first source is kept from the first visit.</summary>
-    private Task RememberUserAsync(Guid botId, TgUser from, DateTimeOffset at, string? source, int starts,
-        CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"""
+    /// <summary>
+    /// Adds the person, or refreshes their name and last visit (the first source is kept from the first visit), and
+    /// writes what statistics need: a new person, a start, their first activity this hour, coming back after a block.
+    /// </summary>
+    private async Task RememberUserAsync(Guid botId, TgUser from, DateTimeOffset at, string? source, bool isStart,
+        string? tag, CancellationToken ct)
+    {
+        var hour = await stats.HourAsync(ct);
+        var seen = (await db.Database.SqlQuery<Seen>($"""
+            WITH prev AS (SELECT active_hour, blocked_at FROM bot_users WHERE bot_id = {botId} AND user_id = {from.Id})
             INSERT INTO bot_users (bot_id, user_id, first_name, last_name, username, language_code, is_premium,
-                                   first_seen_at, last_seen_at, first_source, starts)
+                                   first_seen_at, last_seen_at, first_source, starts, active_hour)
             VALUES ({botId}, {from.Id}, {Clip(from.FirstName, 128)}, {Clip(from.LastName, 128)}, {from.Username},
-                    {Clip(from.LanguageCode, 16)}, {from.IsPremium ?? false}, {at}, {at}, {source}, {starts})
+                    {Clip(from.LanguageCode, 16)}, {from.IsPremium ?? false}, {at}, {at}, {source}, {(isStart ? 1 : 0)},
+                    {hour})
             ON CONFLICT (bot_id, user_id) DO UPDATE SET
                 first_name = excluded.first_name,
                 last_name = excluded.last_name,
@@ -123,8 +138,31 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
                 is_premium = excluded.is_premium,
                 last_seen_at = GREATEST(bot_users.last_seen_at, excluded.last_seen_at),
                 starts = bot_users.starts + excluded.starts,
-                blocked_at = NULL
-            """, ct);
+                blocked_at = NULL,
+                active_hour = excluded.active_hour
+            RETURNING (xmax = 0) AS "Inserted", (SELECT active_hour FROM prev) AS "PreviousHour",
+                      (SELECT blocked_at FROM prev) AS "WasBlocked"
+            """).ToListAsync(ct)).Single();
+
+        if (seen.Inserted) stats.Add(StatKind.NewUser, botId, from.Id, source: tag);
+        if (isStart) stats.Add(StatKind.Start, botId, from.Id, source: tag);
+        if (seen.PreviousHour != hour) stats.Add(StatKind.Active, botId, from.Id);
+        // Writing to the bot again means they unblocked it (unless my_chat_member already said so).
+        if (seen.WasBlocked is not null) stats.Add(StatKind.Unblock, botId, from.Id);
+    }
+
+    /// <summary>A tap on one of the bot's buttons: they were here, and count as active this hour.</summary>
+    private async Task SeenAsync(Guid botId, long userId, CancellationToken ct)
+    {
+        var hour = await stats.HourAsync(ct);
+        var previous = await db.Database.SqlQuery<DateTimeOffset?>($"""
+            WITH prev AS (SELECT active_hour FROM bot_users WHERE bot_id = {botId} AND user_id = {userId})
+            UPDATE bot_users SET last_seen_at = GREATEST(last_seen_at, {clock.GetUtcNow()}), active_hour = {hour}
+            WHERE bot_id = {botId} AND user_id = {userId}
+            RETURNING (SELECT active_hour FROM prev) AS "Value"
+            """).ToListAsync(ct);
+        if (previous.Count == 1 && previous[0] != hour) stats.Add(StatKind.Active, botId, userId);
+    }
 
     private async Task OnMyChatMemberAsync(Guid botId, TgChatMemberUpdated change, CancellationToken ct)
     {
@@ -133,11 +171,19 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
 
         if (change.Chat.Type == "private")
         {
-            // The person blocked the bot (kicked) or unblocked it (member).
-            DateTimeOffset? blockedAt = status == MemberStatus.Kicked ? at : null;
-            await db.BotUsers
-                .Where(u => u.BotId == botId && u.UserId == change.Chat.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.BlockedAt, blockedAt), ct);
+            // The person blocked the bot (kicked) or unblocked it (member). Statistics count each change once.
+            var person = db.BotUsers.Where(u => u.BotId == botId && u.UserId == change.Chat.Id);
+            if (status == MemberStatus.Kicked)
+            {
+                if (await person.Where(u => u.BlockedAt == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(u => u.BlockedAt, at), ct) > 0)
+                    stats.Add(StatKind.Block, botId, change.Chat.Id);
+            }
+            else if (await person.Where(u => u.BlockedAt != null)
+                         .ExecuteUpdateAsync(s => s.SetProperty(u => u.BlockedAt, (DateTimeOffset?)null), ct) > 0)
+            {
+                stats.Add(StatKind.Unblock, botId, change.Chat.Id);
+            }
             return;
         }
 

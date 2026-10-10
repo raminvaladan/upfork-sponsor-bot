@@ -6,6 +6,7 @@ using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
+using SponsorBot.Core.Statistics;
 using SponsorBot.Core.Workspace;
 
 namespace SponsorBot.Data;
@@ -79,6 +80,12 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
     public DbSet<AdPayment> AdPayments => Set<AdPayment>();
 
     public DbSet<AdRun> AdRuns => Set<AdRun>();
+
+    public DbSet<StatEvent> StatEvents => Set<StatEvent>();
+
+    public DbSet<StatHour> StatHours => Set<StatHour>();
+
+    public DbSet<UserDay> UserDays => Set<UserDay>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -371,6 +378,8 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.HasIndex(x => new { x.CampaignId, x.UserId }).IsUnique();
             e.HasIndex(x => new { x.CampaignId, x.JoinedAt });
             e.HasIndex(x => x.UserId);
+            // Statistics count sponsor joins per day over any range, across campaigns.
+            e.HasIndex(x => x.JoinedAt);
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -531,6 +540,32 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.HasKey(x => x.OrderId);
             e.Property(x => x.ContentType).HasMaxLength(64);
             e.HasOne<AdOrder>().WithOne().HasForeignKey<AdOrderMedia>(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<StatEvent>(e =>
+        {
+            e.ToTable("stat_events");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.Source).HasMaxLength(64);
+            // The roll-up reads hour ranges; the janitor removes the oldest. No foreign keys: an event outlives what it
+            // was about, and writing one never waits on a lock elsewhere.
+            e.HasIndex(x => x.At);
+        });
+
+        model.Entity<StatHour>(e =>
+        {
+            e.ToTable("stat_hours");
+            e.HasKey(x => new { x.Hour, x.BotId, x.Metric, x.Key });
+            e.Property(x => x.Metric).HasMaxLength(32);
+            e.Property(x => x.Key).HasMaxLength(64);
+            e.HasIndex(x => new { x.BotId, x.Hour });
+        });
+
+        model.Entity<UserDay>(e =>
+        {
+            e.ToTable("user_days");
+            e.HasKey(x => new { x.Day, x.BotId, x.UserId });
         });
 
         SnakeCase.Apply(model);

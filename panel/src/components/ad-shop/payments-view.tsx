@@ -12,6 +12,7 @@ import { EmptyState, Stat } from "@/components/ui/data";
 import { Corners } from "@/components/ui/marks";
 import { Qr } from "@/components/ui/qr";
 import { Reveal } from "@/components/ui/reveal";
+import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
@@ -30,6 +31,7 @@ import {
   type PaymentTab,
 } from "@/lib/payments";
 import { useMe } from "@/lib/session";
+import { listExportUrl } from "@/lib/statistics";
 import { dateTime, fromNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { PaymentSettingsDialog } from "./payment-settings-dialog";
@@ -115,6 +117,7 @@ export function PaymentsView() {
         description="Approved orders are paid in USDT on TRON, straight to your own address. The bot checks every transaction hash on the chain, adds up part payments, and books the order once it’s paid in full."
         actions={
           <>
+            <ExportButton href={listExportUrl("payments")} label="Export CSV" variant="secondary" title="Every payment as CSV" />
             <Button asChild variant="secondary">
               <Link href="/ad-shop/orders">
                 <Inbox /> Orders

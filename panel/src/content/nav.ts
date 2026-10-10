@@ -85,21 +85,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "Insights",
     items: [
-      {
-        title: "Statistics",
-        href: "/statistics",
-        icon: BarChart3,
-        planned: {
-          phase: 9,
-          summary: "How every bot, sponsor, post and ad performs, over any range of dates.",
-          points: [
-            "The gate funnel: start → gate → joined → delivered",
-            "Sponsor joins, cost per join and retention",
-            "Ad shop revenue and occupancy",
-            "CSV export from every table",
-          ],
-        },
-      },
+      { title: "Statistics", href: "/statistics", icon: BarChart3 },
     ],
   },
 ];

@@ -18,8 +18,8 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 6     | Ad shop 1: rate cards and the availability calendar                      | Done  | `f71243f` |
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
-| 9     | Statistics                                                               | Next  |           |
-| 10    | Users, broadcasts and channel posts                                      |       |           |
+| 9     | Statistics                                                               | Done  | (this commit) |
+| 10    | Users, broadcasts and channel posts                                      | Next  |           |
 | 11    | Team and security                                                        |       |           |
 | 12    | Scale and ship                                                           |       |           |
 
@@ -733,6 +733,59 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   - ad shop revenue and occupancy;
   - an hour × weekday heatmap.
 - CSV export from every table.
+
+**Done 2026-10-10.** What phase 9 delivered, and where it differs from the list above:
+
+- **Events, written with the update that caused them.** A new `stat_events` table gets one row per thing that happened:
+  a start, a new person (with the source tag of the link that brought them), a person active this hour, a content link
+  opened, the gate shown, the gate passed, a delivery, a channel joined through the gate, a block and an unblock.
+  `StatsLog` adds them to the update's own unit of work, so they go out with its `SaveChanges` in one batch and in
+  the same transaction: a retried update never counts twice and a failed one counts nothing (a buffer in memory would
+  have been quicker to write but could double-count retries and lose events in a crash). A send that fails because
+  the person blocked the bot notes the block and its event in one statement. "Active" is written once per person and
+  workspace hour, using a new `bot_users.active_hour` column, so the table grows with people-hours, not messages.
+  Button taps count as activity too (and now move "last seen").
+- **The hourly roll-up** (`StatsRollup`, on the worker, by lease and an advisory lock): once a workspace hour is over
+  (plus two minutes for events still in a transaction), its events are counted into `stat_hours` per bot, metric and
+  key: each kind's total, plus opens, gates and deliveries per content, people/opens/gates/passes/deliveries per
+  source tag, and joins per channel. Active people per workspace day go to `user_days`, so "active over a range"
+  counts each person once. Hours are the workspace's own: in Tehran they start at :30 UTC. Changing the time zone
+  rolls everything the events table still holds up again on the new hours. Events go after 90 days once rolled up;
+  the counts stay for good. **The dashboard is never an hour behind:** it reads the rolled-up hours and, after them,
+  the raw events, inside one repeatable-read snapshot so a roll-up finishing mid-read can't count an hour twice.
+- **History.** The migration fills the events from what the earlier tables kept: first visits (with their source
+  tag), deliveries, gates (90 days of them) and passes, gate joins and blocks. Starts and active hours before phase 9
+  were never recorded, so each person's first and last visits stand in for them.
+- **The Statistics page** (`/statistics`, for all bots or the one in the top bar): a range picker with presets (today,
+  7, 30 or 90 days, this or last month, this year, 12 months) and two months to pick any range of up to 1,100 days,
+  arrows that step a whole range back or forward, and the range in the address so a view can be bookmarked. Eight
+  numbers with the change against the range before (new people, active people, delivered, USDT received, everyone
+  now, blocked with unblocks, gate joins, sponsor joins); a day-by-day chart of any of six series; the gate funnel
+  (opened a link → saw the gate → joined everything → got the content, each step's rate, and how many went straight
+  through); sources; a weekday × hour heatmap of active people, deliveries or new people with a live readout; top
+  content; gate joins by channel; sponsor campaigns (joins in the range, still in, stayed a day and a week counted
+  only for joins old enough, the whole run's joins, cost per join from the campaign's price); ad shop occupancy
+  (places in the range: sold, reserved by hand, held for review or payment, free; blocked times left out) and USDT
+  received by rate card. Every state is handled: loading, no bots, an error with "Try again", and each table's own
+  empty text. The Overview's "Ad revenue, 30 days" now shows the real figure (it said 0) and links here.
+- **CSV from every table.** Each table on the page downloads with every row (`/api/statistics/export/{table}`), and
+  so do the panel's other tables, whole rather than a page at a time: content (with each link and its deliveries),
+  campaigns, orders and payments (`/api/export/...`), and everyone who started a bot (on the bot's page, for owners
+  and admins only: it holds names and Telegram ids). Files are UTF-8 with a byte order mark so Excel keeps Persian
+  titles, times are in the workspace's zone, and text that a spreadsheet would run as a formula (=, +, -, @ at the
+  start) is made plain text; usernames go without their @ for the same reason. Every export is written to the audit
+  log.
+- **Checks.** 269 backend tests (21 new): the range rules, workspace hours in Tehran, Kathmandu and across a DST change,
+  local midnights, the CSV rules; end to end through the fake Telegram: the funnel, people, sources, content, channels
+  and heatmap reading the same live, after the roll-up and after more events; active once an hour on the workspace
+  clock and each person once over a range; blocks and unblocks counted once; a time zone change re-rolling the hours;
+  campaigns, revenue and occupancy from their own records; every export, its file name, byte order mark and audit
+  entry, a bad range and a missing table; and the janitor keeping events until they're rolled up. The panel passes
+  `tsc`, ESLint and `next build`, and was checked in headless Chrome at 1440 px light and dark and at 390 px (no
+  sideways scroll), against the demo database with a month of seeded activity: the range picker, stepping ranges,
+  the CSV link following the range, and the heatmap readout.
+- **Not done here:** per-post view counts (Telegram doesn't give bots those), broadcasts' own statistics (phase 10
+  builds broadcasts), and a users table to export from (phase 10's Users page should reuse `/api/export/users`).
 
 ### Phase 10: Users, broadcasts and channel posts
 

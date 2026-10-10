@@ -174,8 +174,15 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
 
     private async Task MarkBlockedAsync(Guid botId, long userId, CancellationToken ct)
     {
-        await using var command = dataSource.CreateCommand(
-            "UPDATE bot_users SET blocked_at = COALESCE(blocked_at, @now) WHERE bot_id = @bot AND user_id = @user");
+        // Noted once, with its statistics event in the same statement.
+        await using var command = dataSource.CreateCommand("""
+            WITH blocked AS (
+                UPDATE bot_users SET blocked_at = @now
+                WHERE bot_id = @bot AND user_id = @user AND blocked_at IS NULL
+                RETURNING bot_id, user_id
+            )
+            INSERT INTO stat_events (at, bot_id, kind, user_id) SELECT @now, bot_id, 'block', user_id FROM blocked
+            """);
         command.Parameters.AddWithValue("now", clock.GetUtcNow());
         command.Parameters.AddWithValue("bot", botId);
         command.Parameters.AddWithValue("user", userId);

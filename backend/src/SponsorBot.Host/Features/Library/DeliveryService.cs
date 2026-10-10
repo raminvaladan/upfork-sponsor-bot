@@ -3,9 +3,11 @@ using SponsorBot.Core.Bots;
 using SponsorBot.Core.Gating;
 using SponsorBot.Core.Library;
 using SponsorBot.Core.Queue;
+using SponsorBot.Core.Statistics;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Library;
@@ -16,7 +18,7 @@ namespace SponsorBot.Host.Features.Library;
 /// moment to delete it.
 /// </summary>
 public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, GateService gate, BotProfiles profiles,
-    TimeProvider clock)
+    StatsLog stats, TimeProvider clock)
 {
     /// <summary>
     /// Delivers, shows the gate, or says the link is no longer active. Returns false for a payload that was never a
@@ -33,6 +35,7 @@ public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, GateS
             return true;
         }
 
+        stats.Add(StatKind.Open, botId, user.Id, content.Id, source: source);
         if (await gate.HoldAsync(botId, user, content, source, ct)) return true;
         await SendAsync(botId, user, content, source, ct);
         return true;
@@ -72,6 +75,7 @@ public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, GateS
             DeleteAt = timed ? now.AddSeconds(content.ViewSeconds!.Value) : null,
         };
         db.Deliveries.Add(delivery);
+        stats.Add(StatKind.Deliver, botId, user.Id, content.Id, source: source);
         await db.SaveChangesAsync(ct); // the outbox rows below point at its id
 
         foreach (var call in SendPlan.For(content.Items, user.Id, content.Protect))

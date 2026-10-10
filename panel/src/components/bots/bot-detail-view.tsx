@@ -27,6 +27,7 @@ import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, EmptyState, Stat } from "@/components/ui/data";
+import { ExportButton } from "@/components/ui/export-button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { PasswordInput } from "@/components/ui/input";
@@ -51,6 +52,7 @@ import {
 } from "@/lib/bots";
 import { count, relativeTime, shortDate } from "@/lib/format";
 import { useMe } from "@/lib/session";
+import { listExportUrl } from "@/lib/statistics";
 import { cn } from "@/lib/utils";
 import { ChannelAvatar } from "@/components/channels/channel-avatar";
 import { UploadersCell } from "@/components/content/uploaders";
@@ -288,14 +290,18 @@ function GateCell({ bot }: { bot: BotSummary }) {
   );
 }
 
-function PeopleCell({ detail }: { detail: BotDetail }) {
+function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boolean }) {
   const { bot, recentUsers } = detail;
   const link = `https://t.me/${bot.username}`;
   return (
     <section className="bg-background">
       <div className="flex items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-7">
         <h2 className="font-mono text-xs tracking-wide text-subtle uppercase">Newest people</h2>
-        <span className="text-[12px] text-muted-foreground">Updates live</span>
+        {canManage && recentUsers.length > 0 ? (
+          <ExportButton href={listExportUrl("users", bot.id)} label="Everyone as CSV" title={`Everyone who started @${bot.username}, as CSV`} />
+        ) : (
+          <span className="text-[12px] text-muted-foreground">Updates live</span>
+        )}
       </div>
       {recentUsers.length === 0 ? (
         <EmptyState
@@ -635,7 +641,7 @@ export function BotDetailView({ id }: { id: string }) {
         <div className="relative">
           <Corners />
           <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <PeopleCell detail={detail} />
+            <PeopleCell detail={detail} canManage={canManage} />
             <div className="grid content-start divide-y divide-border bg-background">
               <ConnectionCell detail={detail} />
               <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canManage} />

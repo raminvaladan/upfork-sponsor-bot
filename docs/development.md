@@ -51,6 +51,18 @@ Payments page with a Nile wallet's address and the TronGrid key, get test USDT f
 bot (this needs the real Telegram). The demo database's payments, refunds and runs (#1003, #1005, #1007, #1008) were
 written by SQL with made-up hashes and a made-up Nile address, and its payment settings have no key.
 
+Statistics are written as events in the same transaction as each update (`StatsLog`) and rolled up every hour by
+`StatsRollup` on the worker (it looks every 5 minutes; an hour is rolled up two minutes after it ends). The page reads
+the rolled-up hours and the raw events after them, so it's never behind. Tests switch the roll-up off
+(`Statistics:Rollup=false`) and run it through `StatsRollup.RollUpAsync`. To make the roll-up start over (after
+writing events by hand, say), delete the `stats` row from `app_settings` and empty `stat_hours` and `user_days`: the
+next run rolls up everything the events table holds. The demo database got a month of made-up activity on 2026-10-10
+(about 2,300 people with ids from 7000000001, nine more pieces of content, 3,600 deliveries and their events) so the
+Statistics page has something to show; it was written by SQL, like the demo's orders.
+
+Every table's CSV comes from the API (`/api/statistics/export/{table}` and `/api/export/{list}`), never from the
+browser, so a file always has every row.
+
 The local owner account used for checks is in `C:\Ramin\upfork-sponsor-bot\secrets\dev-owner.json`, outside the repo.
 
 ## Telegram in development

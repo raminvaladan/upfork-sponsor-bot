@@ -29,6 +29,12 @@ public sealed class BotUser
     /// <summary>When they blocked the bot (from my_chat_member, or a failed send). Null while they haven't.</summary>
     public DateTimeOffset? BlockedAt { get; set; }
 
+    /// <summary>
+    /// The start of the workspace hour in which they last counted as active: statistics write one "active" event per
+    /// person and hour, and this is how the next message in the same hour knows not to write another.
+    /// </summary>
+    public DateTimeOffset? ActiveHour { get; set; }
+
     public string DisplayName => LastName is null ? FirstName : $"{FirstName} {LastName}";
 }
 

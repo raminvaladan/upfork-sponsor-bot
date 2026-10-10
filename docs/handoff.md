@@ -18,7 +18,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 7     | Ad shop 2: ordering in the bot and the review queue | Done, **not tested live** | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
-| 10    | Users, broadcasts and channel posts               | Done, **not tested live** | (this commit) |
+| 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
 | 11    | Team and security                                 | **Next**                 |           |
 | 12    | Scale and ship                                    | To do                    |           |
 

@@ -19,7 +19,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 7     | Ad shop 2: ordering in the bot and the review queue                      | Done  | `c3b4eab` |
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
 | 9     | Statistics                                                               | Done  | `4c8b408` |
-| 10    | Users, broadcasts and channel posts                                      | Done  | (this commit) |
+| 10    | Users, broadcasts and channel posts                                      | Done  | `a442731` |
 | 11    | Team and security                                                        | Next  |           |
 | 12    | Scale and ship                                                           |       |           |
 
@@ -794,7 +794,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   queue that yields to gate replies. Live progress, pause, cancel and schedule.
 - Channel posts: publish a post with the *Watch* button to one of the owner's channels, now or on a schedule.
 
-**Done 2026-10-10.** What phase 10 delivered, and where it differs from the list above:
+**Done 2026-10-10 (`a442731`).** What phase 10 delivered, and where it differs from the list above:
 
 - **Users** (`/users`, for all bots or the one in the top bar): search by name, @username or Telegram id; All, New this
   week, Active this week, Blocked and Banned, each with its count; newest, last seen or by name; 50 a page; every row

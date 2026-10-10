@@ -21,7 +21,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 9     | Statistics                                                               | Done  | `4c8b408` |
 | 10    | Users, broadcasts and channel posts                                      | Done  | `a442731` |
 | 11    | Team and security                                                        | Done  | `0c3e538` |
-| 12    | Scale and ship                                                           | Done  | (this commit) |
+| 12    | Scale and ship                                                           | Done  | `7eecc9f` |
 
 ## What the product does
 
@@ -935,7 +935,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - The release: remove the UI kit page from the build, make a tokenless ZIP under 95 MB, take screenshots, record a
   short video, and write `LISTING.md` for upfork.dev.
 
-**Done 2026-10-10.** What phase 12 delivered, and where it differs from the list above:
+**Done 2026-10-10 (`7eecc9f`).** What phase 12 delivered, and where it differs from the list above:
 
 - **The load test** ([load-test.md](load-test.md)): `scripts/load-test.ps1` and the `SponsorBot.LoadTest` tool run an
   api and N workers on the fake Telegram (with a set round trip, 40 or 80 ms) against their own database, set up 10

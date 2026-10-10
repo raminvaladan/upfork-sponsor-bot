@@ -20,7 +20,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
 | 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
 | 11    | Team and security                                 | Done                     | `0c3e538` |
-| 12    | Scale and ship                                    | Done, smoke-tested live  | (this commit) |
+| 12    | Scale and ship                                    | Done, smoke-tested live  | `7eecc9f` |
 
 The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next build`. The release is
 `dist/sponsor-bot-1.0.0.zip` (`bash scripts/release.sh`), not yet listed on upfork.dev.

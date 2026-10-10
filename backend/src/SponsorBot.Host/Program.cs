@@ -38,9 +38,9 @@ var role = HostRoles.Parse(config["Role"]);
 
 // One connection pool for EF and the queues' hand-written SQL. Read when first needed rather than here, so test
 // hosts can supply their own database.
-builder.Services.AddSingleton(services => new NpgsqlDataSourceBuilder(
+builder.Services.AddSingleton(services => new NpgsqlDataSourceBuilder(DatabaseConnection.WithDefaults(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Postgres")
-    ?? throw new InvalidOperationException("Set ConnectionStrings:Postgres (ConnectionStrings__Postgres).")).Build());
+    ?? throw new InvalidOperationException("Set ConnectionStrings:Postgres (ConnectionStrings__Postgres)."))).Build());
 builder.Services.AddDbContextPool<SponsorBotDbContext>((services, o) =>
     o.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
 builder.Services.AddSingleton(TimeProvider.System);
@@ -113,7 +113,15 @@ var telegram = config.GetSection("Telegram").Get<TelegramOptions>() ?? new Teleg
 if (telegram.UseFake && builder.Environment.IsProduction())
     throw new InvalidOperationException("Telegram:UseFake is for development only.");
 builder.Services.AddSingleton(telegram);
-builder.Services.AddSingleton(_ => new FakeTelegram { AcceptAnyToken = true, SimulateTraffic = telegram.FakeTraffic });
+builder.Services.AddSingleton(_ =>
+{
+    var fake = new FakeTelegram
+    {
+        AcceptAnyToken = true, SimulateTraffic = telegram.FakeTraffic, Latency = TimeSpan.FromMilliseconds(telegram.FakeLatencyMs),
+    };
+    fake.AddPublicChannels(telegram.FakeChannels);
+    return fake;
+});
 builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.InfiniteTimeSpan)
     // The Bot API carries the token in the URL, and HttpClient's default logging writes every URL: never log here.
     .RemoveAllLoggers()
@@ -144,6 +152,9 @@ builder.Services.AddSingleton<BotHealth>();
 builder.Services.AddSingleton<LeaseStore>();
 builder.Services.AddSingleton<InboxIntake>();
 builder.Services.AddSingleton<Signals>();
+// Every role writes to the queues, so every role sends their wake-ups.
+builder.Services.AddSingleton<Notifier>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Notifier>());
 builder.Services.AddScoped<Outbox>();
 builder.Services.AddScoped<UpdateHandler>();
 builder.Services.AddScoped<BotService>();
@@ -199,6 +210,16 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<SponsorBotDbContext>();
     await DatabaseMigrator.MigrateAsync(db, app.Logger);
+
+    if (telegram.UseFake)
+    {
+        // Development: the fake Telegram starts empty each time. Tell it the channels the database knows, or checking
+        // them by id would find nothing and mark every one gone (and pause the campaigns in them).
+        var fake = scope.ServiceProvider.GetRequiredService<FakeTelegram>();
+        foreach (var channel in await db.Channels.Where(c => c.Username != null)
+                     .Select(c => new { c.ChatId, c.Username, c.Title }).ToListAsync())
+            fake.AddKnownChannel(channel.ChatId, channel.Username!, channel.Title);
+    }
 
     if (ResetPasswordCommand.IsRequested(args))
     {

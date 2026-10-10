@@ -7,7 +7,7 @@ using SponsorBot.Data;
 namespace SponsorBot.Host.Features.Queue;
 
 /// <summary>Queues Bot API calls for a bot's sender. Call <see cref="FlushAsync"/> after saving to wake it.</summary>
-public sealed class Outbox(SponsorBotDbContext db, TimeProvider clock)
+public sealed class Outbox(SponsorBotDbContext db, Notifier notifier, TimeProvider clock)
 {
     private readonly HashSet<Guid> _touched = [];
 
@@ -60,21 +60,11 @@ public sealed class Outbox(SponsorBotDbContext db, TimeProvider clock)
     /// <summary>Marks a bot as having new messages written some other way (a broadcast's rows, inserted in bulk).</summary>
     public void Touch(Guid botId) => _touched.Add(botId);
 
-    /// <summary>Wakes the senders of every bot that got a message. The rows must already be saved.</summary>
-    public async Task FlushAsync(CancellationToken ct)
+    /// <summary>Wakes the senders of every bot that got a message. The rows must already be committed.</summary>
+    public Task FlushAsync(CancellationToken ct)
     {
-        if (_touched.Count == 0) return;
-        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        var opened = connection.State != global::System.Data.ConnectionState.Open;
-        if (opened) await connection.OpenAsync(ct);
-        try
-        {
-            foreach (var botId in _touched) await Signals.NotifyAsync(connection, Signals.Outbox, botId.ToString("N"), ct);
-        }
-        finally
-        {
-            if (opened) await connection.CloseAsync();
-        }
+        foreach (var botId in _touched) notifier.Notify(Signals.Outbox, botId.ToString("N"));
         _touched.Clear();
+        return Task.CompletedTask;
     }
 }

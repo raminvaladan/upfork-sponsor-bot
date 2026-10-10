@@ -5,3 +5,8 @@ Dockerfile text eol=lf
 Caddyfile text eol=lf
 *.png binary
 *.woff2 binary
+
+# Not in the release ZIP (scripts/release.sh): the build plan, the session handoff and the listing are ours.
+docs/plan.md export-ignore
+docs/handoff.md export-ignore
+LISTING.md export-ignore

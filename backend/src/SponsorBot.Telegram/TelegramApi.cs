@@ -19,6 +19,12 @@ public sealed class TelegramOptions
     /// <summary>With UseFake: invent visitors who start the bots, so the panel has something to show.</summary>
     public bool FakeTraffic { get; set; }
 
+    /// <summary>With UseFake: how long each call takes, in milliseconds (load tests).</summary>
+    public int FakeLatencyMs { get; set; }
+
+    /// <summary>With UseFake: public channel usernames every process knows from the start (load tests run several).</summary>
+    public string[] FakeChannels { get; set; } = [];
+
     public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(20);
 }
 

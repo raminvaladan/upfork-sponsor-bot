@@ -29,6 +29,8 @@ services:
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped
+    # Each Sponsor Bot process keeps up to 50 connections (more with extra workers): 200 leaves room.
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
     environment:
       POSTGRES_DB: sponsorbot
       POSTGRES_USER: sponsorbot

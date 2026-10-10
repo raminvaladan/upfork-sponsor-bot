@@ -231,6 +231,10 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.HasIndex(x => new { x.BotId, x.Id });
             // Finds a person's earliest waiting update, and whether one of theirs is already being handled.
             e.HasIndex(x => new { x.BotId, x.ChatKey, x.Id });
+            // The claim query reads unfinished updates oldest first, and asks whether a person has one in hand: small
+            // partial indexes keep both cheap however many updates are done or waiting.
+            e.HasIndex(x => x.Id).HasFilter("status = 'Pending'").HasDatabaseName("ix_inbox_pending");
+            e.HasIndex(x => new { x.BotId, x.ChatKey }).HasFilter("status = 'Processing'").HasDatabaseName("ix_inbox_in_hand");
             e.HasOne<Bot>().WithMany().HasForeignKey(x => x.BotId).OnDelete(DeleteBehavior.Cascade);
         });
 

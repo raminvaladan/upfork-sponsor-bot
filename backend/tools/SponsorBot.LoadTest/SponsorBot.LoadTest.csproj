@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The load test: drives a running Sponsor Bot (on the fake Telegram) through its webhooks. See docs/load-test.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SponsorBot.Data\SponsorBot.Data.csproj" />
+    <ProjectReference Include="..\..\src\SponsorBot.Telegram\SponsorBot.Telegram.csproj" />
+  </ItemGroup>
+
+</Project>

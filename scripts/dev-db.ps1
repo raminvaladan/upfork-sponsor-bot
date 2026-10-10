@@ -56,6 +56,13 @@ if (-not (Test-Path (Join-Path $cluster 'PG_VERSION'))) {
     $created = $true
 }
 
+# The api and a few workers keep up to 50 connections each (the load test runs several): allow 200. A cluster that's
+# already running picks this up when it next starts.
+$conf = Join-Path $cluster 'postgresql.conf'
+if (-not (Select-String -Path $conf -Pattern '^max_connections = 200' -Quiet)) {
+    Add-Content $conf "max_connections = 200"
+}
+
 & $pgCtl -D $cluster status *> $null
 if ($LASTEXITCODE -ne 0) {
     Start-Process -FilePath $pgCtl -ArgumentList @('-D', "`"$cluster`"", '-l', "`"$log`"", 'start') -WindowStyle Hidden

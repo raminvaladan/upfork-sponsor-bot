@@ -2730,6 +2730,14 @@ namespace SponsorBot.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inbox");
 
+                    b.HasIndex("Id")
+                        .HasDatabaseName("ix_inbox_pending")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("BotId", "ChatKey")
+                        .HasDatabaseName("ix_inbox_in_hand")
+                        .HasFilter("status = 'Processing'");
+
                     b.HasIndex("BotId", "Id")
                         .HasDatabaseName("ix_inbox_bot_id_id");
 

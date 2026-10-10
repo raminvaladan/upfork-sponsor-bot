@@ -96,7 +96,7 @@ export function visibleGroups(can: { staff: boolean; manage: boolean; everything
 
 export const settingsItem: NavItem = { title: "Settings", href: "/settings", icon: Settings2 };
 
-/** Pages that exist but aren't in the sidebar. The UI kit is linked from Settings → Appearance. */
+/** Pages that exist but aren't in the sidebar. The UI kit (development only) is linked from Settings → Appearance. */
 export const hiddenItems: NavItem[] = [{ title: "UI kit", href: "/ui-kit", icon: Palette }];
 
 export const allNavItems = [...navGroups.flatMap((g) => g.items), settingsItem, ...hiddenItems];

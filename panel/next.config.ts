@@ -33,6 +33,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Pages named page.dev.tsx (the UI kit) exist only in development: the release doesn't build them.
+  pageExtensions: dev ? ["dev.tsx", "tsx", "ts"] : ["tsx", "ts"],
   poweredByHeader: false,
   devIndicators: { position: "bottom-right" },
   async headers() {

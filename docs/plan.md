@@ -21,7 +21,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 9     | Statistics                                                               | Done  | `4c8b408` |
 | 10    | Users, broadcasts and channel posts                                      | Done  | `a442731` |
 | 11    | Team and security                                                        | Done  | `0c3e538` |
-| 12    | Scale and ship                                                           | Next  |           |
+| 12    | Scale and ship                                                           | Done  | (this commit) |
 
 ## What the product does
 
@@ -934,6 +934,57 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - A live end-to-end test with our own tokens, test channels and a Nile payment.
 - The release: remove the UI kit page from the build, make a tokenless ZIP under 95 MB, take screenshots, record a
   short video, and write `LISTING.md` for upfork.dev.
+
+**Done 2026-10-10.** What phase 12 delivered, and where it differs from the list above:
+
+- **The load test** ([load-test.md](load-test.md)): `scripts/load-test.ps1` and the `SponsorBot.LoadTest` tool run an
+  api and N workers on the fake Telegram (with a set round trip, 40 or 80 ms) against their own database, set up 10
+  bots with gate channels and content through the API and webhooks, warm up, then send made-up visitors through the
+  webhooks at a steady rate and read back from the database how fast updates were handled, how long people waited
+  for the answer and how many messages each bot sent a second, with CPU per process. **Result: 200 updates a second
+  sustained, the answer sent within 0.7 s for 95% of people, on a 4-core laptop that also ran PostgreSQL and the load
+  generator**, with an api and one worker. The per-bot limit held across workers (busiest bot-second 26 to 29 counted
+  at completion, against 25 a second at the start). A second worker covers more, or Telegram 80 ms away.
+- **What the load test found and fixed** (the first run fell behind at 100 a second): statements prepared once and at
+  most 50 connections a process (`DatabaseConnection`; compose lets PostgreSQL take 200); updates handled
+  continuously, 32 at a time, instead of in batches of 8; a claim query that reads in order and stops (two small
+  partial indexes) instead of sorting the whole queue, 113 ms down to 2 ms with 3,000 waiting; **a race that let two
+  workers handle the same update** (the lock step now checks the status again); queue wake-ups gathered every 5 ms
+  (`Notifier`) instead of one notifying transaction per update; **foreign keys checked at commit**
+  (`DEFERRABLE INITIALLY DEFERRED` on the tables every update writes, migration `LoadTuning`), because transactions
+  that last as long as their calls to Telegram held share locks on the same bot and content rows (half a million
+  multixact reads in a run); and each bot sends to 4 chats at once, in order within a chat.
+- **The fake Telegram** grew a round-trip delay, a cap on what it remembers, channels known up front (several
+  processes, one database), and, at start-up in development, every channel the database knows. Before that, each
+  restart made every demo channel "Gone" and paused the campaigns in them.
+- **Installing** ([install.md](install.md)): `install.sh` checks the server (Telegram reachable, the domain pointing
+  here, memory), installs Docker with its official script if needed, writes `deploy/.env` (the domain, a random
+  database password, the proxy, the backup times), opens 80 and 443 in ufw, builds and starts everything and waits for
+  the api. `update.sh <release.zip>` backs up first, puts the new files in place keeping `.env` and the backups,
+  rebuilds and restarts. The guide covers DNS, the install, first sign-in and two-step, BotFather, making the bot a
+  channel admin with the right rights, uploading, TRON payments with a TronGrid key, the team, updates, backups,
+  scaling and what to do when something's wrong. Caddy was already in place (phase 1), with the headers of phase 11.
+- **The release**: `bash scripts/release.sh` makes `dist/sponsor-bot-1.0.0.zip` from the repository (365 files,
+  under 1 MB: no build output, the buyer's server builds it), without the plan, the handoff and the listing
+  (`.gitattributes` export-ignore), with LF line endings, and refuses to finish if one of our bot tokens, the TronGrid
+  key, the dev owner's password or anything shaped like a token is in it, or if it's over 95 MB. The UI kit page is
+  `page.dev.tsx`, built only in development. The version is 1.0.0. `docs/development.md` was rewritten for buyers (our
+  own notes moved to the handoff), and the README says what the product does and how to install it.
+- **Screenshots and a video** (in `dist/`, not committed): 32 screenshots of the demo database (15 pages light and
+  dark at 1440×900, two phone shots) and a 40-second tour, `sponsor-bot-tour.mp4` (1440×900, 1.9 MB), both made with
+  headless Chrome; the video converted with ffmpeg. `LISTING.md` has every field for upfork.dev and the description.
+- **Live**: with the real Telegram (VPN on), version 1.0.0 ran against the two real test bots: both reachable, each
+  with its sender and poller alive, no errors. **Docker**: the release was unzipped on a fresh Ubuntu 24.04 (a
+  disposable WSL distro) and `install.sh` run there: it installed Docker with the official script and wrote the
+  settings, then stopped at `docker compose`, because `.env.example` had come out of the ZIP with Windows line endings
+  (Git for Windows) and the empty password line read as filled. Fixed twice over: the release forces LF (and checks),
+  and the installer strips `\r` from `.env`. The re-run, which builds the images and starts the stack, couldn't happen
+  in this session: WSL's service hung (it needs an administrator or a restart).
+- **Checks.** 353 backend tests (one new: a bot sends to several chats at once and each chat's messages stay in order;
+  the other tests keep one at a time); the panel passes `tsc`, ESLint and `next build` (23 pages, no UI kit).
+- **Not done here:** the live end-to-end test with a second Telegram account, the test channel and a Nile payment
+  needs Ramin (handoff); the Docker images haven't been built yet (the re-run above), and a real server with a real
+  domain, HTTPS certificate and webhooks hasn't been used yet.
 
 ## After the plan
 

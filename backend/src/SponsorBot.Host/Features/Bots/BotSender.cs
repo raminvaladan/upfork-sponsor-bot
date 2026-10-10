@@ -16,13 +16,23 @@ namespace SponsorBot.Host.Features.Bots;
 /// limit is kept here, in memory, without any shared counter.
 /// </summary>
 public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotDirectory directory, BotHealth health,
-    Signals signals, TimeProvider clock, ILogger<BotSender> logger)
+    Signals signals, TimeProvider clock, IConfiguration config, ILogger<BotSender> logger)
 {
     public const int MaxAttempts = 5;
+
+    /// <summary>
+    /// Chats a bot sends to at once (<c>Telegram:SendConcurrency</c>). One at a time, the round trip to Telegram sets
+    /// the pace (40 ms is 25 messages a second at best); a few at once keep up with Telegram's own limit. Messages to
+    /// the same chat always go one after another, in order.
+    /// </summary>
+    public const int DefaultConcurrency = 4;
+
+    private enum Outcome { Sent, SlowDown, TokenRefused }
 
     public async Task RunAsync(Guid botId, CancellationToken ct)
     {
         var limiter = new SendLimiter();
+        var concurrency = Math.Clamp(config.GetValue("Telegram:SendConcurrency", DefaultConcurrency), 1, 16);
         await WarmUpAsync(botId, ct);
         while (!ct.IsCancellationRequested)
         {
@@ -36,50 +46,79 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
                 continue;
             }
 
-            foreach (var message in batch)
+            // Each chat's messages in order; chats side by side. A slow-down or a refused token stops the batch: what
+            // wasn't sent stays queued.
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var refused = false;
+            TimeSpan? slowDown = null;
+            try
             {
-                await limiter.WaitAsync(message.Method == "answerCallbackQuery" ? null : message.ChatId, ct);
-                try
-                {
-                    var result = await api.CallRawAsync(bot.Token, message.Method, JsonNode.Parse(message.Payload), ct);
-                    await MarkSentAsync(message.Id, result.GetRawText(), ct);
-                    if (message.DeliveryId is { } deliveryId)
-                        await RecordDeliveredAsync(botId, message.ChatId, deliveryId, result, ct);
-                }
-                catch (TelegramException e) when (e.IsTooManyRequests)
-                {
-                    logger.LogWarning("Bot {BotId}: Telegram asked to slow down for {Seconds}s", botId, e.RetryAfter);
-                    await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(e.RetryAfter ?? 5, 1, 300)), ct);
-                    break;
-                }
-                catch (TelegramException e) when (e.IsUnauthorized)
-                {
-                    await health.MarkTokenInvalidAsync(botId, e.Description, ct);
-                    return;
-                }
-                catch (TelegramException e) when (e.IsBlockedByUser)
-                {
-                    await FailAsync(message, e.Description, retryAt: null, ct);
-                    await MarkBlockedAsync(botId, message.ChatId, ct);
-                }
-                catch (TelegramException e) when (e.ErrorCode == 400 &&
-                    e.Description.Contains("message is not modified", StringComparison.OrdinalIgnoreCase))
-                {
-                    // An edit that changes nothing (a gate already showing the right buttons) is done, not failed.
-                    await MarkSentAsync(message.Id, "true", ct);
-                }
-                catch (TelegramException e) when (e.IsTransient && message.Attempts + 1 < MaxAttempts)
-                {
-                    await FailAsync(message, e.Description, clock.GetUtcNow() + Backoff.After(message.Attempts + 1), ct);
-                }
-                catch (TelegramException e)
-                {
-                    logger.LogWarning("Bot {BotId}: {Method} to {ChatId} failed: {Error}", botId, message.Method,
-                        message.ChatId, e.Description);
-                    await FailAsync(message, e.Description, retryAt: null, ct);
-                }
+                await Parallel.ForEachAsync(batch.GroupBy(m => m.ChatId),
+                    new ParallelOptions { MaxDegreeOfParallelism = concurrency, CancellationToken = stop.Token },
+                    async (chat, token) =>
+                    {
+                        foreach (var message in chat)
+                        {
+                            var (outcome, wait) = await SendAsync(bot, limiter, message, token);
+                            if (outcome == Outcome.Sent) continue;
+                            if (outcome == Outcome.TokenRefused) refused = true;
+                            else slowDown = wait;
+                            await stop.CancelAsync();
+                            return;
+                        }
+                    });
             }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+            }
+
+            if (refused) return;
+            if (slowDown is { } pause) await Task.Delay(pause, ct);
         }
+    }
+
+    private async Task<(Outcome, TimeSpan)> SendAsync(BotRuntime bot, SendLimiter limiter, Pending message, CancellationToken ct)
+    {
+        await limiter.WaitAsync(message.Method == "answerCallbackQuery" ? null : message.ChatId, ct);
+        try
+        {
+            var result = await api.CallRawAsync(bot.Token, message.Method, JsonNode.Parse(message.Payload), ct);
+            await MarkSentAsync(message.Id, result.GetRawText(), CancellationToken.None);
+            if (message.DeliveryId is { } deliveryId)
+                await RecordDeliveredAsync(bot.Id, message.ChatId, deliveryId, result, CancellationToken.None);
+        }
+        catch (TelegramException e) when (e.IsTooManyRequests)
+        {
+            logger.LogWarning("Bot {BotId}: Telegram asked to slow down for {Seconds}s", bot.Id, e.RetryAfter);
+            return (Outcome.SlowDown, TimeSpan.FromSeconds(Math.Clamp(e.RetryAfter ?? 5, 1, 300)));
+        }
+        catch (TelegramException e) when (e.IsUnauthorized)
+        {
+            await health.MarkTokenInvalidAsync(bot.Id, e.Description, CancellationToken.None);
+            return (Outcome.TokenRefused, TimeSpan.Zero);
+        }
+        catch (TelegramException e) when (e.IsBlockedByUser)
+        {
+            await FailAsync(message, e.Description, retryAt: null, CancellationToken.None);
+            await MarkBlockedAsync(bot.Id, message.ChatId, CancellationToken.None);
+        }
+        catch (TelegramException e) when (e.ErrorCode == 400 &&
+            e.Description.Contains("message is not modified", StringComparison.OrdinalIgnoreCase))
+        {
+            // An edit that changes nothing (a gate already showing the right buttons) is done, not failed.
+            await MarkSentAsync(message.Id, "true", CancellationToken.None);
+        }
+        catch (TelegramException e) when (e.IsTransient && message.Attempts + 1 < MaxAttempts)
+        {
+            await FailAsync(message, e.Description, clock.GetUtcNow() + Backoff.After(message.Attempts + 1), CancellationToken.None);
+        }
+        catch (TelegramException e)
+        {
+            logger.LogWarning("Bot {BotId}: {Method} to {ChatId} failed: {Error}", bot.Id, message.Method,
+                message.ChatId, e.Description);
+            await FailAsync(message, e.Description, retryAt: null, CancellationToken.None);
+        }
+        return (Outcome.Sent, TimeSpan.Zero);
     }
 
     /// <summary>
@@ -200,11 +239,13 @@ public sealed class BotSender(NpgsqlDataSource dataSource, TelegramApi api, BotD
 
 /// <summary>
 /// Telegram's limits for one bot: about 30 messages a second overall (we keep to 25), and short bursts only to any
-/// one chat (3 a second here; a gate reply is often a few calls in a row).
+/// one chat (3 a second here; a gate reply is often a few calls in a row). Safe to share between the chats a bot
+/// sends to at once.
 /// </summary>
 public sealed class SendLimiter(int perSecond = 25, int perChatPerSecond = 3)
 {
     private static readonly long Second = Stopwatch.Frequency;
+    private readonly Lock _lock = new();
     private readonly Queue<long> _recent = new();
     private readonly Dictionary<long, Queue<long>> _perChat = [];
     private int _sinceSweep;
@@ -213,24 +254,28 @@ public sealed class SendLimiter(int perSecond = 25, int perChatPerSecond = 3)
     {
         while (true)
         {
-            var now = Stopwatch.GetTimestamp();
-            Prune(_recent, now);
-            var wait = _recent.Count >= perSecond ? _recent.Peek() + Second - now : 0;
-
-            Queue<long>? chat = null;
-            if (chatId is { } id)
+            long wait;
+            lock (_lock)
             {
-                chat = _perChat.TryGetValue(id, out var existing) ? existing : _perChat[id] = new Queue<long>();
-                Prune(chat, now);
-                if (chat.Count >= perChatPerSecond) wait = Math.Max(wait, chat.Peek() + Second - now);
-            }
+                var now = Stopwatch.GetTimestamp();
+                Prune(_recent, now);
+                wait = _recent.Count >= perSecond ? _recent.Peek() + Second - now : 0;
 
-            if (wait <= 0)
-            {
-                _recent.Enqueue(now);
-                chat?.Enqueue(now);
-                if (++_sinceSweep >= 1000) Sweep(now);
-                return;
+                Queue<long>? chat = null;
+                if (chatId is { } id)
+                {
+                    chat = _perChat.TryGetValue(id, out var existing) ? existing : _perChat[id] = new Queue<long>();
+                    Prune(chat, now);
+                    if (chat.Count >= perChatPerSecond) wait = Math.Max(wait, chat.Peek() + Second - now);
+                }
+
+                if (wait <= 0)
+                {
+                    _recent.Enqueue(now);
+                    chat?.Enqueue(now);
+                    if (++_sinceSweep >= 1000) Sweep(now);
+                    return;
+                }
             }
 
             await Task.Delay(TimeSpan.FromSeconds((double)wait / Stopwatch.Frequency), ct);

@@ -38,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public const string PublicUrl = "https://panel.test";
 
+    /// <summary>Settings of one test class's host, applied last.</summary>
+    public Dictionary<string, string> Settings { get; } = [];
+
     /// <summary>Every log line the host writes, at every level, for checks such as "no secret is ever logged".</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
 
@@ -52,6 +55,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:ApiPerMinute", "100000");
         builder.UseSetting("RateLimits:SensitivePerMinute", "1000");
         builder.UseSetting("RateLimits:JoinPerMinute", "1000");
+        // The tests were written for one message at a time per bot; SendingTests turns parallel sending on.
+        builder.UseSetting("Telegram:SendConcurrency", "1");
+        foreach (var (key, value) in Settings) builder.UseSetting(key, value);
         builder.UseSetting("PublicUrl", PublicUrl);
         builder.UseSetting("Campaigns:Clock", "false");
         builder.UseSetting("AdShop:Clock", "false");

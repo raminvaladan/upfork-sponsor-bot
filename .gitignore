@@ -24,8 +24,9 @@ keys/
 backups/
 *.log
 
-# Release builds
+# Release builds and load-test runs
 dist/
+artifacts/
 
 # OS / editors
 .DS_Store

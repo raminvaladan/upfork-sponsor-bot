@@ -3,7 +3,7 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
-## State on 2026-10-10 (end of the ninth session)
+## State on 2026-10-10 (end of the tenth session: the plan is done)
 
 | Phase | What                                              | State                    | Commit    |
 | ----- | ------------------------------------------------- | ------------------------ | --------- |
@@ -20,9 +20,10 @@ details and what each delivered, is in [plan.md](plan.md).
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
 | 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
 | 11    | Team and security                                 | Done                     | `0c3e538` |
-| 12    | Scale and ship                                    | **Next**                 |           |
+| 12    | Scale and ship                                    | Done, smoke-tested live  | (this commit) |
 
-The backend has 352 tests, all passing. The panel passes `tsc`, ESLint and `next build`.
+The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next build`. The release is
+`dist/sponsor-bot-1.0.0.zip` (`bash scripts/release.sh`), not yet listed on upfork.dev.
 
 ## What the product does today
 
@@ -83,22 +84,34 @@ The backend has 352 tests, all passing. The panel passes `tsc`, ESLint and `next
   whole API (smaller for sends, exports and joining) and security headers on the host, the panel and Caddy; nightly
   backups of the database and the key ring with rotation, their status in Settings, and a restore guide
   ([backups.md](backups.md)).
+- **Scale and ship (phase 12).** A load test (200 updates a second on a 4-core laptop with one worker,
+  [load-test.md](load-test.md)) and the fixes it led to; `install.sh` and `update.sh`; the install guide
+  ([install.md](install.md)); version 1.0.0, the release script and its ZIP; screenshots, a video and `LISTING.md`.
 
 ## What's left
 
-| Phase | What | In short |
-| ----- | ---- | -------- |
-| 12 | Scale and ship | Load test on the fake Telegram, `install.sh`, Caddy, update script, install guide, a live end-to-end test with a Nile payment, the tokenless ZIP under 95 MB, screenshots, a video and `LISTING.md` |
+All 13 phases are built. What's left is outside the plan, and mostly Ramin's:
+
+1. **The live end-to-end test** with a second Telegram account, the test channel and a Nile payment ("Not done yet"
+   below lists every step). Only the bots' connection was checked live in phase 12.
+2. **A real server**: install the release on a VPS outside Iran with a real domain, so HTTPS, webhooks and the backup
+   service run where they will for buyers (docs/install.md is the script for it).
+3. **Listing it on upfork.dev** with `LISTING.md`, the ZIP, the screenshots and the video in `dist/`; the name and the
+   price are still open.
+4. The ideas in plan.md's "After the plan".
 
 ## Start the next session here
 
-Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phase 12". Before writing code:
+Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say which of the above. Before anything:
 
-1. Read the phase 12 section of [plan.md](plan.md), then the "What phase 12 needs to know" list below.
-2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts.
+1. Read "Not done yet, or waiting on Ramin" below, and for a server, [install.md](install.md).
+2. Start the dev database with `pwsh scripts/dev-db.ps1`. It isn't a service and stops when the laptop restarts (it now
+   allows 200 connections; a cluster started before phase 12 picks that up on its next start).
 3. Run the backend tests once, to confirm the base is green.
+4. For a new release: raise `<Version>` in `backend/Directory.Build.props` (and `panel/package.json`), commit, then
+   `bash scripts/release.sh`.
 
-### What phase 12 needs to know (learned so far)
+### What phase 12 needed to know (kept for reference)
 
 - **Docker has never run** the setup, and phase 11 added to it: the `backup` service (the postgres image running
   `deploy/backup.sh`, which relies on BusyBox `date -d HH:MM` for its daily wait), Caddy's `?` header defaults, and the
@@ -112,8 +125,8 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say "phas
 - **Rate limits** are per user or address: 600 API calls a minute by default (`RateLimits:ApiPerMinute`). Telegram's
   webhooks (`/tg/...`) aren't limited, so the load test isn't affected; a panel left open polls a few endpoints every
   5 to 30 seconds, far below it.
-- **Upgrading an install from before phase 11** signs everyone out once (old cookies have no session row). Say so in
-  the update guide.
+- **Upgrading an install from before phase 11** signs everyone out once (old cookies have no session row). (No buyer
+  has an install from before 1.0.0, so the guide doesn't mention it.)
 
 ### What phase 11 needed to know (kept for reference)
 
@@ -219,8 +232,17 @@ Things that work as built but that a later phase, or a decision, may change:
     in. Leave the channel: "Left again" goes to 1.
 - **Rotate the two test tokens.** Both appeared in a dev log before `d19801f`. Ramin should `/revoke` them in
   @BotFather and paste the new ones on each bot's page under "Replace the token"; this also tests that feature live.
-- **Docker compose has never been run** (this laptop has no Docker). That's phase 12, on a server outside Iran, where
-  webhooks get tested too.
+- **Docker images have never been built, and the stack has never run.** Phase 12's first run of `install.sh` on a
+  fresh Ubuntu 24.04 (the WSL distro `sponsorbot-test`, root without a password, Docker now installed there) installed
+  Docker and wrote `deploy/.env`, then stopped on a bug since fixed (CRLF in the `.env`). The re-run was blocked by
+  WSL's service hanging: after `wsl --shutdown` from an administrator terminal (or a restart), run in that distro as
+  root: unzip `dist/sponsor-bot-1.0.0.zip` into `/root`, `bash install.sh --domain panel.localhost --yes` (Caddy gives
+  `.localhost` a certificate of its own), then check through Caddy with
+  `curl -sk --resolve panel.localhost:443:127.0.0.1 https://panel.localhost/api/health`, run the first-run setup with
+  a POST to `/api/setup`, see `/api/system/status` report the worker, `docker compose run --rm backup once`, and
+  `bash update.sh /root/sponsor-bot-1.0.0.zip`. Then the same on a real VPS with a real domain, where webhooks and
+  Let's Encrypt get tested too. Remove the distro afterwards with `wsl --unregister sponsorbot-test` if it's not
+  needed.
 - **Phase 7's conversation hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): put a card on
   sale for @Upfork_sponser_bot with a slot, then from a second account send `/ads`, order it through every step with a
   photo, send it, and approve or reject it in the panel; check `/orders` and the menu.
@@ -239,6 +261,9 @@ Things that work as built but that a later phase, or a decision, may change:
 - **Phase 9 hasn't met the real Telegram.** Live test (VPN on, `sponsorbot-api-live`): open a content link from a
   second account, go through the gate, and check that Statistics counts the open, the gate, the pass, the join and the
   delivery within seconds (they're read live until the hour is rolled up), under the link's source tag.
+- **The listing** (`LISTING.md`): upload `dist/sponsor-bot-1.0.0.zip`, `dist/sponsor-bot-tour.mp4` as the cover video
+  and pictures from `dist/screenshots/` (`dist/` isn't in git: `bash scripts/release.sh` remakes the ZIP; the
+  screenshots and video were made from the demo database with headless Chrome and need the check servers to remake).
 - **Product decisions for Ramin:**
   - the name on upfork.dev ("Sponsor Bot" is the working name);
   - the price and plan;
@@ -260,7 +285,27 @@ Things that work as built but that a later phase, or a decision, may change:
 | Test bots and TronGrid key | `C:\Ramin\upfork-sponsor-bot\telegram_bot.txt` and `tron_api.txt`, outside the repo. Never print them. |
 
 The main dev database holds only the two real test bots in polling mode and Ramin's own /start; keep fake traffic out
-of it (use the demo launch config for screenshots). The demo database has a few duplicate channel rows from before the
+of it (use the demo launch config for screenshots).
+
+### The demo database (moved here from development.md, which now ships to buyers)
+
+- `sponsorbot-api-demo` (and `sponsorbot-api-check` on :5480, with `sponsorbot-panel-check`, a built panel on :4710)
+  run the host with the fake Telegram on `sponsorbot_demo`, so screenshots and click-throughs never add made-up
+  visitors to the main dev database. The dev owner account (`secrets/dev-owner.json`) signs in to both; keep two-step
+  sign-in off on it (scripts sign in with the password alone).
+- Its channels were added before the fake's channel ids came from their names, so their ids are random; since phase 12
+  the host tells the fake every channel the database knows (id, username, title) when it starts, so they stay
+  healthy across restarts. Before that fix every demo channel had gone "Gone" and five campaigns had paused; Check
+  again brought them back (2026-10-10).
+- The ad shop (rate cards, patterns, blocks, reservations) was seeded through the API; the orders (#1002–#1008) were
+  written straight into `ad_orders` and `ad_bookings`, with pictures in `ad_order_media`, because nothing outside the
+  host can send updates to the in-process fake. Payments, refunds and runs (#1003, #1005, #1007, #1008) were written by
+  SQL with made-up hashes and a made-up Nile address; its payment settings have no key.
+- A month of made-up activity was added on 2026-10-10 (about 2,300 people with ids from 7000000001, nine more pieces of
+  content, 3,600 deliveries and their events), and a test broadcast ("Weekend picks", 4,814 people) was sent through
+  the fake. Fake-traffic spikes put 3,000+ "new people today" on some days.
+- To start it over, drop and recreate `sponsorbot_demo` and sign up again with the dev owner's account.
+- The load test uses its own database, `sponsorbot_load` (`scripts/load-test.ps1 -Fresh` recreates it). The demo database has a few duplicate channel rows from before the
 fake's channel ids became stable; drop and recreate it if they get in the way. The launch configs live in the UpFork
 repo's `.claude/launch.json` (feat/next).
 
@@ -346,5 +391,21 @@ repo's `.claude/launch.json` (feat/next).
 - **GNU tar in Git Bash takes `C:` for a host name** ("Cannot connect to C:"): give it relative paths.
 - **Wide tables on phones**: fold secondary columns into the first cell below `sm` (the Team and Audit pages do), or
   the actions end up off screen.
+- **Load tests on a laptop**: measure after a warm-up (the first minute of a .NET process recompiles hot code, about
+  0.8 cores a process), and count CPU per process and for PostgreSQL apart; `pg_stat_statements` (restart the dev
+  cluster with `-o "-c shared_preload_libraries=pg_stat_statements"`) and sampling `pg_stat_activity` every 2 s found
+  every bottleneck in phase 12. A thread-time trace (dotnet-trace's only profile on Windows) mostly shows idle threads;
+  `dotnet-counters` (JIT time, compiled methods) was what showed the warm-up.
+- **PostgreSQL under concurrency**: transactions that `NOTIFY` commit one at a time (gather notifications); a foreign
+  key check share-locks the parent row until the transaction ends, so long transactions on one hot row (a bot, a
+  popular content) pile up multixacts (make the key deferrable); `FOR UPDATE SKIP LOCKED` only rechecks the
+  conditions written in that same step, so recheck the status there or two workers take the same row; an ordered
+  `LIMIT` over a partial index only stops early if nothing (a join, an OR) makes the planner sort first.
+- **Git for Windows writes CRLF into `git archive`** for text files without an explicit `eol`, even with autocrlf off
+  (`core.eol` is native): `release.sh` passes `-c core.eol=lf`. And Git Bash's `grep` doesn't see `\r`: count with
+  `tr -cd '\r' | wc -c`.
+- **WSL as a Docker test bench**: `wsl --install Ubuntu-24.04 --name sponsorbot-test --no-launch` gives a distro where
+  `-u root` needs no password (the everyday Ubuntu needs one); `get.docker.com` installs Docker there. WSL's service
+  wedged once after heavy use (`wsl --shutdown` hung, needs an administrator or a restart).
 - **Live latency:** a cold TLS connection to Telegram costs ~2.5 s through the VPN. Senders warm up with `getMe`, and
   connections stay open for 15 minutes.

@@ -27,6 +27,42 @@ public sealed class FakeTelegram : HttpMessageHandler
     /// <summary>How long getUpdates waits when there is nothing to return (kept short so tests stay quick).</summary>
     public TimeSpan LongPollWait { get; set; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>
+    /// How long every call takes, as the round trip to the real Telegram would (load tests: tens of milliseconds from a
+    /// server in Europe). getUpdates waits on its own.
+    /// </summary>
+    public TimeSpan Latency { get; set; }
+
+    private int _inFlight;
+    private int _maxInFlight;
+
+    /// <summary>With <see cref="Latency"/>: the most calls that were waiting on it at once (tests of parallel sending).</summary>
+    public int MaxInFlight => Volatile.Read(ref _maxInFlight);
+
+    /// <summary>
+    /// A public channel the app already knows, under the id it knows it by (development: the database outlives the fake,
+    /// and channels added before ids came from names have other ids). Every bot is a full admin there.
+    /// </summary>
+    public void AddKnownChannel(long id, string username, string title)
+    {
+        if (_chats.ContainsKey(id)) return;
+        var chat = AddChat(id, title, username.TrimStart('@'), members: 800 + (int)(Math.Abs(id) % 89_000));
+        chat.AnyBotIsAdmin = true;
+    }
+
+    /// <summary>How many calls and sent messages each bot keeps for reading back; older ones are dropped.</summary>
+    public int Remember { get; set; } = 20_000;
+
+    /// <summary>
+    /// Makes these public usernames known up front (development), so a process that never looked one up by name still
+    /// knows the channel by its id: several hosts sharing one database each have their own fake.
+    /// </summary>
+    public void AddPublicChannels(IEnumerable<string> usernames)
+    {
+        foreach (var username in usernames.Where(u => !string.IsNullOrWhiteSpace(u)))
+            FindChat(new JsonObject { ["chat_id"] = "@" + username.Trim().TrimStart('@') });
+    }
+
     /// <summary>Registers a bot and returns its token.</summary>
     public string AddBot(string username, string name, long? id = null, bool withPhoto = false)
     {
@@ -118,6 +154,21 @@ public sealed class FakeTelegram : HttpMessageHandler
             return Error(failure.ErrorCode, failure.Description, failure.RetryAfter);
 
         bot.Calls.Enqueue(new FakeCall(method, payload));
+        while (bot.Calls.Count > Remember) bot.Calls.TryDequeue(out _);
+        if (Latency > TimeSpan.Zero && method != "getUpdates")
+        {
+            var now = Interlocked.Increment(ref _inFlight);
+            for (var max = Volatile.Read(ref _maxInFlight); now > max; max = Volatile.Read(ref _maxInFlight))
+                if (Interlocked.CompareExchange(ref _maxInFlight, now, max) == max) break;
+            try
+            {
+                await Task.Delay(Latency, ct);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
+            }
+        }
         return method switch
         {
             "getMe" => Ok(new JsonObject
@@ -341,6 +392,7 @@ public sealed class FakeTelegram : HttpMessageHandler
     {
         var message = new FakeSent(method, payload, Interlocked.Increment(ref _nextMessageId));
         bot.Sent.Enqueue(message);
+        while (bot.Sent.Count > Remember) bot.Sent.TryDequeue(out _);
         var result = new JsonObject
         {
             ["message_id"] = message.MessageId,
@@ -364,9 +416,10 @@ public sealed class FakeTelegram : HttpMessageHandler
     }
 
     /// <summary>Records a call that doesn't produce a message (deletions, callback answers) and answers true.</summary>
-    private static JsonNode Recorded(FakeBot bot, string method, JsonObject payload)
+    private JsonNode Recorded(FakeBot bot, string method, JsonObject payload)
     {
         bot.Sent.Enqueue(new FakeSent(method, payload, 0));
+        while (bot.Sent.Count > Remember) bot.Sent.TryDequeue(out _);
         return JsonValue.Create(true);
     }
 

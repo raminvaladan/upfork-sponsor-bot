@@ -248,12 +248,15 @@ function AppearanceSettings() {
       title="Appearance"
       description="How the panel looks on this device. Saved in this browser."
       footer={
-        <>
-          <span className="text-[12.5px] text-muted-foreground">Every component, in whichever theme you pick.</span>
-          <Button asChild variant="secondary" size="sm">
-            <Link href="/ui-kit">Open the UI kit</Link>
-          </Button>
-        </>
+        // The UI kit is a development page (page.dev.tsx): the release doesn't have it.
+        process.env.NODE_ENV !== "production" ? (
+          <>
+            <span className="text-[12.5px] text-muted-foreground">Every component, in whichever theme you pick.</span>
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/ui-kit">Open the UI kit</Link>
+            </Button>
+          </>
+        ) : undefined
       }
     >
       <FieldRow label="Theme" description="System follows your device's light or dark setting.">

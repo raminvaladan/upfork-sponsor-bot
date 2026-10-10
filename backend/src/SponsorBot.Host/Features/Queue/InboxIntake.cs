@@ -9,7 +9,7 @@ namespace SponsorBot.Host.Features.Queue;
 /// Where every update lands, from the webhook or the poller: written as-is, a duplicate update_id is dropped, and the
 /// workers are woken. Nothing else happens here, so Telegram gets its answer in milliseconds.
 /// </summary>
-public sealed class InboxIntake(NpgsqlDataSource dataSource, TimeProvider clock)
+public sealed class InboxIntake(NpgsqlDataSource dataSource, Notifier notifier, TimeProvider clock)
 {
     private const string Insert = """
         INSERT INTO inbox (bot_id, update_id, kind, chat_key, payload, received_at, status, attempts, next_attempt_at)
@@ -39,8 +39,8 @@ public sealed class InboxIntake(NpgsqlDataSource dataSource, TimeProvider clock)
             added += await command.ExecuteNonQueryAsync(ct);
         }
 
-        if (added > 0) await Signals.NotifyAsync(connection, Signals.Inbox, "", ct, transaction);
         await transaction.CommitAsync(ct);
+        if (added > 0) notifier.Notify(Signals.Inbox);
         return added;
     }
 }

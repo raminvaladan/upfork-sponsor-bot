@@ -19,7 +19,7 @@ details and what each delivered, is in [plan.md](plan.md).
 | 8     | Ad shop 3: TRON payments and running the ads      | Done, **not tested live** | `c03b8cd` |
 | 9     | Statistics                                        | Done, **not tested live** | `4c8b408` |
 | 10    | Users, broadcasts and channel posts               | Done, **not tested live** | `a442731` |
-| 11    | Team and security                                 | Done                     | (this commit) |
+| 11    | Team and security                                 | Done                     | `0c3e538` |
 | 12    | Scale and ship                                    | **Next**                 |           |
 
 The backend has 352 tests, all passing. The panel passes `tsc`, ESLint and `next build`.

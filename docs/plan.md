@@ -20,7 +20,7 @@ panel. We test with our own and ship with none. The build runs in **13 phases, o
 | 8     | Ad shop 3: TRON payments and running the ads                             | Done  | `c03b8cd`  |
 | 9     | Statistics                                                               | Done  | `4c8b408` |
 | 10    | Users, broadcasts and channel posts                                      | Done  | `a442731` |
-| 11    | Team and security                                                        | Done  | (this commit) |
+| 11    | Team and security                                                        | Done  | `0c3e538` |
 | 12    | Scale and ship                                                           | Next  |           |
 
 ## What the product does
@@ -860,7 +860,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - Rate limits across the API, security headers, and a session list with "sign out everywhere".
 - Backups: a nightly `pg_dump` with rotation, plus a restore guide.
 
-**Done 2026-10-10.** What phase 11 delivered, and where it differs from the list above:
+**Done 2026-10-10 (`0c3e538`).** What phase 11 delivered, and where it differs from the list above:
 
 - **Roles.** Owner and admin run everything; **operators** handle content (and uploaders), ad orders and channel posts
   and see the rest without changing it; **viewers** see the Overview and Statistics only. Owners and admins without a

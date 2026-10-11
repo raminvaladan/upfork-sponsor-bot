@@ -122,14 +122,21 @@ public class AdOrderTests : IAsyncLifetime
 
     private Task<AdOrder> OrderAsync() => _api.DbAsync(db => db.AdOrders.AsNoTracking().OrderByDescending(o => o.Number).FirstAsync());
 
+    /// <summary>A card's own message on /ads: the latest one titled with its name.</summary>
+    private FakeSent Card(string name, long user = Advertiser) =>
+        Seen(user).Last(s => Text(s).StartsWith($"<b>{name}", StringComparison.Ordinal));
+
+    /// <summary>Taps Book under a card's message.</summary>
+    private Task BookAsync(string card, long user = Advertiser) => TapAsync("Book", Card(card, user), user);
+
+
     private Task<int> TakenAsync(Guid slot) => _api.DbAsync(db => db.AdSlots.Where(s => s.Id == slot).Select(s => s.Taken).SingleAsync());
 
     /// <summary>Goes through a whole order quickly: text, no picture, link, answer, the first free times, then Send.</summary>
     private async Task<AdOrder> PlaceOrderAsync(int slots = 1, long user = Advertiser)
     {
         await SayAsync("/ads", user);
-        await TapAsync("Post in @night_owl_films", null, user);
-        await TapAsync("Book", null, user);
+        await BookAsync("Post in @night_owl_films", user);
         await SayAsync("Fresh popcorn, every night", user);
         await TapAsync("Skip", null, user);
         await SayAsync("https://night-owl.example", user);
@@ -156,13 +163,15 @@ public class AdOrderTests : IAsyncLifetime
     public async Task An_advertiser_orders_an_ad_step_by_step()
     {
         await SayAsync("/ads");
-        Text(Last()).ShouldContain("Advertise with @night_owl_bot");
-        await TapAsync("Post in @night_owl_films, 24 h · 15 USDT");
-        Last().Method.ShouldBe("editMessageText");
-        Text(Last()).ShouldContain("Posted in @night_owl_films");
-        Text(Last()).ShouldContain("Up for 24 h, then deleted");
+        Seen().ShouldContain(s => Text(s).Contains("Advertise with @night_owl_bot"));
+        // Each card is its own message: the details in the text, a single Book under it.
+        var card = Card("Post in @night_owl_films");
+        Text(card).ShouldContain("<b>15 USDT</b> a slot");
+        Text(card).ShouldContain("Posted in @night_owl_films");
+        Text(card).ShouldContain("Up for 24 h, then deleted");
+        Buttons(card).Select(b => b["text"]!.GetValue<string>()).ShouldBe(["Book"]);
 
-        await TapAsync("Book · 15 USDT");
+        await TapAsync("Book", card);
         Text(Last()).ShouldContain("The ad’s text");
         Text(Last()).ShouldContain("up to 100 characters");
         Buttons(Last()).Select(b => b["text"]!.GetValue<string>()).ShouldBe(["‹ Back", "✖ Cancel"]);
@@ -240,7 +249,8 @@ public class AdOrderTests : IAsyncLifetime
         // In the panel's review queue, with the ad ready to draw and its picture.
         var list = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/orders");
         list.GetProperty("summary").GetProperty("review").GetInt32().ShouldBe(1);
-        list.GetProperty("summary").GetProperty("inReview").GetDecimal().ShouldBe(30m);
+        list.GetProperty("summary").GetProperty("inReview").GetProperty("usdt").GetDecimal().ShouldBe(30m);
+        list.GetProperty("summary").GetProperty("inReview").GetProperty("trx").GetDecimal().ShouldBe(0m);
         var detail = await _owner.GetFromJsonAsync<JsonElement>($"/api/ad-shop/orders/{order.Id}");
         detail.GetProperty("html").GetString().ShouldBe("<b>Fresh</b> popcorn, every night");
         detail.GetProperty("slots").GetArrayLength().ShouldBe(2);
@@ -327,8 +337,7 @@ public class AdOrderTests : IAsyncLifetime
     public async Task A_time_taken_meanwhile_sends_the_advertiser_back_to_the_calendar()
     {
         await SayAsync("/ads");
-        await TapAsync("Post in @night_owl_films");
-        await TapAsync("Book");
+        await BookAsync("Post in @night_owl_films");
         await SayAsync("Fresh popcorn");
         await TapAsync("Skip");
         await SayAsync("https://night-owl.example");
@@ -354,8 +363,7 @@ public class AdOrderTests : IAsyncLifetime
     public async Task Advertisers_cancel_while_ordering_and_withdraw_in_review()
     {
         await SayAsync("/ads");
-        await TapAsync("Post in @night_owl_films");
-        await TapAsync("Book");
+        await BookAsync("Post in @night_owl_films");
         await SayAsync("/cancel");
         Text(Last()).ShouldBe("Cancelled. Nothing is booked.");
         (await _api.DbAsync(db => db.AdOrders.CountAsync())).ShouldBe(0);
@@ -383,9 +391,8 @@ public class AdOrderTests : IAsyncLifetime
         _api.Telegram.AddChat(Sponsor, "Popcorn Daily", "popcorn_daily");
 
         await SayAsync("/ads");
-        await TapAsync("Gate sponsor, a week");
-        await TapAsync("Book");
-        Text(Last()).ShouldContain("Make @night_owl_bot an admin of your channel");
+        await BookAsync("Gate sponsor, a week");
+        Text(Last()).ShouldContain("Add @night_owl_bot to your channel as admin");
         await SayAsync("@popcorn_daily");
         Text(Last()).ShouldContain("That channel can’t take part yet.");
         _api.Telegram.MakeAdmin(_token, Sponsor);
@@ -418,8 +425,7 @@ public class AdOrderTests : IAsyncLifetime
             new { weekdays = new[] { 1, 2, 3, 4, 5, 6, 7 }, times = new[] { 900 }, capacity = 1, cards = new[] { light } }));
 
         await SayAsync("/ads");
-        await TapAsync("Quick post");
-        await TapAsync("Book");
+        await BookAsync("Quick post");
         await TapAsync("Skip");
         Text(Last()).ShouldContain("The photo");
         // A video isn't what this card takes.
@@ -449,7 +455,7 @@ public class AdOrderTests : IAsyncLifetime
         set.Payload["commands"]![0]!["description"]!.GetValue<string>().ShouldBe("Advertise here");
 
         await SendAsync(Updates.Start(Advertiser, Name, payload: "ads"));
-        Text(Last()).ShouldContain("Advertise with @night_owl_bot");
+        Seen().ShouldContain(s => Text(s).Contains("Advertise with @night_owl_bot"));
 
         await Ok(await _owner.PutAsJsonAsync($"/api/ad-shop/cards/{_card}/active", new { active = false }));
         await SettleAsync();

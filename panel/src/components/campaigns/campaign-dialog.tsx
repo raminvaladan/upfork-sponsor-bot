@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/toggle";
+import { coinName, useShopCoin } from "@/lib/ad-shop";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { BotSummary } from "@/lib/bots";
 import { campaignStatusLabel, currencies, priorityLabel, useCampaignMutation, type CampaignInput, type CampaignPriority, type CampaignRow } from "@/lib/campaigns";
@@ -234,6 +235,8 @@ export function CampaignDialog({
   const [dailyCap, setDailyCap] = React.useState("");
   const [price, setPrice] = React.useState("");
   const [currency, setCurrency] = React.useState("USDT");
+  // A new campaign is priced in the coin the shop takes.
+  const shopCoin = useShopCoin();
   const [priority, setPriority] = React.useState<CampaignPriority>("normal");
   const [picked, setPicked] = React.useState<string[]>([]);
   const lang = useLang();
@@ -256,7 +259,7 @@ export function CampaignDialog({
       setCountNet(source?.countNet ?? false);
       setDailyCap(source?.dailyCap ? String(source.dailyCap) : "");
       setPrice(source?.price ? String(source.price) : "");
-      setCurrency(source?.currency ?? "USDT");
+      setCurrency(source?.currency ?? coinName(shopCoin));
       setPriority(source?.priority ?? "normal");
       setPicked(source?.categories ?? []);
     }

@@ -14,12 +14,12 @@ import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { inCoin, kindLabel, usdt } from "@/lib/ad-shop";
+import { inCoin, kindLabel, useShopCoin } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { count } from "@/lib/format";
 import { digits, ltr, type Copy } from "@/lib/i18n";
 import { joinsBought, orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
-import { exactIn, usdtExact, usePaymentSettings } from "@/lib/payments";
+import { exactIn, moneyStat, moneyText, usePaymentSettings } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { listExportUrl } from "@/lib/statistics";
 import { dateTime, fromNow } from "@/lib/time";
@@ -68,7 +68,7 @@ const COPY: Copy<{
     left: (span) => `${span.replace("in ", "")} left`,
     empty: {
       review: { title: "Nothing to review", text: "When someone orders through /ads in your bot, it lands here, with its times held until you decide." },
-      payment: { title: "Nothing awaiting payment", text: "Approved orders wait here while the advertiser pays in USDT; each transaction hash they send is checked on TRON." },
+      payment: { title: "Nothing awaiting payment", text: "Approved orders wait here while the advertiser pays in USDT or TRX; each transaction hash they send is checked on TRON." },
       booked: { title: "Nothing booked", text: "Orders paid in full wait here for their times, then run on their own: posts go up, sponsorships join the gate, broadcasts go out." },
       refunds: { title: "No refunds to send", text: "Money owed back shows here: part payments of orders that closed, overpayments, and times that couldn’t run." },
       closed: { title: "Nothing closed yet", text: "Orders that ran, and rejected, withdrawn and expired ones, end up here." },
@@ -114,7 +114,7 @@ const COPY: Copy<{
       },
       payment: {
         title: "چیزی در انتظار پرداخت نیست",
-        text: "سفارش‌های تأییدشده تا وقتی تبلیغ‌دهنده به USDT پرداخت کند اینجا می‌مانند؛ هر هش تراکنشی که بفرستد روی TRON بررسی می‌شود.",
+        text: "سفارش‌های تأییدشده تا وقتی تبلیغ‌دهنده به USDT یا TRX پرداخت کند اینجا می‌مانند؛ هر هش تراکنشی که بفرستد روی TRON بررسی می‌شود.",
       },
       booked: {
         title: "چیزی رزرو نشده",
@@ -220,6 +220,8 @@ export function OrdersView() {
   const now = useNow();
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const summary = data?.summary;
+  const shopCoin = useShopCoin();
+  const worth = moneyStat(summary?.inReview, shopCoin, lang);
   const n = (value: number) => digits(lang, value);
 
   const stats = [
@@ -229,11 +231,18 @@ export function OrdersView() {
       hint: summary?.expiringSoon ? t.stats.expiring(summary.expiringSoon) : t.stats.waiting,
       tone: (summary?.expiringSoon ? "rose" : "amber") as "rose" | "amber",
     },
-    { label: t.stats.worth, value: summary ? usdt(summary.inReview, lang).replace(" USDT", "") : n(0), unit: "USDT", hint: t.stats.ifAll, tone: "violet" as const },
+    {
+      label: t.stats.worth,
+      value: worth.value,
+      unit: worth.unit,
+      also: worth.also,
+      hint: t.stats.ifAll,
+      tone: "violet" as const,
+    },
     {
       label: t.stats.payment,
       value: count(summary?.payment ?? 0, lang),
-      hint: summary?.payment ? t.stats.toCome(usdtExact(summary.awaiting, lang)) : t.stats.approvedUnpaid,
+      hint: summary?.payment ? t.stats.toCome(moneyText(summary.awaiting, shopCoin, lang, true)) : t.stats.approvedUnpaid,
       tone: "blue" as const,
     },
     {
@@ -277,6 +286,7 @@ export function OrdersView() {
                 label={stat.label}
                 tone={stat.tone}
                 hint={stat.hint}
+                also={"also" in stat ? stat.also : undefined}
                 value={
                   <>
                     {stat.value}
@@ -310,7 +320,7 @@ export function OrdersView() {
           >
             <Undo2 className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">
-              <span className="font-medium">{t.toSendBack(usdtExact(summary.refundsDue, lang))}</span>
+              <span className="font-medium">{t.toSendBack(moneyText(summary.refundsDue, shopCoin, lang, true))}</span>
               {t.onOrders(summary.refunds)}
             </span>
             <ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />

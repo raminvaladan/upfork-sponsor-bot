@@ -10,12 +10,12 @@ using SponsorBot.Host.Features.Workspace;
 
 namespace SponsorBot.Host.Features.Statistics;
 
-/// <summary>Counts over a range: each kind of event, plus sponsor joins and USDT received, which come from their ledgers.</summary>
+/// <summary>Counts over a range: each kind of event, plus sponsor joins and money received (per coin), from their ledgers.</summary>
 public sealed record StatsTotals(int NewUsers, int Active, int Starts, int Opens, int Gates, int Passes, int Deliveries,
-    int Joins, int Blocked, int Unblocked, int SponsorJoins, decimal Revenue);
+    int Joins, int Blocked, int Unblocked, int SponsorJoins, Money Revenue);
 
 public sealed record StatsDay(DateOnly Day, int NewUsers, int Active, int Starts, int Opens, int Gates, int Passes,
-    int Deliveries, int Joins, int Blocked, int Unblocked, int SponsorJoins, decimal Revenue);
+    int Deliveries, int Joins, int Blocked, int Unblocked, int SponsorJoins, Money Revenue);
 
 /// <summary>Everyone who ever started the bots in scope, as of now.</summary>
 public sealed record StatsAudience(int Total, int Blocked);
@@ -39,14 +39,14 @@ public sealed record CampaignStat(Guid Id, string Name, string ChatTitle, string
     int Joins, int Left, int StillIn, int Joined1, int Stayed1, int Joined7, int Stayed7, int TotalJoins, decimal? Price,
     string Currency, decimal? CostPerJoin);
 
-/// <summary>A rate card's takings in the range (by payment date) and its times sold that fall in the range.</summary>
-public sealed record CardStat(Guid? Id, string Name, AdKind? Kind, int Orders, int Payments, decimal Revenue, int Sold);
+/// <summary>A rate card's takings in the range (by payment date, per coin) and its times sold that fall in the range.</summary>
+public sealed record CardStat(Guid? Id, string Name, AdKind? Kind, int Orders, int Payments, Money Revenue, int Sold);
 
 /// <summary>
-/// The ad shop over the range: USDT received and refunded, and occupancy: of the places offered (slots in the range,
-/// minus blocked ones), how many are sold, reserved by hand, or held for an order in review or awaiting payment.
+/// The ad shop over the range: money received and refunded (per coin), and occupancy: of the places offered (slots in the
+/// range, minus blocked ones), how many are sold, reserved by hand, or held for an order in review or awaiting payment.
 /// </summary>
-public sealed record AdShopStats(decimal Revenue, int Payments, decimal Refunded, int Offered, int Sold, int Reserved,
+public sealed record AdShopStats(Money Revenue, int Payments, Money Refunded, int Offered, int Sold, int Reserved,
     int Waiting, IReadOnlyList<CardStat> Cards);
 
 public sealed record StatisticsResponse(DateOnly From, DateOnly To, DateOnly PreviousFrom, DateOnly PreviousTo,
@@ -68,7 +68,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
 
     private sealed record DayValue(DateOnly Day, int Value);
 
-    private sealed record DayAmount(DateOnly Day, decimal Amount);
+    private sealed record DayAmount(DateOnly Day, string Coin, decimal Amount);
 
     private sealed record HeatValue(int Weekday, int Hour, string Metric, int Value);
 
@@ -78,7 +78,11 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
         decimal? Price, string Currency, int TotalJoins, int Joins, int Left, int StillIn, int Joined1, int Stayed1,
         int Joined7, int Stayed7);
 
-    private sealed record CardRevenue(Guid? CardId, int Orders, int Payments, decimal Amount);
+    private sealed record CardRevenue(Guid? CardId, string Coin, int Orders, int Payments, decimal Amount);
+
+    private sealed record CoinAmount(string Coin, decimal Amount);
+
+    private static PayCoin CoinOf(string coin) => coin == nameof(PayCoin.Trx) ? PayCoin.Trx : PayCoin.Usdt;
 
     private sealed record CardSold(Guid CardId, int Sold);
 
@@ -210,15 +214,15 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             WHERE joined_at >= @from AND joined_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots)) GROUP BY 1
             """, range.P()).ToListAsync(ct);
         var revenue = await db.Database.SqlQueryRaw<DayAmount>("""
-            SELECT (decided_at AT TIME ZONE @zone)::date AS "Day", sum(amount) AS "Amount" FROM ad_payments
+            SELECT (decided_at AT TIME ZONE @zone)::date AS "Day", coin AS "Coin", sum(coin_amount) AS "Amount" FROM ad_payments
             WHERE state = 'Credited' AND decided_at >= @from AND decided_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots))
-            GROUP BY 1
+            GROUP BY 1, 2
             """, range.P()).ToListAsync(ct);
 
         var byDay = counts.ToLookup(c => c.Day);
         var activeByDay = active.ToDictionary(a => a.Day, a => a.Value);
         var sponsorByDay = sponsor.ToDictionary(a => a.Day, a => a.Value);
-        var revenueByDay = revenue.ToDictionary(a => a.Day, a => a.Amount);
+        var revenueByDay = revenue.GroupBy(a => a.Day).ToDictionary(g => g.Key, g => Money.Sum(g, a => CoinOf(a.Coin), a => a.Amount));
         return Enumerable.Range(0, range.Last.DayNumber - range.First.DayNumber + 1).Select(i =>
         {
             var day = range.First.AddDays(i);
@@ -227,7 +231,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             return new StatsDay(day, Get(StatKind.NewUser), activeByDay.GetValueOrDefault(day), Get(StatKind.Start),
                 Get(StatKind.Open), Get(StatKind.Gate), Get(StatKind.Pass), Get(StatKind.Deliver), Get(StatKind.Join),
                 Get(StatKind.Block), Get(StatKind.Unblock), sponsorByDay.GetValueOrDefault(day),
-                revenueByDay.GetValueOrDefault(day));
+                revenueByDay.GetValueOrDefault(day) ?? Money.Zero);
         }).ToList();
     }
 
@@ -240,7 +244,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
     private static StatsTotals Sum(List<StatsDay> days, int active) => new(
         days.Sum(d => d.NewUsers), active, days.Sum(d => d.Starts), days.Sum(d => d.Opens), days.Sum(d => d.Gates),
         days.Sum(d => d.Passes), days.Sum(d => d.Deliveries), days.Sum(d => d.Joins), days.Sum(d => d.Blocked),
-        days.Sum(d => d.Unblocked), days.Sum(d => d.SponsorJoins), days.Sum(d => d.Revenue));
+        days.Sum(d => d.Unblocked), days.Sum(d => d.SponsorJoins), days.Aggregate(Money.Zero, (sum, d) => sum + d.Revenue));
 
     private async Task<StatsHeatmap> HeatmapAsync(Scope range, CancellationToken ct)
     {
@@ -350,16 +354,17 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
     private async Task<AdShopStats> AdShopAsync(Scope range, CancellationToken ct)
     {
         var revenue = await db.Database.SqlQueryRaw<CardRevenue>("""
-            SELECT o.rate_card_id AS "CardId", count(DISTINCT p.order_id)::int AS "Orders", count(*)::int AS "Payments",
-                   sum(p.amount) AS "Amount"
+            SELECT o.rate_card_id AS "CardId", p.coin AS "Coin", count(DISTINCT p.order_id)::int AS "Orders",
+                   count(*)::int AS "Payments", sum(p.coin_amount) AS "Amount"
             FROM ad_payments p LEFT JOIN ad_orders o ON o.id = p.order_id
             WHERE p.state = 'Credited' AND p.decided_at >= @from AND p.decided_at < @to AND (@bots IS NULL OR p.bot_id = ANY(@bots))
-            GROUP BY 1
+            GROUP BY 1, 2
             """, range.P()).ToListAsync(ct);
-        var refunded = (await db.Database.SqlQueryRaw<decimal>("""
-            SELECT COALESCE(sum(refund_due), 0) AS "Value" FROM ad_orders
+        var refunded = Money.Sum(await db.Database.SqlQueryRaw<CoinAmount>("""
+            SELECT coin AS "Coin", COALESCE(sum(refund_due), 0) AS "Amount" FROM ad_orders
             WHERE refunded_at >= @from AND refunded_at < @to AND (@bots IS NULL OR bot_id = ANY(@bots))
-            """, range.P()).ToListAsync(ct)).Single();
+            GROUP BY 1
+            """, range.P()).ToListAsync(ct), r => CoinOf(r.Coin), r => r.Amount);
 
         // Places in the range that advertisers could have: slots not removed and not blocked (for one bot, the slots
         // its cards sell), and what holds them.
@@ -394,16 +399,17 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
         var soldBy = sold.ToDictionary(s => s.CardId, s => s.Sold);
         var cards = revenue.Select(r => r.CardId).Union(sold.Select(s => (Guid?)s.CardId)).Distinct().Select(id =>
             {
-                var money = revenue.SingleOrDefault(r => r.CardId == id);
+                var money = revenue.Where(r => r.CardId == id).ToList();
                 (string Name, AdKind Kind)? known = id is { } cardId && names.TryGetValue(cardId, out var n) ? n : null;
                 return new CardStat(id, known?.Name ?? Words.T("Removed order",
-                    "سفارش حذف‌شده"), known?.Kind, money?.Orders ?? 0, money?.Payments ?? 0,
-                    money?.Amount ?? 0, id is { } c ? soldBy.GetValueOrDefault(c) : 0);
+                    "سفارش حذف‌شده"), known?.Kind, money.Sum(r => r.Orders), money.Sum(r => r.Payments),
+                    Money.Sum(money, r => CoinOf(r.Coin), r => r.Amount), id is { } c ? soldBy.GetValueOrDefault(c) : 0);
             })
-            .OrderByDescending(c => c.Revenue).ThenByDescending(c => c.Sold).ThenBy(c => c.Name, StringComparer.Ordinal)
+            // Busiest first: the two coins don't add up, so by payments, then times sold.
+            .OrderByDescending(c => c.Payments).ThenByDescending(c => c.Sold).ThenBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
 
-        return new AdShopStats(revenue.Sum(r => r.Amount), revenue.Sum(r => r.Payments), refunded, occupancy.Offered,
-            occupancy.Sold, occupancy.Reserved, occupancy.Waiting, cards);
+        return new AdShopStats(Money.Sum(revenue, r => CoinOf(r.Coin), r => r.Amount), revenue.Sum(r => r.Payments), refunded,
+            occupancy.Offered, occupancy.Sold, occupancy.Reserved, occupancy.Waiting, cards);
     }
 }

@@ -97,6 +97,18 @@ The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next
   many joined. Texts name their coin with `{coin}` (and `{unit}`: "a slot" or "per 1,000 joins"). Migration
   `PriceCoinsAndBlocks` (old cards and orders: USDT, one block; owners' rewritten "{price} USDT" → "{price} {coin}",
   `{or_trx}` → `{or_coin}`).
+- **Money per coin, cards as messages (2026-10-11, Ramin's review of the live run).** Sums are never converted any more:
+  `Money(Usdt, Trx)` carries both, and every figure shows the coin that actually came in (payments by their
+  `coin_amount`, order sums in the order's coin): the payments page, the orders queue, the overview, statistics (its
+  chart and CSV per coin), a person's profile. The panel leads with the coin held, or the shop's own (`useShopCoin`:
+  most listed cards') when both or neither. The payments table is searchable (hash, sending address, order number,
+  channel, advertiser, card), filtered by state, coin, period and bot scope, 25 a page, with the order's channel and
+  its picture (`/ad-shop/orders/{id}/channel-photo`: a post's channel, or the advertiser's, asked of Telegram once and
+  kept in memory) and the payment's date. In the bot, `/ads` sends the intro, then every card as its own message with a
+  single "Book" button (`ads_book_button` no longer carries the price); the joins question lists the choices with their
+  sums in the text (`{choices}`) and the buttons carry just the number; `ads_ask_channel` names every bot of the card
+  (`{bots}`), since each must be admin. Switching the panel's language (`PUT /bots/language`) moves every bot's default
+  texts along, for whoever may manage bots.
 - **Statistics (phase 9).** Every update writes its events in its own transaction (starts, new people with their
   source tag, active once an hour, links opened, gates shown and passed, deliveries, gate joins, blocks); an hourly
   roll-up counts them per workspace hour, and the page reads the roll-up plus the live events after it. The

@@ -159,6 +159,28 @@ function adScene(
       ],
     };
   if (unprompted) return { messages: [{ key: "text", from: "bot", html: text(key), values }] };
+  // /ads: the intro, then each card a message of its own with its Book button.
+  if (key === "ads_intro" || key === "ads_card" || key === "ads_book_button")
+    return {
+      messages: [
+        ask,
+        { key: "intro", from: "bot", html: text("ads_intro"), values },
+        { key: "card", from: "bot", html: text("ads_card"), values, buttons: [{ key: "book", text: plain(text("ads_book_button")), url: false }] },
+      ],
+    };
+  if (key === "ads_ask_blocks")
+    return {
+      messages: [
+        ask,
+        {
+          key: "blocks",
+          from: "bot",
+          html: text(key),
+          values,
+          buttons: ["1,000", "2,000", "5,000"].map((n) => ({ key: n, text: n, url: false })),
+        },
+      ],
+    };
   if (key === "ads_too_many")
     return { messages: [ask, { key: "slots", from: "bot", html: text("ads_ask_slots"), values }], popup: plain(text(key)) };
   if (key.startsWith("ads_status"))

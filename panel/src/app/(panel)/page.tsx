@@ -15,7 +15,8 @@ import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
-import { stateFills, stateLabel, usdt } from "@/lib/ad-shop";
+import { stateFills, stateLabel, useShopCoin } from "@/lib/ad-shop";
+import { moneyStat } from "@/lib/payments";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
 import { count, plural } from "@/lib/format";
@@ -127,7 +128,7 @@ const COPY: Copy<{
       bot: { title: "Connect a bot", text: "Paste a token from @BotFather; the panel does the rest." },
       content: { title: "Add content", text: "Invite yourself as an uploader, then send your bot a file." },
       channels: { title: "Build the gate", text: "Add the channels visitors join before they get the file." },
-      shop: { title: "Open the ad shop", text: "Rate cards, a booking calendar, and USDT payments on TRON." },
+      shop: { title: "Open the ad shop", text: "Rate cards, a booking calendar, and payments in USDT or TRX on TRON." },
     },
     done: {
       workspace: (name, zone) => `“${name}”, with times in ${zone}.`,
@@ -212,7 +213,7 @@ const COPY: Copy<{
       bot: { title: "یک ربات وصل کنید", text: `توکنی از ${ltr("@BotFather")} بچسبانید؛ بقیه‌اش با پنل.` },
       content: { title: "محتوا اضافه کنید", text: "خودتان را آپلودکننده کنید، بعد برای ربات‌تان فایل بفرستید." },
       channels: { title: "قفل عضویت را بسازید", text: "کانال‌هایی را اضافه کنید که بازدیدکننده پیش از گرفتن فایل عضوشان می‌شود." },
-      shop: { title: "فروشگاه تبلیغات را باز کنید", text: "تعرفه‌ها، تقویم رزرو و پرداخت با USDT روی TRON." },
+      shop: { title: "فروشگاه تبلیغات را باز کنید", text: "تعرفه‌ها، تقویم رزرو و پرداخت با USDT یا TRX روی TRON." },
     },
     done: {
       workspace: (name, zone) => `«${name}»، به وقت ${ltr(zone)}.`,
@@ -548,6 +549,7 @@ export default function OverviewPage() {
   const { botId } = useBotScope();
   const { data: list } = useBots();
   const { data: overview, isLoading } = useOverview(botId);
+  const revenue30 = moneyStat(overview?.revenue30, useShopCoin(), lang);
   const [series, setSeries] = React.useState<"people" | "deliveries">("people");
   if (!me) return null;
 
@@ -644,8 +646,9 @@ export default function OverviewPage() {
             },
             {
               label: t.stats.revenue,
-              value: overview ? usdt(overview.revenue30, lang).replace(" USDT", "") : "–",
-              unit: "USDT",
+              value: revenue30.value,
+              unit: revenue30.unit,
+              also: revenue30.also,
               hint: t.stats.revenueHint,
               tone: "violet" as const,
             },
@@ -661,6 +664,7 @@ export default function OverviewPage() {
                   </>
                 }
                 hint={stat.hint}
+                also={"also" in stat ? stat.also : undefined}
               />
             </Reveal>
           ))}

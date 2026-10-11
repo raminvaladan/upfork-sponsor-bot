@@ -16,7 +16,8 @@ import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { kindLabel, usdt } from "@/lib/ad-shop";
+import { coinName, inCoin, kindLabel, leadCoin, moneyCoins, useShopCoin, type PayCoin } from "@/lib/ad-shop";
+import { moneyStat, moneyText } from "@/lib/payments";
 import { errorMessage } from "@/lib/api";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
@@ -160,7 +161,7 @@ const COPY: Copy<{
       deliveries: { label: "Delivered", unit: ["delivery", "deliveries"], empty: "Each time a link hands out its files, it counts here." },
       joins: { label: "Gate joins", unit: ["gate join", "gate joins"], empty: "Channels joined because the gate asked show here." },
       sponsorJoins: { label: "Sponsor joins", unit: ["sponsor join", "sponsor joins"], empty: "Joins your sponsors' campaigns brought show here." },
-      revenue: { label: "USDT", unit: ["USDT", "USDT"], empty: "USDT the ad shop received shows here, by the day it was paid." },
+      revenue: { label: "Received", unit: ["", ""], empty: "What the ad shop received shows here, by the day it was paid." },
     },
     heatUnits: {
       active: ["active person", "active people"],
@@ -199,7 +200,7 @@ const COPY: Copy<{
       delivered: "Delivered",
       fromLinks: (n) => `From ${plural(n, "link", undefined, "en")} opened`,
       handedOut: "Content handed out",
-      received: "USDT received",
+      received: "Received",
       payments: (n, refunded) => `${plural(n, "payment", undefined, "en")}${refunded ? `, ${refunded} refunded` : ""}`,
       shopPayments: "Ad shop payments",
       everyone: "Everyone, now",
@@ -276,7 +277,7 @@ const COPY: Copy<{
       deliveries: { label: "تحویل‌شده", unit: ["تحویل", "تحویل"], empty: "هر بار که لینکی فایل‌هایش را تحویل بدهد، اینجا شمرده می‌شود." },
       joins: { label: "عضویت‌های قفل", unit: ["عضویت از قفل", "عضویت از قفل"], empty: "کانال‌هایی که چون قفل عضویت خواست عضوشان شدند اینجا دیده می‌شوند." },
       sponsorJoins: { label: "عضویت‌های اسپانسر", unit: ["عضویت اسپانسر", "عضویت اسپانسر"], empty: "عضویت‌هایی که کمپین‌های اسپانسرها آوردند اینجا دیده می‌شوند." },
-      revenue: { label: "USDT", unit: ["USDT", "USDT"], empty: "USDT دریافتی فروشگاه تبلیغات اینجا، بر اساس روز پرداخت، دیده می‌شود." },
+      revenue: { label: "دریافتی", unit: ["", ""], empty: "دریافتی فروشگاه تبلیغات اینجا، بر اساس روز پرداخت، دیده می‌شود." },
     },
     heatUnits: {
       active: ["نفر فعال", "نفر فعال"],
@@ -315,7 +316,7 @@ const COPY: Copy<{
       delivered: "تحویل‌شده",
       fromLinks: (n) => `از ${count(n, "fa")} لینک بازشده`,
       handedOut: "محتوای تحویل‌شده",
-      received: "USDT دریافتی",
+      received: "دریافتی",
       payments: (n, refunded) => `${count(n, "fa")} پرداخت${refunded ? `، ${refunded} بازپرداخت` : ""}`,
       shopPayments: "پرداخت‌های فروشگاه تبلیغات",
       everyone: "همه، تا الان",
@@ -638,6 +639,9 @@ function Headline({ data, loading }: { data?: Statistics; loading: boolean }) {
   const h = COPY[lang].headline;
   const t = data?.totals;
   const p = data?.previous;
+  const shopCoin = useShopCoin();
+  const received = moneyStat(t?.revenue, shopCoin, lang);
+  const receivedCoin = leadCoin(t?.revenue, shopCoin);
   const value = (n: number | undefined) => (loading || n === undefined ? "–" : count(n, lang));
   const versus = data ? h.versus(rangeLabel({ from: data.previousFrom, to: data.previousTo }, lang)) : undefined;
   const stats = [
@@ -664,9 +668,12 @@ function Headline({ data, loading }: { data?: Statistics; loading: boolean }) {
     },
     {
       label: h.received,
-      value: data ? usdt(t!.revenue, lang).replace(" USDT", "") : "–",
-      delta: t && p ? change(t.revenue, p.revenue, lang) : undefined,
-      hint: data ? h.payments(data.adShop.payments, data.adShop.refunded ? usdt(data.adShop.refunded, lang) : null) : h.shopPayments,
+      value: data ? `${received.value} ${received.unit}` : "–",
+      also: received.also,
+      delta: t && p ? change(t.revenue[receivedCoin], p.revenue[receivedCoin], lang) : undefined,
+      hint: data
+        ? h.payments(data.adShop.payments, moneyCoins(data.adShop.refunded).length ? moneyText(data.adShop.refunded, shopCoin, lang) : null)
+        : h.shopPayments,
       tone: "violet" as const,
     },
     {
@@ -703,7 +710,7 @@ function Headline({ data, loading }: { data?: Statistics; loading: boolean }) {
         <Corners />
         {stats.map((stat, i) => (
           <Reveal key={stat.label} delay={(i % 4) * 0.05} className={cn("min-w-0 border-border px-5 py-6 sm:px-8", statCell[i])}>
-            <Stat label={stat.label} value={stat.value} delta={stat.delta} hint={stat.hint} tone={stat.tone} />
+            <Stat label={stat.label} value={stat.value} also={"also" in stat ? stat.also : undefined} delta={stat.delta} hint={stat.hint} tone={stat.tone} />
           </Reveal>
         ))}
       </div>
@@ -717,9 +724,16 @@ function Headline({ data, loading }: { data?: Statistics; loading: boolean }) {
 function TrendSection({ data, trend, setTrend, csv }: { data?: Statistics; trend: Trend; setTrend: (t: Trend) => void; csv: React.ReactNode }) {
   const lang = useLang();
   const t = COPY[lang];
+  const shopCoin = useShopCoin();
+  const [coinPick, setCoinPick] = React.useState<PayCoin | null>(null);
   const meta = t.trends[trend];
-  const series = data?.days.map((d) => ({ day: d.day, count: d[trend] })) ?? [];
+  // Money is drawn one coin at a time: the one that came in, or either when both did.
+  const coins = moneyCoins(data?.totals.revenue);
+  const coin = coinPick && coins.includes(coinPick) ? coinPick : leadCoin(data?.totals.revenue, shopCoin);
+  const series =
+    data?.days.map((d) => ({ day: d.day, count: trend === "revenue" ? d.revenue[coin] : d[trend as Exclude<Trend, "revenue">] })) ?? [];
   const total = trend === "active" ? data?.totals.active : series.reduce((sum, d) => sum + d.count, 0);
+  const unit: [string, string] = trend === "revenue" ? [coinName(coin), coinName(coin)] : meta.unit;
   return (
     <PageSection className="pb-0">
       <div className="relative">
@@ -738,22 +752,31 @@ function TrendSection({ data, trend, setTrend, csv }: { data?: Statistics; trend
                     options={(Object.keys(t.trends) as Trend[]).map((key) => ({ value: key, label: t.trends[key].label }))}
                   />
                 </div>
+                {trend === "revenue" && coins.length > 1 && (
+                  <Segmented<PayCoin>
+                    label={t.trends.revenue.label}
+                    size="sm"
+                    value={coin}
+                    onChange={setCoinPick}
+                    options={coins.map((c) => ({ value: c, label: coinName(c) }))}
+                  />
+                )}
                 {csv}
               </>
             }
           >
             <div className="mb-2 flex items-baseline gap-2">
               <span className="font-display tabular text-[30px] leading-none font-medium">
-                {total === undefined ? "–" : trend === "revenue" ? usdt(total, lang).replace(" USDT", "") : count(total, lang)}
+                {total === undefined ? "–" : trend === "revenue" ? inCoin(total, coin, lang).replace(` ${coinName(coin)}`, "") : count(total, lang)}
               </span>
               <span className="inline-block text-[13px] text-muted-foreground">
-                {trend === "revenue" ? "USDT" : total === 1 ? meta.unit[0] : meta.unit[1]}
+                {trend === "revenue" ? coinName(coin) : total === 1 ? meta.unit[0] : meta.unit[1]}
                 {data ? ` · ${rangeLabel({ from: data.from, to: data.to }, lang)}` : ""}
                 {trend === "active" ? t.eachOnce : ""}
               </span>
             </div>
             {data ? (
-              <ActivityChart key={`${trend}-${data.from}-${data.to}`} series={series} unit={meta.unit} emptyTitle={t.nothingInDays} emptyText={meta.empty} />
+              <ActivityChart key={`${trend}-${coin}-${data.from}-${data.to}`} series={series} unit={unit} emptyTitle={t.nothingInDays} emptyText={meta.empty} />
             ) : (
               <Skeleton className="h-[220px]" />
             )}
@@ -959,8 +982,10 @@ function CampaignsTable({ data }: { data: Statistics }) {
 function CardsTable({ data }: { data: Statistics }) {
   const lang = useLang();
   const t = COPY[lang];
+  const shopCoin = useShopCoin();
   if (data.adShop.cards.length === 0) return <Quiet>{t.cardsQuiet(link)}</Quiet>;
-  const max = Math.max(...data.adShop.cards.map((c) => c.revenue));
+  // The two coins don't add up, so the bars weigh payments.
+  const max = Math.max(...data.adShop.cards.map((c) => c.payments));
   return (
     <Table>
       <THead>
@@ -981,7 +1006,7 @@ function CardsTable({ data }: { data: Statistics }) {
                 <bdi>{c.name}</bdi>
               </span>
               <span className="mt-0.5 block text-[12px] text-muted-foreground">{c.kind ? kindLabel(c.kind, lang) : t.orderRemoved}</span>
-              <Share value={c.revenue} max={max} tone="bg-violet" />
+              <Share value={c.payments} max={max} tone="bg-violet" />
             </TD>
             <TD align="right" className="hidden tabular sm:table-cell">
               {count(c.sold, lang)}
@@ -990,7 +1015,7 @@ function CardsTable({ data }: { data: Statistics }) {
               {count(c.orders, lang)}
             </TD>
             <TD align="right" className="font-display tabular text-[17px] whitespace-nowrap">
-              {usdt(c.revenue, lang)}
+              {moneyCoins(c.revenue).length ? moneyText(c.revenue, shopCoin, lang) : "—"}
             </TD>
           </TRow>
         ))}

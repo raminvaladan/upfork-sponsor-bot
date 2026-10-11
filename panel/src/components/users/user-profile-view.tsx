@@ -19,12 +19,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
-import { inCoin, usdt } from "@/lib/ad-shop";
+import { inCoin, moneyCoins, useShopCoin } from "@/lib/ad-shop";
 import { ApiError, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { count, plural } from "@/lib/format";
 import { LOCALE, digits, ltr, type Copy as Words, type Lang } from "@/lib/i18n";
 import { orderStatusTones, statusLabel } from "@/lib/orders";
+import { moneyText } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { TelegramText } from "@/lib/telegram-html";
 import { dateTime } from "@/lib/time";
@@ -390,6 +391,7 @@ function MessageDialog({ profile, open, onOpenChange }: { profile: UserProfile; 
 
 export function UserProfileView({ botId, userId }: { botId: string; userId: string }) {
   const lang = useLang();
+  const shopCoin = useShopCoin();
   const t = COPY[lang];
   const { data: me } = useMe();
   const { data: profile, isLoading, error } = useUserProfile(botId, userId);
@@ -667,7 +669,7 @@ export function UserProfileView({ botId, userId }: { botId: string; userId: stri
         <div className="relative">
           <Corners />
           <div className="grid grid-cols-1 gap-px border border-border bg-border">
-            <Cell title={t.adOrders} aside={numbers.paid > 0 ? <span className="font-mono text-[12px] text-muted-foreground">{t.paid(usdt(numbers.paid, lang))}</span> : undefined} flush>
+            <Cell title={t.adOrders} aside={moneyCoins(numbers.paid).length > 0 ? <span className="font-mono text-[12px] text-muted-foreground">{t.paid(moneyText(numbers.paid, shopCoin, lang))}</span> : undefined} flush>
               {profile.orders.length === 0 ? (
                 <Quiet>{t.noOrders}</Quiet>
               ) : (

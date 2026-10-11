@@ -25,18 +25,32 @@ public sealed record PaymentTestInput(string? Network, string? ApiKey);
 
 /// <param name="Amount">What it brought, in USDT (a TRX payment at its order's rate).</param>
 /// <param name="CoinAmount">How much of <paramref name="Coin"/> it moved.</param>
+/// <param name="Order">The order it's for, as the payments table shows it (left out where the order is already on screen).</param>
 public sealed record PaymentRow(Guid Id, string Txid, string Network, PaymentState State, PaymentProblem? Problem,
     string? Note, decimal Amount, string? FromAddress, string? ToAddress, DateTimeOffset? BlockTime, DateTimeOffset SubmittedAt,
-    DateTimeOffset? DecidedAt, string Url, Guid? OrderId, long? OrderNumber, bool ByHand, PayCoin Coin, decimal CoinAmount);
-
-public sealed record RevenueDay(DateOnly Day, decimal Amount);
+    DateTimeOffset? DecidedAt, string Url, Guid? OrderId, long? OrderNumber, bool ByHand, PayCoin Coin, decimal CoinAmount,
+    PaymentOrder? Order = null);
 
 /// <summary>
-/// Money in: everything counted so far, this month (workspace time), the last 30 days day by day; what approved orders
-/// still owe; and what's owed back to advertisers.
+/// Who paid and for what: the order's number and card, the advertiser, and the channel it's about (theirs for a
+/// sponsorship, the post's for a channel post; none for a broadcast). Its picture: /ad-shop/orders/{id}/channel-photo.
 /// </summary>
-public sealed record Revenue(decimal Received, decimal ThisMonth, decimal Last30, IReadOnlyList<RevenueDay> Days,
-    decimal Awaiting, int AwaitingOrders, decimal RefundsDue, int RefundOrders, decimal Refunded, int Payments);
+public sealed record PaymentOrder(Guid Id, long Number, string CardName, AdKind Kind, string Name, string? Username,
+    Guid BotId, string BotUsername, string? ChannelTitle, string? ChannelUsername, PayCoin Coin);
+
+public sealed record PaymentCounts(int All, int Credited, int Rejected, int Checking);
+
+/// <summary>A page of payments, newest first, with how many match in all and per state (for the tabs).</summary>
+public sealed record PaymentsPage(IReadOnlyList<PaymentRow> Payments, int Total, int Page, int PageSize, PaymentCounts Counts);
+
+public sealed record RevenueDay(DateOnly Day, Money Amount);
+
+/// <summary>
+/// Money in, per coin as it came: everything counted so far, this month (workspace time), the last 30 days day by day;
+/// what approved orders still owe and what's owed back to advertisers, in each order's coin.
+/// </summary>
+public sealed record Revenue(Money Received, Money ThisMonth, Money Last30, IReadOnlyList<RevenueDay> Days,
+    Money Awaiting, int AwaitingOrders, Money RefundsDue, int RefundOrders, Money Refunded, int Payments);
 
 /// <summary>Payments: the settings (address, network, TronGrid key, windows), the revenue, and every payment on record.</summary>
 public static class AdPaymentEndpoints
@@ -109,25 +123,88 @@ public static class AdPaymentEndpoints
 
         payments.MapGet("/revenue", RevenueAsync);
 
-        payments.MapGet("/", async (string? state, SponsorBotDbContext db, CancellationToken ct) =>
-        {
-            var query = db.AdPayments.AsNoTracking().Where(p => p.State != PaymentState.Unassigned);
-            query = state switch
-            {
-                "credited" => query.Where(p => p.State == PaymentState.Credited),
-                "rejected" => query.Where(p => p.State == PaymentState.Rejected),
-                "checking" => query.Where(p => p.State == PaymentState.Checking),
-                _ => query,
-            };
-            var rows = await query.OrderByDescending(p => p.SubmittedAt).Take(300).ToListAsync(ct);
-            return Results.Ok(rows.Select(ToRow).ToList());
-        });
+        payments.MapGet("/", ListAsync);
     }
 
-    public static PaymentRow ToRow(AdPayment p) => new(p.Id, p.Txid, p.Network, p.State, p.Problem, Stored.Show(p.Note), p.Amount,
-        p.FromAddress, p.ToAddress, p.BlockTime, p.SubmittedAt, p.DecidedAt,
+    public const int PageSize = 25;
+
+    /// <summary>
+    /// Payments newest first: in a state, a coin, the last few days, one bot's; searched by transaction hash, sending
+    /// address, order number, channel, advertiser or card.
+    /// </summary>
+    private static async Task<IResult> ListAsync(string? state, string? coin, string? q, int? days, Guid? bot, int? page,
+        SponsorBotDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var query =
+            from p in db.AdPayments.AsNoTracking()
+            where p.State != PaymentState.Unassigned
+            join o in db.AdOrders.AsNoTracking() on p.OrderId equals o.Id into orders
+            from o in orders.DefaultIfEmpty()
+            join c in db.RateCards.AsNoTracking() on o.RateCardId equals c.Id into cards
+            from c in cards.DefaultIfEmpty()
+            select new { p, o, c };
+        if (bot is { } botId) query = query.Where(x => x.p.BotId == botId);
+        if (coin is "usdt" or "trx")
+        {
+            var picked = coin == "trx" ? PayCoin.Trx : PayCoin.Usdt;
+            query = query.Where(x => x.p.Coin == picked);
+        }
+        if (days is > 0 and <= 3650)
+        {
+            var since = clock.GetUtcNow().AddDays(-days.Value);
+            query = query.Where(x => (x.p.BlockTime ?? x.p.SubmittedAt) >= since);
+        }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var text = q.Trim();
+            var like = "%" + text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            long? number = long.TryParse(text.TrimStart('#'), out var n) ? n : null;
+            query = query.Where(x => EF.Functions.ILike(x.p.Txid, like) ||
+                (x.p.FromAddress != null && EF.Functions.ILike(x.p.FromAddress, like)) ||
+                (number != null && x.p.OrderNumber == number) ||
+                (x.o != null && (EF.Functions.ILike(x.o.UserName, like) || EF.Functions.ILike(x.o.CardName, like) ||
+                    (x.o.Username != null && EF.Functions.ILike(x.o.Username, like)) ||
+                    (x.o.ChannelTitle != null && EF.Functions.ILike(x.o.ChannelTitle, like)) ||
+                    (x.o.ChannelUsername != null && EF.Functions.ILike(x.o.ChannelUsername, like)))) ||
+                (x.c != null && ((x.c.ChatTitle != null && EF.Functions.ILike(x.c.ChatTitle, like)) ||
+                    (x.c.ChatUsername != null && EF.Functions.ILike(x.c.ChatUsername, like)))));
+        }
+
+        var states = await query.GroupBy(x => x.p.State).Select(g => new { State = g.Key, Count = g.Count() }).ToListAsync(ct);
+        int Count(PaymentState s) => states.Where(x => x.State == s).Sum(x => x.Count);
+        var counts = new PaymentCounts(states.Sum(s => s.Count), Count(PaymentState.Credited), Count(PaymentState.Rejected),
+            Count(PaymentState.Checking));
+        query = state switch
+        {
+            "credited" => query.Where(x => x.p.State == PaymentState.Credited),
+            "rejected" => query.Where(x => x.p.State == PaymentState.Rejected),
+            "checking" => query.Where(x => x.p.State == PaymentState.Checking),
+            _ => query,
+        };
+        var total = state switch
+        {
+            "credited" => counts.Credited,
+            "rejected" => counts.Rejected,
+            "checking" => counts.Checking,
+            _ => counts.All,
+        };
+        var at = Math.Clamp(page ?? 0, 0, Math.Max(0, (total - 1) / PageSize));
+        var rows = await query.OrderByDescending(x => x.p.BlockTime ?? x.p.SubmittedAt).ThenByDescending(x => x.p.SubmittedAt)
+            .Skip(at * PageSize).Take(PageSize).ToListAsync(ct);
+        var bots = await db.Bots.AsNoTracking().ToDictionaryAsync(b => b.Id, b => b.Username, ct);
+        return Results.Ok(new PaymentsPage(rows.Select(x => ToRow(x.p, x.o is not { } o ? null : new PaymentOrder(o.Id, o.Number,
+                o.CardName, o.Kind, o.UserName, o.Username, o.BotId, bots.GetValueOrDefault(o.BotId, ""),
+                o.Kind == AdKind.ChannelPost ? x.c?.ChatTitle : o.ChannelTitle,
+                o.Kind == AdKind.ChannelPost ? x.c?.ChatUsername : o.ChannelUsername, o.Coin))).ToList(),
+            total, at, PageSize, counts));
+    }
+
+    public static PaymentRow ToRow(AdPayment p) => ToRow(p, null);
+
+    public static PaymentRow ToRow(AdPayment p, PaymentOrder? order) => new(p.Id, p.Txid, p.Network, p.State, p.Problem,
+        Stored.Show(p.Note), p.Amount, p.FromAddress, p.ToAddress, p.BlockTime, p.SubmittedAt, p.DecidedAt,
         TronNetworks.TransactionUrl(p.Network == PaymentSettings.Nile ? TronNetwork.Nile : TronNetwork.Mainnet, p.Txid),
-        p.OrderId, p.OrderNumber, p.CreditedBy is not null, p.Coin, p.CoinAmount);
+        p.OrderId, p.OrderNumber, p.CreditedBy is not null, p.Coin, p.CoinAmount, order);
 
     private static PaymentSettingsRow Row(PaymentSettings s)
     {
@@ -140,8 +217,7 @@ public static class AdPaymentEndpoints
     /// <summary>The key's last four characters, behind dots.</summary>
     private static string Hint(string key) => "••••" + key[^Math.Min(4, key.Length)..];
 
-    private static async Task<IResult> RevenueAsync(SponsorBotDbContext db, AdCalendar calendar, TrxRates rates, TimeProvider clock,
-        CancellationToken ct)
+    private static async Task<IResult> RevenueAsync(SponsorBotDbContext db, AdCalendar calendar, TimeProvider clock, CancellationToken ct)
     {
         var zone = (await calendar.ContextAsync(ct)).Zone;
         var now = clock.GetUtcNow();
@@ -151,28 +227,31 @@ public static class AdPaymentEndpoints
         // A day before the earlier of the two, in UTC, is early enough for any time zone.
         var since = new DateTimeOffset((monthStart < from ? monthStart : from).AddDays(-1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 
+        // What came in, in the coin it came in: a TRX payment is TRX here, whatever its order was priced in.
         var credited = db.AdPayments.AsNoTracking().Where(p => p.State == PaymentState.Credited);
-        var received = await credited.SumAsync(p => (decimal?)p.Amount, ct) ?? 0;
-        var count = await credited.CountAsync(ct);
-        var recent = await credited.Where(p => p.DecidedAt >= since).Select(p => new { p.Amount, p.DecidedAt }).ToListAsync(ct);
+        var totals = await credited.GroupBy(p => p.Coin).Select(g => new { Coin = g.Key, Amount = g.Sum(p => p.CoinAmount), Count = g.Count() })
+            .ToListAsync(ct);
+        var received = Money.Sum(totals, t => t.Coin, t => t.Amount);
+        var count = totals.Sum(t => t.Count);
+        var recent = await credited.Where(p => p.DecidedAt >= since).Select(p => new { p.CoinAmount, p.Coin, p.DecidedAt }).ToListAsync(ct);
         var byDay = recent.GroupBy(p => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(p.DecidedAt!.Value, zone).DateTime))
-            .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
-        var days = Enumerable.Range(0, 30).Select(i => from.AddDays(i)).Select(d => new RevenueDay(d, byDay.GetValueOrDefault(d))).ToList();
+            .ToDictionary(g => g.Key, g => Money.Sum(g, p => p.Coin, p => p.CoinAmount));
+        var days = Enumerable.Range(0, 30).Select(i => from.AddDays(i))
+            .Select(d => new RevenueDay(d, byDay.GetValueOrDefault(d) ?? Money.Zero)).ToList();
+        var thisMonth = byDay.Where(d => d.Key >= monthStart && d.Key <= today).Aggregate(Money.Zero, (sum, d) => sum + d.Value);
+        var last30 = days.Aggregate(Money.Zero, (sum, d) => sum + d.Amount);
 
-        // Order sums are in each order's coin: TRX ones count in USDT at their rate (or the market's).
+        // What orders owe, and what's owed back, in each order's own coin.
         var awaiting = await db.AdOrders.AsNoTracking().Where(o => o.Status == OrderStatus.Payment)
-            .Select(o => new { o.Total, o.Paid, o.Coin, o.TrxRate }).ToListAsync(ct);
+            .Select(o => new { o.Total, o.Paid, o.Coin }).ToListAsync(ct);
         var owed = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt == null)
-            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin, o.TrxRate }).ToListAsync(ct);
-        var refundedRows = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt != null)
-            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin, o.TrxRate }).ToListAsync(ct);
-        var market = awaiting.Any(o => o.Coin == PayCoin.Trx) || owed.Any(o => o.Coin == PayCoin.Trx) || refundedRows.Any(o => o.Coin == PayCoin.Trx)
-            ? await rates.MarketAsync(ct)
-            : null;
+            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin }).ToListAsync(ct);
+        var refunded = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt != null)
+            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin }).ToListAsync(ct);
 
-        return Results.Ok(new Revenue(received, byDay.Where(d => d.Key >= monthStart && d.Key <= today).Sum(d => d.Value), days.Sum(d => d.Amount), days,
-            awaiting.Sum(o => PaymentRules.UsdtValue(PaymentRules.Due(o.Total, o.Paid), o.Coin, o.TrxRate ?? market)), awaiting.Count,
-            owed.Sum(o => PaymentRules.UsdtValue(o.Amount, o.Coin, o.TrxRate ?? market)), owed.Count,
-            refundedRows.Sum(o => PaymentRules.UsdtValue(o.Amount, o.Coin, o.TrxRate ?? market)), count));
+        return Results.Ok(new Revenue(received, thisMonth, last30, days,
+            Money.Sum(awaiting, o => o.Coin, o => PaymentRules.Due(o.Total, o.Paid)), awaiting.Count,
+            Money.Sum(owed, o => o.Coin, o => o.Amount), owed.Count,
+            Money.Sum(refunded, o => o.Coin, o => o.Amount), count));
     }
 }

@@ -264,7 +264,7 @@ public class StatisticsTests : IAsyncLifetime
             db.AdPayments.Add(new AdPayment
             {
                 BotId = _botId, UserId = 77, Txid = new string('a', 64), Network = "nile", State = PaymentState.Credited,
-                Amount = 25.5m, SubmittedAt = now.AddHours(-1), NextCheckAt = now, DecidedAt = now.AddHours(-1),
+                Amount = 25.5m, CoinAmount = 25.5m, SubmittedAt = now.AddHours(-1), NextCheckAt = now, DecidedAt = now.AddHours(-1),
             });
             return await db.SaveChangesAsync();
         });
@@ -281,10 +281,11 @@ public class StatisticsTests : IAsyncLifetime
         row.GetProperty("costPerJoin").GetDecimal().ShouldBe(10m);
 
         Total(stats, "sponsorJoins").ShouldBe(3);
-        stats.GetProperty("totals").GetProperty("revenue").GetDecimal().ShouldBe(25.5m);
-        Today(stats).GetProperty("revenue").GetDecimal().ShouldBe(25.5m);
+        stats.GetProperty("totals").GetProperty("revenue").GetProperty("usdt").GetDecimal().ShouldBe(25.5m);
+        Today(stats).GetProperty("revenue").GetProperty("usdt").GetDecimal().ShouldBe(25.5m);
         var shop = stats.GetProperty("adShop");
-        shop.GetProperty("revenue").GetDecimal().ShouldBe(25.5m);
+        shop.GetProperty("revenue").GetProperty("usdt").GetDecimal().ShouldBe(25.5m);
+        shop.GetProperty("revenue").GetProperty("trx").GetDecimal().ShouldBe(0m);
         shop.GetProperty("payments").GetInt32().ShouldBe(1);
         shop.GetProperty("cards").EnumerateArray().Single().GetProperty("name").GetString().ShouldBe("Removed order");
     }
@@ -304,7 +305,7 @@ public class StatisticsTests : IAsyncLifetime
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         lines.Length.ShouldBe(31);
         lines[0].ShouldStartWith("Day,New people,Active people,Starts,Links opened,Gate shown,Got through,Delivered");
-        lines[^1].ShouldBe("2026-10-09,5,5,5,3,2,1,2,1,0,0,0,0");
+        lines[^1].ShouldBe("2026-10-09,5,5,5,3,2,1,2,1,0,0,0,0,0");
 
         var sources = await _owner.GetStringAsync($"/api/statistics/export/sources?bot={_botId}");
         sources.ShouldContain("post1,2,2,1,1,2\r\n");

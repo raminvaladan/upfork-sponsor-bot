@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adShopKey, type AdKind, type BookingState, type PayCoin } from "./ad-shop";
+import { adShopKey, type AdKind, type BookingState, type Money, type PayCoin } from "./ad-shop";
 import { api } from "./api";
 import { digits, pageLang, type Copy, type Lang } from "./i18n";
 import type { PaymentRow } from "./payments";
@@ -58,13 +58,14 @@ export interface OrderList {
   summary: {
     review: number;
     payment: number;
-    inReview: number;
+    /** Per coin: each order counts in its own. */
+    inReview: Money;
     expiringSoon: number;
     booked: number;
-    /** What approved orders still owe, in USDT. */
-    awaiting: number;
+    /** What approved orders still owe, per coin. */
+    awaiting: Money;
     refunds: number;
-    refundsDue: number;
+    refundsDue: Money;
   };
 }
 

@@ -19,6 +19,7 @@ const barTones = {
 export function Stat({
   label,
   value,
+  also,
   hint,
   delta,
   tone = "neutral",
@@ -26,6 +27,8 @@ export function Stat({
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
+  /** A second figure under the value: a sum's other coin ("+ 90 TRX"). */
+  also?: React.ReactNode;
   hint?: React.ReactNode;
   delta?: { value: string; direction: "up" | "down" | "flat" };
   tone?: keyof typeof barTones;
@@ -50,6 +53,7 @@ export function Stat({
           </span>
         )}
       </div>
+      {also && <div className="-mt-0.5 font-display tabular text-[17px] text-muted-foreground">{also}</div>}
       {hint && <div className="mt-1.5 text-[12.5px] leading-snug text-muted-foreground">{hint}</div>}
     </div>
   );

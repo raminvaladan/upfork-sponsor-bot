@@ -35,8 +35,8 @@ export async function AuthFrame({ children }: { children: React.ReactNode }) {
                 </p>
                 <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
                   {t(
-                    "Gate your content behind sponsor channels, sell the slots yourself, and take payment in USDT.",
-                    "محتوایتان را پشت کانال‌های اسپانسر بگذارید، جایگاه‌های تبلیغ را خودتان بفروشید و پولش را با USDT بگیرید.",
+                    "Gate your content behind sponsor channels, sell the slots yourself, and take payment in USDT or TRX.",
+                    "محتوایتان را پشت کانال‌های اسپانسر بگذارید، جایگاه‌های تبلیغ را خودتان بفروشید و پولش را با USDT یا TRX بگیرید.",
                   )}
                 </p>
               </div>

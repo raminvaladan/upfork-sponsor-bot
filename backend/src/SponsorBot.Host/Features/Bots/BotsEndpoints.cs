@@ -110,6 +110,31 @@ public static class BotsEndpoints
             return Results.Ok((await SummariesAsync(db, clock, id, ct)).Single());
         }).RequireAuthorization(manage);
 
+        // Every bot at once: switching the panel's language takes the bots' default texts along (rewritten ones stay).
+        bots.MapPut("/language", async (LanguageRequest request, SponsorBotDbContext db, AdCommands commands, Outbox outbox,
+            HttpContext http, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (request.Language is not { } language)
+                return ApiResults.Invalid(new Dictionary<string, string> { ["language"] = Words.T("Pick a language.",
+                    "یک زبان انتخاب کنید.") });
+            var changed = await db.Bots.Where(b => b.Language != language).ToListAsync(ct);
+            if (changed.Count > 0)
+            {
+                var now = clock.GetUtcNow();
+                foreach (var bot in changed)
+                {
+                    bot.Language = language;
+                    bot.UpdatedAt = now;
+                }
+                Audit.Add(db, http, clock, "bot.language", data: new { Bots = changed.Select(b => b.Username).ToList(), Language = language });
+                await db.SaveChangesAsync(ct);
+                await commands.SyncAsync(changed.Select(b => b.Id).ToList(), ct, clearIdle: false);
+                await db.SaveChangesAsync(ct);
+                await outbox.FlushAsync(ct);
+            }
+            return Results.Ok(new { changed = changed.Count });
+        }).RequireAuthorization(manage);
+
         bots.MapPost("/{id:guid}/pause", (Guid id, BotService service, SponsorBotDbContext db, HttpContext http,
             TimeProvider clock, CancellationToken ct) =>
             Act(id, db, http, clock, "bot.pause", bot => service.PauseAsync(bot, ct), ct)).RequireAuthorization(manage);

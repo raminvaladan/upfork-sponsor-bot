@@ -70,7 +70,7 @@ const COPY: Copy<{
       "This server has no public HTTPS address set (PublicUrl), so Telegram can’t reach a webhook here. Use long polling.",
     speaks: "The bot’s language",
     speaksText: (language) =>
-      `It greets people, asks and answers in ${language}, with dates and its menu to match. Change it any time on the bot’s page; texts you rewrite stay yours.`,
+      `It greets people, asks and answers in ${language}, with dates and its menu to match. It follows the panel when you switch the panel’s language, and can be changed on the bot’s page; texts you rewrite stay yours.`,
     where: "Where do I get a token?",
     steps: [
       <>
@@ -110,7 +110,7 @@ const COPY: Copy<{
     noPublicUrl: `این سرور نشانی HTTPS عمومی ندارد (${ltr("PublicUrl")})، پس تلگرام اینجا به وب‌هوک نمی‌رسد. از لانگ‌پولینگ استفاده کنید.`,
     speaks: "زبان ربات",
     speaksText: (language) =>
-      `ربات به ${language} خوش‌آمد می‌گوید، می‌پرسد و جواب می‌دهد، و تاریخ‌ها و منویش هم به همین زبان است. هر وقت خواستید در صفحهٔ ربات عوضش کنید؛ متن‌هایی که خودتان بنویسید همان‌طور می‌مانند.`,
+      `ربات به ${language} خوش‌آمد می‌گوید، می‌پرسد و جواب می‌دهد، و تاریخ‌ها و منویش هم به همین زبان است. با عوض کردن زبان پنل همراهش عوض می‌شود، و در صفحهٔ ربات هم قابل تغییر است؛ متن‌هایی که خودتان بنویسید همان‌طور می‌مانند.`,
     where: "توکن را از کجا بگیرم؟",
     steps: [
       <>

@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { AdKind } from "./ad-shop";
+import type { AdKind, Money } from "./ad-shop";
 import { api } from "./api";
 import type { CampaignStatus } from "./campaigns";
 import { LOCALE, digits, pageLang, type Copy, type Lang } from "./i18n";
@@ -18,7 +18,8 @@ export interface StatsTotals {
   blocked: number;
   unblocked: number;
   sponsorJoins: number;
-  revenue: number;
+  /** Received per coin. */
+  revenue: Money;
 }
 
 export interface StatsDay extends Omit<StatsTotals, "active"> {
@@ -84,7 +85,7 @@ export interface CardStat {
   kind: AdKind | null;
   orders: number;
   payments: number;
-  revenue: number;
+  revenue: Money;
   sold: number;
 }
 
@@ -105,9 +106,9 @@ export interface Statistics {
   channels: ChannelStat[];
   campaigns: CampaignStat[];
   adShop: {
-    revenue: number;
+    revenue: Money;
     payments: number;
-    refunded: number;
+    refunded: Money;
     offered: number;
     sold: number;
     reserved: number;

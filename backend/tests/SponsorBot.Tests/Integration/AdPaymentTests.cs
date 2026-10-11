@@ -123,12 +123,18 @@ public class AdPaymentTests : IAsyncLifetime
         return SendAsync(Updates.Callback(user, Name, sent.MessageId, data));
     }
 
+    /// <summary>A card's own message on /ads: the latest one titled with its name.</summary>
+    private FakeSent Card(string name, long user = Advertiser) =>
+        Seen(user).Last(s => Text(s).StartsWith($"<b>{name}", StringComparison.Ordinal));
+
+    /// <summary>Taps Book under a card's message.</summary>
+    private Task BookAsync(string card, long user = Advertiser) => TapAsync("Book", Card(card, user), user);
+
     /// <summary>A post order for Wednesday's times (both, or the morning only), sent for review.</summary>
     private async Task<AdOrder> PlaceOrderAsync(string card = "Post in @night_owl_films", bool evening = false, long user = Advertiser)
     {
         await SayAsync("/ads", user);
-        await TapAsync(card, null, user);
-        await TapAsync("Book", null, user);
+        await BookAsync(card, user);
         await SayAsync("Fresh popcorn, every night", user);
         await TapAsync("Skip", null, user);
         await TapAsync("Wed 14 Oct", null, user);
@@ -245,10 +251,20 @@ public class AdPaymentTests : IAsyncLifetime
         payment.GetProperty("url").GetString().ShouldBe($"https://nile.tronscan.org/#/transaction/{txid}");
         detail.GetProperty("runs")[0].GetProperty("state").GetString().ShouldBe("scheduled");
         var revenue = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue");
-        revenue.GetProperty("received").GetDecimal().ShouldBe(15m);
-        revenue.GetProperty("thisMonth").GetDecimal().ShouldBe(15m);
-        revenue.GetProperty("days")[29].GetProperty("amount").GetDecimal().ShouldBe(15m);
-        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments")).GetArrayLength().ShouldBe(1);
+        revenue.GetProperty("received").GetProperty("usdt").GetDecimal().ShouldBe(15m);
+        revenue.GetProperty("thisMonth").GetProperty("usdt").GetDecimal().ShouldBe(15m);
+        revenue.GetProperty("days")[29].GetProperty("amount").GetProperty("usdt").GetDecimal().ShouldBe(15m);
+        var list = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments");
+        list.GetProperty("payments").GetArrayLength().ShouldBe(1);
+        list.GetProperty("counts").GetProperty("credited").GetInt32().ShouldBe(1);
+        var listed = list.GetProperty("payments")[0].GetProperty("order");
+        (listed.GetProperty("number").GetInt64(), listed.GetProperty("channelTitle").GetString()).ShouldBe((order.Number, "Night Owl Films"));
+        // Searched by hash, by order number and by channel; filtered by coin.
+        (await _owner.GetFromJsonAsync<JsonElement>($"/api/ad-shop/payments?q={txid[..10]}")).GetProperty("total").GetInt32().ShouldBe(1);
+        (await _owner.GetFromJsonAsync<JsonElement>($"/api/ad-shop/payments?q=%23{order.Number}")).GetProperty("total").GetInt32().ShouldBe(1);
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments?q=owl%20films")).GetProperty("total").GetInt32().ShouldBe(1);
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments?q=nothing-like-it")).GetProperty("total").GetInt32().ShouldBe(0);
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments?coin=trx")).GetProperty("total").GetInt32().ShouldBe(0);
 
         // Nothing happens before its time.
         await RunAsync();
@@ -329,9 +345,9 @@ public class AdPaymentTests : IAsyncLifetime
 
         var refunds = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/orders?state=refunds");
         refunds.GetProperty("orders").GetArrayLength().ShouldBe(1);
-        refunds.GetProperty("summary").GetProperty("refundsDue").GetDecimal().ShouldBe(10m);
+        refunds.GetProperty("summary").GetProperty("refundsDue").GetProperty("usdt").GetDecimal().ShouldBe(10m);
         (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/orders/attention")).GetProperty("refunds").GetInt32().ShouldBe(1);
-        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue")).GetProperty("refundsDue").GetDecimal().ShouldBe(10m);
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue")).GetProperty("refundsDue").GetProperty("usdt").GetDecimal().ShouldBe(10m);
 
         await Ok(await _owner.PostAsJsonAsync($"/api/ad-shop/orders/{order.Id}/refunded", new { note = "Sent back in 9f2c…41ab." }));
         await SettleAsync();
@@ -494,8 +510,10 @@ public class AdPaymentTests : IAsyncLifetime
         var payments = (await _owner.GetFromJsonAsync<JsonElement>($"/api/ad-shop/orders/{order.Id}")).GetProperty("payments");
         payments.EnumerateArray().Select(p => (p.GetProperty("coin").GetString(), p.GetProperty("coinAmount").GetDecimal(),
             p.GetProperty("amount").GetDecimal())).ShouldBe([("trx", 20m, 6m), ("trx", 30m, 9m)]);
+        // What came in was TRX, and it shows as TRX.
         var revenue = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue");
-        revenue.GetProperty("received").GetDecimal().ShouldBe(15m);
+        (revenue.GetProperty("received").GetProperty("trx").GetDecimal(), revenue.GetProperty("received").GetProperty("usdt").GetDecimal())
+            .ShouldBe((50m, 0m));
     }
 
     [Fact]
@@ -563,8 +581,7 @@ public class AdPaymentTests : IAsyncLifetime
         _api.Telegram.MakeAdmin(_token, Sponsor);
 
         await SayAsync("/ads");
-        await TapAsync("Gate sponsor, a day");
-        await TapAsync("Book");
+        await BookAsync("Gate sponsor, a day");
         await SayAsync("@popcorn_daily");
         await TapAsync("Wed 14 Oct");
         await TapAsync("10:00");
@@ -613,15 +630,19 @@ public class AdPaymentTests : IAsyncLifetime
         _api.Telegram.MakeAdmin(_token, Sponsor);
 
         await SayAsync("/ads");
-        Button(Last(), "Gate sponsor, per 1,000")["text"]!.GetValue<string>().ShouldBe("Gate sponsor, per 1,000 · 30 TRX / 1,000");
-        await TapAsync("Gate sponsor, per 1,000");
-        Text(Last()).ShouldContain("<b>30 TRX</b> per 1,000 joins");
-        Text(Last()).ShouldContain("Priced per 1,000 joins, up to 10,000: until they’ve all joined");
-        await TapAsync("Book · 30 TRX");
+        var listed = Card("Gate sponsor, per 1,000");
+        Text(listed).ShouldContain("<b>30 TRX</b> per 1,000 joins");
+        Text(listed).ShouldContain("Priced per 1,000 joins, up to 10,000: until they’ve all joined");
+        Buttons(listed).Select(b => b["text"]!.GetValue<string>()).ShouldBe(["Book"]);
+        await TapAsync("Book", listed);
+        Text(Last()).ShouldContain("Add @night_owl_bot to your channel as admin");
         await SayAsync("@popcorn_daily");
-        Text(Last()).ShouldContain("every 1,000 cost <b>30 TRX</b>, up to 10,000.");
-        Buttons(Last()).Select(b => b["text"]!.GetValue<string>()).ShouldContain("10,000 · 300 TRX");
-        await TapAsync("3,000 · 90 TRX");
+        // The choices and their sums are in the text; the buttons carry just the number.
+        Text(Last()).ShouldContain("Every 1,000 joins cost <b>30 TRX</b>:");
+        Text(Last()).ShouldContain("• 3,000 joins: 90 TRX");
+        Text(Last()).ShouldContain("• 10,000 joins: 300 TRX");
+        Buttons(Last()).Select(b => b["text"]!.GetValue<string>()).ShouldBe(["1,000", "2,000", "3,000", "5,000", "10,000", "‹ Back", "✖ Cancel"]);
+        await TapAsync("3,000");
         await TapAsync("Wed 14 Oct");
         await TapAsync("10:00");
         await TapAsync("Done");
@@ -642,7 +663,9 @@ public class AdPaymentTests : IAsyncLifetime
         await RunAsync();
         var paid = await OrderAsync(order.Number);
         (paid.Status, paid.Paid).ShouldBe((OrderStatus.Paid, 90m));
-        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue")).GetProperty("received").GetDecimal().ShouldBe(27m);
+        // 9 USDT and 60 TRX came in: each shows in its own coin.
+        var received = (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue")).GetProperty("received");
+        (received.GetProperty("usdt").GetDecimal(), received.GetProperty("trx").GetDecimal()).ShouldBe((9m, 60m));
 
         // It runs as a campaign that closes once all 3,000 joined.
         _api.Clock.Advance(WedMorning - Now);

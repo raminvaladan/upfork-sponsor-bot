@@ -1,15 +1,15 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adShopKey, type PayCoin } from "./ad-shop";
+import { adShopKey, coinName, inCoin, leadCoin, type AdKind, type Money, type PayCoin } from "./ad-shop";
 import { api } from "./api";
-import { LOCALE, pageLang, type Copy, type Lang } from "./i18n";
+import { LOCALE, ltr, pageLang, type Copy, type Lang } from "./i18n";
 
 export type Network = "mainnet" | "nile";
 export type PaymentState = "unassigned" | "checking" | "credited" | "rejected";
 export type PaymentProblem = "notOnTron" | "neverConfirmed" | "failed" | "noUsdt" | "wrongAddress" | "tooEarly" | "used" | "closed";
 export type PaymentTab = "all" | "credited" | "rejected" | "checking";
-export type { PayCoin } from "./ad-shop";
+export type { Money, PayCoin } from "./ad-shop";
 
 /** The shop's payment settings. The TronGrid key itself never comes back: only whether there is one and its last four. */
 export interface PaymentSettings {
@@ -58,18 +58,56 @@ export interface PaymentRow {
   orderNumber: number | null;
   /** Counted by hand by the owner (one sent before the approval). */
   byHand: boolean;
+  /** Who paid and for what (on the payments page; null where the order is already on screen, or there's none). */
+  order: PaymentOrder | null;
 }
 
+/** The order a payment is for: its card, the advertiser, and the channel it's about (none for a broadcast). */
+export interface PaymentOrder {
+  id: string;
+  number: number;
+  cardName: string;
+  kind: AdKind;
+  name: string;
+  username: string | null;
+  botId: string;
+  botUsername: string;
+  channelTitle: string | null;
+  channelUsername: string | null;
+  coin: PayCoin;
+}
+
+export interface PaymentsPage {
+  payments: PaymentRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<PaymentTab, number>;
+}
+
+export type CoinFilter = "all" | PayCoin;
+
+export interface PaymentFilters {
+  state: PaymentTab;
+  coin: CoinFilter;
+  /** The last so many days; 0: any time. */
+  days: number;
+  q: string;
+  bot: string | null;
+  page: number;
+}
+
+/** Money in, per coin as it came; what orders owe and are owed back, in each order's coin. */
 export interface Revenue {
-  received: number;
-  thisMonth: number;
-  last30: number;
-  days: { day: string; amount: number }[];
-  awaiting: number;
+  received: Money;
+  thisMonth: Money;
+  last30: Money;
+  days: { day: string; amount: Money }[];
+  awaiting: Money;
   awaitingOrders: number;
-  refundsDue: number;
+  refundsDue: Money;
   refundOrders: number;
-  refunded: number;
+  refunded: Money;
   payments: number;
 }
 
@@ -99,10 +137,15 @@ export function useRevenue() {
   });
 }
 
-export function usePayments(tab: PaymentTab) {
+export function usePayments(filters: PaymentFilters) {
+  const params = new URLSearchParams({ state: filters.state, page: String(filters.page) });
+  if (filters.coin !== "all") params.set("coin", filters.coin);
+  if (filters.days > 0) params.set("days", String(filters.days));
+  if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.bot) params.set("bot", filters.bot);
   return useQuery({
-    queryKey: [...paymentsKey, "list", tab],
-    queryFn: ({ signal }) => api<PaymentRow[]>(`/ad-shop/payments?state=${tab}`, { signal }),
+    queryKey: [...paymentsKey, "list", filters],
+    queryFn: ({ signal }) => api<PaymentsPage>(`/ad-shop/payments?${params}`, { signal }),
     placeholderData: keepPreviousData,
     refetchInterval: 15_000,
   });
@@ -133,6 +176,36 @@ export function trxExact(amount: number, lang: Lang = pageLang()) {
 /** An amount to the last unit that counts, in its coin. */
 export function exactIn(amount: number, coin: PayCoin, lang: Lang = pageLang()) {
   return coin === "trx" ? trxExact(amount, lang) : usdtExact(amount, lang);
+}
+
+/**
+ * A sum as it is: "20 TRX", "45 USDT", or both apart, "20 TRX + 5 USDT"; nothing reads "0" in the shop's coin. Exact to
+ * the last unit that counts, or rounded to cents. Both coins in a Persian sentence stay one left-to-right piece.
+ */
+export function moneyText(money: Money | undefined, shopCoin: PayCoin, lang: Lang = pageLang(), exact = false) {
+  const show = (amount: number, coin: PayCoin) => (exact ? exactIn(amount, coin, lang) : inCoin(amount, coin, lang));
+  const lead = leadCoin(money, shopCoin);
+  const other: PayCoin = lead === "trx" ? "usdt" : "trx";
+  const amount = money?.[lead] ?? 0;
+  if (!(money && money[other] > 0 && amount > 0)) return show(amount, lead);
+  const both = `${show(amount, lead)} + ${show(money[other], other)}`;
+  return lang === "fa" ? ltr(both) : both;
+}
+
+/**
+ * A sum for a stat tile: its leading figure without the coin, the coin, and the other coin's part when it holds both
+ * ("+ 5 USDT").
+ */
+export function moneyStat(money: Money | undefined, shopCoin: PayCoin, lang: Lang = pageLang()) {
+  const lead = leadCoin(money, shopCoin);
+  const other: PayCoin = lead === "trx" ? "usdt" : "trx";
+  const name = coinName(lead);
+  return {
+    value: money === undefined ? "–" : inCoin(money[lead], lead, lang).replace(` ${name}`, ""),
+    unit: name,
+    // Kept one piece in a Persian hint, so "+ 90 TRX" doesn't come apart around the words beside it.
+    also: money && money[other] > 0 && money[lead] > 0 ? ltr(`+ ${inCoin(money[other], other, lang)}`) : null,
+  };
 }
 
 /** What a payment moved, in its own coin: "45 USDT", "150.51 TRX". */

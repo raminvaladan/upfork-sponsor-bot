@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { BookingState } from "./ad-shop";
+import type { BookingState, Money } from "./ad-shop";
 import { api } from "./api";
 
 export interface Overview {
@@ -30,8 +30,8 @@ export interface Overview {
   refundsDue: number;
   /** Paid ad times that came and can't run yet. */
   runsWaiting: number;
-  /** USDT the ad shop received in the last 30 days. */
-  revenue30: number;
+  /** What the ad shop received in the last 30 days, per coin. */
+  revenue30: Money;
 }
 
 /** The Overview's numbers, for all bots or the one picked in the top bar. */

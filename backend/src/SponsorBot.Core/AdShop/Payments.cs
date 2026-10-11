@@ -39,6 +39,25 @@ public enum PayCoin
     Trx,
 }
 
+/// <summary>
+/// Money in the shop's two coins, kept apart: what came in as TRX is shown as TRX, what came in as USDT as USDT, and the
+/// two are never added up into one figure.
+/// </summary>
+public sealed record Money(decimal Usdt, decimal Trx)
+{
+    public static readonly Money Zero = new(0, 0);
+
+    public static Money Of(PayCoin coin, decimal amount) => coin == PayCoin.Trx ? new Money(0, amount) : new Money(amount, 0);
+
+    public static Money operator +(Money a, Money b) => new(a.Usdt + b.Usdt, a.Trx + b.Trx);
+
+    /// <summary>The amounts of some things, each in its own coin, added up per coin.</summary>
+    public static Money Sum<T>(IEnumerable<T> items, Func<T, PayCoin> coin, Func<T, decimal> amount) =>
+        items.Aggregate(Zero, (sum, item) => sum + Of(coin(item), amount(item)));
+
+    public decimal In(PayCoin coin) => coin == PayCoin.Trx ? Trx : Usdt;
+}
+
 public enum PaymentState
 {
     /// <summary>Sent by someone with several orders waiting for payment, before they said which one it's for.</summary>

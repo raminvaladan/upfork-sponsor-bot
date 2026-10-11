@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using SponsorBot.Core.AdShop;
 using SponsorBot.Core.Bots;
 using SponsorBot.Data;
@@ -22,9 +24,9 @@ public sealed record OrderRow(Guid Id, long Number, Guid BotId, string BotUserna
 /// Waiting for review and for payment, booked, and owed back; what's in review is worth, what approved orders still owe,
 /// and how many reviews run out within three hours.
 /// </summary>
-/// <summary>The queue's numbers; the sums are in USDT (TRX orders at their rate, or the market's).</summary>
-public sealed record OrderSummary(int Review, int Payment, decimal InReview, int ExpiringSoon, int Booked, decimal Awaiting,
-    int Refunds, decimal RefundsDue);
+/// <summary>The queue's numbers; the sums are per coin, each order counting in its own.</summary>
+public sealed record OrderSummary(int Review, int Payment, Money InReview, int ExpiringSoon, int Booked, Money Awaiting,
+    int Refunds, Money RefundsDue);
 
 public sealed record OrderList(IReadOnlyList<OrderRow> Orders, OrderSummary Summary);
 
@@ -75,6 +77,7 @@ public static class AdOrderEndpoints
             return order is null ? NotFound() : Results.Ok(await DetailAsync(db, profiles, store, clock, order, ct));
         });
         orders.MapGet("/{id:guid}/media", MediaAsync);
+        orders.MapGet("/{id:guid}/channel-photo", ChannelPhotoAsync);
         orders.MapGet("/{id:guid}/slot-options", SlotOptionsAsync);
 
         orders.MapPost("/{id:guid}/approve", (Guid id, AdOrderService service, SponsorBotDbContext db, BotProfiles profiles,
@@ -124,7 +127,7 @@ public static class AdOrderEndpoints
             .RequireAuthorization(manage);
     }
 
-    private static async Task<IResult> ListAsync(string? state, Guid? bot, SponsorBotDbContext db, TrxRates rates, TimeProvider clock,
+    private static async Task<IResult> ListAsync(string? state, Guid? bot, SponsorBotDbContext db, TimeProvider clock,
         CancellationToken ct)
     {
         var query = db.AdOrders.AsNoTracking().Where(o => o.Status != OrderStatus.Draft);
@@ -148,17 +151,15 @@ public static class AdOrderEndpoints
         var review = all.Where(o => o.Status == OrderStatus.Review).ToList();
         var payment = all.Where(o => o.Status == OrderStatus.Payment).ToList();
         var refunds = all.Where(o => o.OwesRefund).ToList();
-        var market = all.Any(o => o.Coin == PayCoin.Trx && o.TrxRate is null) ? await rates.MarketAsync(ct) : null;
-        decimal Usdt(AdOrder o, decimal amount) => PaymentRules.UsdtValue(amount, o.Coin, o.TrxRate ?? market);
         return Results.Ok(new OrderList(await RowsAsync(db, ordered, ct), new OrderSummary(
             review.Count,
             payment.Count,
-            review.Sum(o => Usdt(o, o.Total)),
+            Money.Sum(review, o => o.Coin, o => o.Total),
             review.Count(o => o.ReviewBy <= now.AddHours(3)),
             all.Count(o => o.Status == OrderStatus.Paid),
-            payment.Sum(o => Usdt(o, o.Due)),
+            Money.Sum(payment, o => o.Coin, o => o.Due),
             refunds.Count,
-            refunds.Sum(o => Usdt(o, o.RefundDue ?? 0)))));
+            Money.Sum(refunds, o => o.Coin, o => o.RefundDue ?? 0))));
     }
 
     internal static async Task<List<OrderRow>> RowsAsync(SponsorBotDbContext db, IReadOnlyList<AdOrder> orders, CancellationToken ct)
@@ -225,6 +226,56 @@ public static class AdOrderEndpoints
     }
 
     /// <summary>A still of the ad's picture (the photo, or the video's thumbnail), fetched from Telegram once and kept.</summary>
+    /// <summary>
+    /// The picture of the channel an order is about: a post's channel (stored with the channel), or the advertiser's
+    /// channel of a sponsorship: stored once its campaign is in the gate, before that asked of Telegram through the
+    /// order's bot and kept in memory for a few hours. None: 404, and the panel shows the channel's initials.
+    /// </summary>
+    private static async Task<IResult> ChannelPhotoAsync(Guid id, SponsorBotDbContext db, BotDirectory directory, TelegramApi api,
+        IMemoryCache cache, HttpContext http, CancellationToken ct)
+    {
+        var order = await db.AdOrders.AsNoTracking().Where(o => o.Id == id)
+            .Select(o => new { o.BotId, o.Kind, o.RateCardId, o.ChannelChatId }).SingleOrDefaultAsync(ct);
+        if (order is null) return Results.NotFound();
+        http.Response.Headers.CacheControl = "private, max-age=3600";
+
+        Guid? stored = null;
+        if (order.Kind == AdKind.ChannelPost)
+            stored = await db.RateCards.AsNoTracking().Where(c => c.Id == order.RateCardId).Select(c => c.ChannelId).SingleOrDefaultAsync(ct);
+        else if (order.ChannelChatId is { } chatId)
+            stored = await db.Channels.AsNoTracking().Where(c => c.ChatId == chatId && c.HasPhoto).Select(c => (Guid?)c.Id)
+                .FirstOrDefaultAsync(ct);
+        if (stored is { } channelId && await db.ChannelPhotos.AsNoTracking().SingleOrDefaultAsync(p => p.ChannelId == channelId, ct) is { } photo)
+            return Results.File(photo.Data, photo.ContentType, lastModified: photo.UpdatedAt);
+        if (order.Kind != AdKind.GateSponsorship || order.ChannelChatId is not { } chat) return Results.NotFound();
+
+        var key = $"order-channel-photo:{order.BotId}:{chat}";
+        if (!cache.TryGetValue(key, out (byte[] Data, string Type)? found))
+        {
+            found = null;
+            if (await directory.GetAsync(order.BotId, ct) is { } bot)
+            {
+                try
+                {
+                    var info = await api.GetChatAsync(bot.Token, chat.ToString(CultureInfo.InvariantCulture), ct);
+                    if (info.Photo is { } picture)
+                    {
+                        var file = await api.GetFileAsync(bot.Token, picture.SmallFileId, ct);
+                        if (file.FilePath is not null)
+                            found = (await api.DownloadFileAsync(bot.Token, file.FilePath, ChannelService.MaxPhotoBytes, ct),
+                                file.FilePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+                    }
+                }
+                catch (TelegramException)
+                {
+                    // The bot left the channel, or Telegram is away: the initials will do.
+                }
+            }
+            cache.Set(key, found, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(found is null ? 1 : 6) });
+        }
+        return found is { } image ? Results.File(image.Data, image.Type) : Results.NotFound();
+    }
+
     private static async Task<IResult> MediaAsync(Guid id, SponsorBotDbContext db, BotDirectory directory, TelegramApi api,
         TimeProvider clock, HttpContext http, ILoggerFactory logs, CancellationToken ct)
     {

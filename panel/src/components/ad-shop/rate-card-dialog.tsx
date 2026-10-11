@@ -525,11 +525,15 @@ export function RateCardDialog({
   // Sold by the block: the step that asks how many, with the bot's choices (AdShopText.BlockChoices).
   const most = Number(input.maxBlocks ?? 0);
   const blockChoices = block && most > 1 ? [...new Set([1, 2, 3, 5, 10, 20, 50, 100].filter((n) => n < most).concat(most))].slice(0, 8) : [];
+  // Each choice with what it comes to in the text; the buttons carry just the number (ads_ask_blocks).
+  const choiceList = blockChoices
+    .map((n) => `• ${((block ?? 0) * n).toLocaleString("en-US")} ${botLang === "fa" ? "عضو" : "joins"}: ${inCoin((input.price ?? 0) * n, coin, "en")}`)
+    .join("\n");
   const howMany =
     block && input.price
       ? botLang === "fa"
-        ? `<b>چند عضو؟</b>\n\nانتخاب کنید چند نفر در کانالتان عضو شوند: هر ${block.toLocaleString("en-US")} عضو <b>${esc(priceText)}</b>، تا ${(block * most).toLocaleString("en-US")} عضو.`
-        : `<b>How many joins?</b>\n\nPick how many people should join your channel: every ${block.toLocaleString("en-US")} cost <b>${esc(priceText)}</b>, up to ${(block * most).toLocaleString("en-US")}.`
+        ? `<b>چند عضو؟</b>\n\nهر ${block.toLocaleString("en-US")} عضو <b>${esc(priceText)}</b>:\n\n${choiceList}\n\nتعداد را از دکمه‌های زیر انتخاب کنید.`
+        : `<b>How many joins?</b>\n\nEvery ${block.toLocaleString("en-US")} joins cost <b>${esc(priceText)}</b>:\n\n${choiceList}\n\nPick how many below.`
       : null;
 
   return (
@@ -855,7 +859,7 @@ export function RateCardDialog({
                   className="shadow-soft"
                   messages={[
                     { key: "ask", from: "user", text: "/ads" },
-                    { key: "card", from: "bot", html: listing, values: {}, buttons: [{ key: "book", text: `${botLang === "fa" ? "رزرو" : "Book"} · ${priceText}` }] },
+                    { key: "card", from: "bot", html: listing, values: {}, buttons: [{ key: "book", text: botLang === "fa" ? "رزرو" : "Book" }] },
                     ...(howMany && block
                       ? [
                           {
@@ -863,7 +867,7 @@ export function RateCardDialog({
                             from: "bot" as const,
                             html: howMany,
                             values: {},
-                            buttons: blockChoices.map((n) => ({ key: `b${n}`, text: `${(block * n).toLocaleString("en-US")} · ${inCoin((input.price ?? 0) * n, coin, "en")}` })),
+                            buttons: blockChoices.map((n) => ({ key: `b${n}`, text: (block * n).toLocaleString("en-US") })),
                           },
                         ]
                       : []),

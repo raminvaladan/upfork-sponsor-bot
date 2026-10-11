@@ -67,29 +67,35 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         return sale;
     }
 
+    /// <summary>
+    /// /ads: the intro (with the advertiser's orders, if any), then each card on sale as a message of its own: its name,
+    /// price and terms in the text, and a single Book button under it, so a button never carries a price to misread.
+    /// </summary>
     public async Task ShowShopAsync(Guid botId, TgUser user, TgMessage? edit, CancellationToken ct)
     {
         var profile = await profiles.GetAsync(botId, ct);
         var cards = await OnSaleAsync(botId, ct);
         var rows = new JsonArray();
-        foreach (var card in cards)
-            rows.Add(Row(Button($"{card.Name} · {AdShopText.Usdt(card.Price)} {PaymentRules.Name(card.Coin)}" +
-                (card.ByBlock ? $" / {AdShopText.Count(card.Joins!.Value)}" : ""), $"card:{card.Id:N}")));
         if (await db.AdOrders.AnyAsync(o => o.BotId == botId && o.UserId == user.Id && o.Status != OrderStatus.Draft, ct))
             rows.Add(Row(Button(profile.Text(MessageTexts.AdsOrdersButton), "orders")));
         var text = profile.For(user, cards.Count == 0 ? MessageTexts.AdsEmpty : MessageTexts.AdsIntro);
         Show(botId, user.Id, edit, text, rows.Count == 0 ? null : rows);
+        foreach (var card in cards) ShowCard(profile, botId, user.Id, card, null);
     }
 
-    private async Task ShowCardAsync(Guid botId, TgUser user, RateCard card, TgMessage? edit, CancellationToken ct)
+    private async Task ShowCardAsync(Guid botId, TgUser user, RateCard card, TgMessage? edit, CancellationToken ct) =>
+        ShowCard(await profiles.GetAsync(botId, ct), botId, user.Id, card, edit);
+
+    /// <summary>A card: in place of an older message (with Back to the shop), or as a new one.</summary>
+    private void ShowCard(BotProfile profile, Guid botId, long chatId, RateCard card, TgMessage? edit)
     {
-        var profile = await profiles.GetAsync(botId, ct);
         var coin = PaymentRules.Name(card.Coin);
         var text = Tidy(profile.Text(MessageTexts.AdsCard, ("card", card.Name), ("price", AdShopText.Usdt(card.Price)), ("coin", coin),
             ("unit", AdShopText.Unit(card, profile.Lang)), ("terms", AdShopText.Terms(card, profile.Lang)), ("description", card.Description)));
-        Show(botId, user.Id, edit, text, new JsonArray(
-            Row(Button(profile.Text(MessageTexts.AdsBookButton, ("price", AdShopText.Usdt(card.Price)), ("coin", coin)), $"book:{card.Id:N}")),
-            Row(Button(profile.Text(MessageTexts.AdsBackButton), "shop"))));
+        var rows = new JsonArray(
+            Row(Button(profile.Text(MessageTexts.AdsBookButton, ("price", AdShopText.Usdt(card.Price)), ("coin", coin)), $"book:{card.Id:N}")));
+        if (edit is not null) rows.Add(Row(Button(profile.Text(MessageTexts.AdsBackButton), "shop")));
+        Show(botId, chatId, edit, text, rows);
     }
 
     // ── An order, step by step ─────────────────────────────────────────────────────────────────────────────────
@@ -145,20 +151,26 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         var profile = await profiles.GetAsync(order.BotId, ct);
         if (step == OrderRules.Blocks)
         {
-            // How many blocks of joins: a button each, with what it comes to.
+            // How many joins: the text lists each choice with what it comes to, the buttons carry just the number, three
+            // to a row.
             var max = card.MaxBlocks ?? 1;
             var block = card.Joins ?? 0;
             var coin = PaymentRules.Name(card.Coin);
+            var picks = AdShopText.BlockChoices(max);
+            var list = string.Join("\n", picks.Select(n => "• " + Words.In(profile.Lang,
+                $"{AdShopText.Count(block * n)} joins: {AdShopText.Usdt(card.Price * n)} {coin}",
+                $"{AdShopText.Count(block * n)} عضو: {AdShopText.Usdt(card.Price * n)} {coin}")));
             var choices = new JsonArray();
-            foreach (var n in AdShopText.BlockChoices(max))
-                choices.Add(Row(Button($"{AdShopText.Count(block * n)} · {AdShopText.Usdt(card.Price * n)} {coin}", $"blocks:{n}")));
+            foreach (var chunk in picks.Chunk(3))
+                choices.Add(Row(chunk.Select(n => Button(AdShopText.Count(block * n), $"blocks:{n}")).ToArray()));
             choices.Add(Nav(profile, step));
             Show(order.BotId, user.Id, edit, profile.Text(MessageTexts.AdsAskBlocks, ("block", AdShopText.Count(block)),
-                ("price", AdShopText.Usdt(card.Price)), ("coin", coin), ("most", AdShopText.Count(block * max)), ("card", card.Name)), choices);
+                ("price", AdShopText.Usdt(card.Price)), ("coin", coin), ("most", AdShopText.Count(block * max)), ("choices", list),
+                ("card", card.Name)), choices);
             return;
         }
         string text;
-        if (step == OrderRules.Channel) text = profile.Text(MessageTexts.AdsAskChannel);
+        if (step == OrderRules.Channel) text = profile.Text(MessageTexts.AdsAskChannel, ("bots", await BotNamesAsync(card, profile.Lang, ct)));
         else if (step == OrderRules.Text) text = profile.Text(MessageTexts.AdsAskText, ("limit", AdShopText.Count(card.TextLimit)));
         else if (step == OrderRules.Media) text = profile.Text(MessageTexts.AdsAskMedia, ("media", AdShopText.MediaWord(card, profile.Lang)));
         else if (step == OrderRules.Link) text = profile.Text(MessageTexts.AdsAskLink);
@@ -171,6 +183,16 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         }
 
         Show(order.BotId, user.Id, edit, text, StepKeyboard(profile, card, step));
+    }
+
+    /// <summary>Every bot a card runs in, as the advertiser makes them admins: "@a", "@a and @b", "@a, @b and @c".</summary>
+    private async Task<string> BotNamesAsync(RateCard card, Lang lang, CancellationToken ct)
+    {
+        var names = await db.Bots.AsNoTracking().Where(b => card.BotIds.Contains(b.Id)).OrderBy(b => b.CreatedAt)
+            .Select(b => "@" + b.Username).ToListAsync(ct);
+        if (names.Count <= 1) return names.FirstOrDefault() ?? "";
+        var and = Words.In(lang, " and ", " و ");
+        return string.Join(Words.In(lang, ", ", "، "), names[..^1]) + and + names[^1];
     }
 
     /// <summary>A step's buttons: Skip where the card allows, then Back and Cancel.</summary>

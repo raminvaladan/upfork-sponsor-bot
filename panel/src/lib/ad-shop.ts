@@ -472,6 +472,35 @@ export function inCoin(amount: number, coin: PayCoin, lang: Lang = pageLang()) {
   return usdt(amount, lang).replace(" USDT", ` ${coinName(coin)}`);
 }
 
+/** Money in the shop's two coins, kept apart: what came in as TRX shows as TRX, and the two never add up into one figure. */
+export interface Money {
+  usdt: number;
+  trx: number;
+}
+
+export const noMoney: Money = { usdt: 0, trx: 0 };
+
+/** The coins a sum holds, USDT first. */
+export function moneyCoins(money: Money | undefined): PayCoin[] {
+  return (["usdt", "trx"] as const).filter((coin) => (money?.[coin] ?? 0) > 0);
+}
+
+/**
+ * The coin a sum leads with: the one it holds; holding both or none, the shop's own coin (so an empty figure still reads
+ * in the coin the shop takes, not in USDT by habit).
+ */
+export function leadCoin(money: Money | undefined, shopCoin: PayCoin): PayCoin {
+  const held = moneyCoins(money);
+  return held.length === 1 ? held[0] : shopCoin;
+}
+
+/** The coin the shop prices in: most of its listed cards' (USDT with none, or as many of each). */
+export function useShopCoin(): PayCoin {
+  const { data } = useRateCards();
+  const live = (data?.cards ?? []).filter((c) => c.active);
+  return live.length > 0 && live.filter((c) => c.coin === "trx").length > live.length / 2 ? "trx" : "usdt";
+}
+
 /** A sponsorship by joins sold by the block: the advertiser picks how many blocks. */
 export function byBlock(card: Pick<RateCard, "kind" | "joins" | "maxBlocks">) {
   return card.kind === "gateSponsorship" && !!card.joins && (card.maxBlocks ?? 0) > 1;

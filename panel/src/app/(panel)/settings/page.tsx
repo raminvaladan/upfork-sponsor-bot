@@ -62,7 +62,7 @@ const APPEARANCE: Copy<{
     system: "System",
     themeOf: (name) => `${name} theme`,
     language: "Language",
-    languageHint: "The panel's language in this browser. Persian reads right to left.",
+    languageHint: "The panel's language in this browser, and your bots' default texts with it. Persian reads right to left.",
   },
   fa: {
     title: "ظاهر و زبان",
@@ -76,7 +76,7 @@ const APPEARANCE: Copy<{
     system: "مطابق سیستم",
     themeOf: (name) => `پوستهٔ ${name}`,
     language: "زبان",
-    languageHint: "زبان پنل در این مرورگر. فارسی راست‌به‌چپ است.",
+    languageHint: "زبان پنل در این مرورگر، و متن‌های پیش‌فرض ربات‌هایتان همراه آن. فارسی راست‌به‌چپ است.",
   },
 };
 

@@ -14,20 +14,24 @@ const tints = {
 /** A channel's photo (served by the panel), or its initials on a tint. Round, as channels are in Telegram. */
 export function ChannelAvatar({
   channel,
+  src,
   size = 36,
   className,
 }: {
   channel: { id?: string; title: string; hasPhoto?: boolean };
+  /** A picture from elsewhere (an order's channel, a bot), tried before the initials. */
+  src?: string;
   size?: number;
   className?: string;
 }) {
   const [failed, setFailed] = React.useState(false);
   const style = { width: size, height: size };
-  if (channel.id && channel.hasPhoto && !failed)
+  const url = src ?? (channel.id && channel.hasPhoto ? `/api/channels/${channel.id}/photo` : null);
+  if (url && !failed)
     return (
       // eslint-disable-next-line @next/next/no-img-element -- served by our API with the session cookie
       <img
-        src={`/api/channels/${channel.id}/photo`}
+        src={url}
         alt=""
         width={size}
         height={size}

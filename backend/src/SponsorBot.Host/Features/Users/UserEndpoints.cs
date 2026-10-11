@@ -20,7 +20,7 @@ public sealed record UserCounts(int All, int New, int Active, int Blocked, int B
 public sealed record UsersPage(IReadOnlyList<UserRow> Users, int Total, int Page, int PageSize, UserCounts Counts);
 
 public sealed record ProfileNumbers(int Deliveries, int Contents, int GatesPassed, int ChannelJoins, int SponsorJoins,
-    int ActiveDays, int Orders, decimal Paid);
+    int ActiveDays, int Orders, Money Paid);
 
 public sealed record TakenRow(Guid ContentId, string Title, string? Code, string? Source, DateTimeOffset At, bool Removed);
 
@@ -237,9 +237,10 @@ public static class UserEndpoints
             await sponsorJoins.CountAsync(ct),
             allDays + live.Except(rolled).Count(),
             orders.Count,
-            // What they paid, in USDT (TRX at its order's rate), whatever the orders were priced in.
-            await db.AdPayments.AsNoTracking().Where(p => p.BotId == botId && p.UserId == userId && p.State == PaymentState.Credited)
-                .SumAsync(p => (decimal?)p.Amount, ct) ?? 0);
+            // What they paid, per coin as they paid it.
+            Money.Sum(await db.AdPayments.AsNoTracking().Where(p => p.BotId == botId && p.UserId == userId && p.State == PaymentState.Credited)
+                .GroupBy(p => p.Coin).Select(g => new { Coin = g.Key, Amount = g.Sum(p => p.CoinAmount) }).ToListAsync(ct),
+                g => g.Coin, g => g.Amount));
 
         return Results.Ok(new UserProfile(Row(user, bot.Username), user.BanReason, bannedBy, numbers, activity, taken, channels,
             campaigns, orders, others));

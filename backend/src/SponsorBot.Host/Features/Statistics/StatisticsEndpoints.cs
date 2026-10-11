@@ -65,10 +65,10 @@ public static class StatisticsEndpoints
         {
             case "days":
                 csv.Row("Day", "New people", "Active people", "Starts", "Links opened", "Gate shown", "Got through",
-                    "Delivered", "Gate joins", "Sponsor joins", "Blocked", "Unblocked", "USDT received");
+                    "Delivered", "Gate joins", "Sponsor joins", "Blocked", "Unblocked", "USDT received", "TRX received");
                 foreach (var d in data.Days)
                     csv.Row(d.Day, d.NewUsers, d.Active, d.Starts, d.Opens, d.Gates, d.Passes, d.Deliveries, d.Joins,
-                        d.SponsorJoins, d.Blocked, d.Unblocked, d.Revenue);
+                        d.SponsorJoins, d.Blocked, d.Unblocked, d.Revenue.Usdt, d.Revenue.Trx);
                 return data.Days.Count;
 
             case "content":
@@ -100,9 +100,9 @@ public static class StatisticsEndpoints
                 return data.Campaigns.Count;
 
             case "ad-shop":
-                csv.Row("Rate card", "Kind", "Orders paid", "Payments", "USDT received", "Times sold in range");
+                csv.Row("Rate card", "Kind", "Orders paid", "Payments", "USDT received", "TRX received", "Times sold in range");
                 foreach (var c in data.AdShop.Cards)
-                    csv.Row(c.Name, c.Kind is { } kind ? KindName(kind) : null, c.Orders, c.Payments, c.Revenue, c.Sold);
+                    csv.Row(c.Name, c.Kind is { } kind ? KindName(kind) : null, c.Orders, c.Payments, c.Revenue.Usdt, c.Revenue.Trx, c.Sold);
                 return data.AdShop.Cards.Count;
 
             case "hours":

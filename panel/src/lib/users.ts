@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import type { PayCoin } from "./ad-shop";
+import type { Money, PayCoin } from "./ad-shop";
 import type { OrderStatus } from "./orders";
 
 export type UserFilter = "all" | "new" | "active" | "blocked" | "banned";
@@ -48,7 +48,8 @@ export interface UserProfile {
     sponsorJoins: number;
     activeDays: number;
     orders: number;
-    paid: number;
+    /** What they paid, per coin. */
+    paid: Money;
   };
   /** The last 30 workspace days, 1 where they used the bot. */
   activity: { day: string; count: number }[];

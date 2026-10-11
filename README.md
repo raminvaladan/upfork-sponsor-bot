@@ -31,9 +31,10 @@ The whole guide, from DNS to your first gated post: [docs/install.md](docs/insta
   itself; people who leave are asked again.
 - **Sponsor campaigns**: a sponsor's channel in the gate until a target or a date, with caps, priorities, its own
   invite link per campaign and a private report page for the sponsor.
-- **The ad shop**: rate cards, a booking calendar, ordering in the bot with `/ads`, a review queue, payment in USDT
-  or TRX on TRON checked on the blockchain (TRX at the rate locked when the order is approved), and the paid posts,
-  sponsorships and broadcasts run on time.
+- **The ad shop**: rate cards priced in USDT or TRX (sponsorships also by the block, like 30 TRX per 1,000 joins), a
+  booking calendar, ordering in the bot with `/ads`, a review queue, payment in either coin on TRON checked on the
+  blockchain (the other coin at the rate locked when the order is approved), and the paid posts, sponsorships and
+  broadcasts run on time.
 - **Statistics**: visitors, sources, the gate funnel, content, channels, campaigns and revenue, any date range,
   every table as CSV.
 - **People and broadcasts**: users with profiles and bans, broadcasts to segments with live progress, channel posts

@@ -202,7 +202,7 @@ export function priorityLabel(priority: CampaignPriority, lang: Lang = pageLang(
   return PRIORITY_LABELS[lang][priority];
 }
 
-export const currencies = ["USDT", "USD", "TON", "IRT"] as const;
+export const currencies = ["USDT", "TRX", "USD", "TON", "IRT"] as const;
 
 const VIA_LABELS: Copy<Record<string, string>> = {
   en: { link: "Through its invite link", gate: "While the gate asked", request: "By join request" },

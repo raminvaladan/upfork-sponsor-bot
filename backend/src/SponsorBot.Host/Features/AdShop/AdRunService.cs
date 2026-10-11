@@ -49,7 +49,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
                 StaysHours = card.StaysHours,
                 PinHours = card.PinHours,
                 Days = card.Days,
-                Joins = card.Joins,
+                Joins = order.Joins ?? card.Joins,
                 ChatTitle = order.Kind == AdKind.ChannelPost ? card.ChatTitle : order.ChannelTitle,
                 ChatUsername = order.Kind == AdKind.ChannelPost ? card.ChatUsername : order.ChannelUsername,
                 CreatedAt = now,
@@ -153,7 +153,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
         {
             campaign = await campaigns.CreateAsync(new CampaignInput(
                 name.Length <= CampaignRules.MaxNameLength ? name : name[..CampaignRules.MaxNameLength], null, chatId, card.BotIds,
-                now, run.Days is { } days ? now.AddDays(days) : null, run.Joins, false, null, order.Price, "USDT",
+                now, run.Days is { } days ? now.AddDays(days) : null, run.Joins, false, null, order.SlotShare, PaymentRules.Name(order.Coin),
                 CampaignPriority.Normal, null), ct);
         }
         catch (BotProblem problem)
@@ -315,12 +315,12 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
         run.State = RunState.Failed;
         run.EndedAt = now;
         run.UpdatedAt = now;
-        order.RefundDue = (order.RefundDue ?? 0) + order.Price;
+        order.RefundDue = (order.RefundDue ?? 0) + order.SlotShare;
         order.RefundedAt = null;
         order.UpdatedAt = now;
         var zone = (await calendar.ContextAsync(ct)).Zone;
         await notices.SendAsync(order, MessageTexts.AdsRunFailed, ct, ("time", AdShopText.When(run.StartsAt, zone, await notices.LangAsync(order, ct))),
-            ("amount", AdShopText.Exact(order.Price)));
+            ("amount", AdShopText.Exact(order.SlotShare)));
         logger.LogWarning("Order #{Number}'s run at {At} failed: {Problem}", order.Number, run.StartsAt, run.Problem);
     }
 

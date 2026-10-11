@@ -1,9 +1,9 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adShopKey, type AdKind, type BookingState } from "./ad-shop";
+import { adShopKey, type AdKind, type BookingState, type PayCoin } from "./ad-shop";
 import { api } from "./api";
-import { pageLang, type Copy, type Lang } from "./i18n";
+import { digits, pageLang, type Copy, type Lang } from "./i18n";
 import type { PaymentRow } from "./payments";
 
 export type OrderStatus = "review" | "payment" | "paid" | "rejected" | "cancelled" | "expired" | "done";
@@ -34,16 +34,22 @@ export interface OrderRow {
   hasPreview: boolean;
   channelTitle: string | null;
   createdAt: string;
-  /** USDT counted so far. */
+  /** Counted so far, in {@link coin}. */
   paid: number;
   /** While awaiting payment: when it has to be paid by. */
   payBy: string | null;
-  /** USDT owed back to the advertiser (a part payment of a closed order, overpaying, a time that couldn't run). */
+  /** Owed back to the advertiser, in {@link coin} (a part payment of a closed order, overpaying, a time that couldn't run). */
   refundDue: number | null;
-  /** The price of 1 TRX in USDT the order was quoted at; null: USDT only. */
+  /** The price of 1 TRX in USDT the order was quoted at; null: its own coin only. */
   trxRate: number | null;
-  /** While awaiting payment: what's still to pay in TRX. */
-  dueTrx: number | null;
+  /** While awaiting payment: what's still to pay in the other coin. */
+  dueOther: number | null;
+  /** The coin its price and sums are in. */
+  coin: PayCoin;
+  /** A sponsorship sold by the block: how many blocks. */
+  blocks: number;
+  /** A sponsorship by joins: how many people it buys. */
+  joins: number | null;
   refundedAt: string | null;
 }
 
@@ -237,6 +243,13 @@ export const runStateTones: Record<RunState, "amber" | "blue" | "green" | "rose"
   done: "neutral",
   failed: "rose",
 };
+
+/** A sponsorship sold by the block: the joins it bought, "3,000 joins". Null for any other order. */
+export function joinsBought(order: Pick<OrderRow, "blocks" | "joins">, lang: Lang = pageLang()) {
+  if (order.blocks <= 1 || !order.joins) return null;
+  const n = digits(lang, order.joins.toLocaleString("en-US"));
+  return lang === "fa" ? `${n} عضو` : `${n} joins`;
+}
 
 /** Still owed back, and not marked sent. */
 export function owesRefund(order: Pick<OrderRow, "refundDue" | "refundedAt">) {

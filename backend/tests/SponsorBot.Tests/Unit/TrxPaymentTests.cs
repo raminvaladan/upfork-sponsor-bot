@@ -55,6 +55,33 @@ public class TrxPaymentTests
     }
 
     [Fact]
+    public void Orders_priced_in_trx_quote_and_count_usdt_at_their_rate()
+    {
+        PaymentRules.Quote(90m, PayCoin.Trx, 0.30m).ShouldBe(27m);
+        PaymentRules.Quote(1m, PayCoin.Trx, 0.3301m).ShouldBe(0.34m); // 0.3301 → 0.34: never short
+        PaymentRules.Quote(15m, PayCoin.Usdt, 0.30m).ShouldBe(50m);
+        PaymentRules.Convert(9m, PayCoin.Usdt, PayCoin.Trx, 0.30m).ShouldBe(30m);
+        PaymentRules.Convert(60m, PayCoin.Trx, PayCoin.Usdt, 0.30m).ShouldBe(18m);
+        PaymentRules.Convert(60m, PayCoin.Trx, PayCoin.Trx, 0.30m).ShouldBe(60m);
+        PaymentRules.UsdtValue(90m, PayCoin.Trx, 0.30m).ShouldBe(27m);
+        PaymentRules.UsdtValue(90m, PayCoin.Trx, null).ShouldBe(0m);
+        PaymentRules.UsdtValue(15m, PayCoin.Usdt, null).ShouldBe(15m);
+
+        var order = new AdOrder { UserName = "Dana", CardName = "Gate", Coin = PayCoin.Trx, Total = 90m, Paid = 30m, TrxRate = 0.30m };
+        (order.OtherCoin, order.DueOther, order.DueTrx, order.TakesTrx).ShouldBe((PayCoin.Usdt, (decimal?)18m, (decimal?)60m, true));
+        new AdOrder { UserName = "Dana", CardName = "Gate", Coin = PayCoin.Trx, Total = 90m }.TakesTrx.ShouldBeTrue();
+        new AdOrder { UserName = "Dana", CardName = "Post", Total = 15m }.TakesTrx.ShouldBeFalse();
+
+        AdShopRules.CheckBlocks(null, AdKind.GateSponsorship, 1000).ShouldBeNull();
+        AdShopRules.CheckBlocks(10, AdKind.GateSponsorship, 1000).ShouldBeNull();
+        AdShopRules.CheckBlocks(1, AdKind.GateSponsorship, 1000).ShouldNotBeNull();
+        AdShopRules.CheckBlocks(10, AdKind.GateSponsorship, null).ShouldNotBeNull();
+        AdShopRules.CheckBlocks(10, AdKind.ChannelPost, 1000).ShouldNotBeNull();
+        SponsorBot.Host.Features.AdShop.AdShopText.BlockChoices(10).ShouldBe([1, 2, 3, 5, 10]);
+        SponsorBot.Host.Features.AdShop.AdShopText.BlockChoices(4).ShouldBe([1, 2, 3, 4]);
+    }
+
+    [Fact]
     public async Task The_client_reads_a_plain_trx_transfer_and_the_market_price()
     {
         var tron = new FakeTronGrid();

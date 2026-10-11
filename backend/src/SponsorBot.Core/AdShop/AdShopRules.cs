@@ -87,6 +87,17 @@ public static class AdShopRules
         pinHours > MaxPinHours ? Words.T($"At most a week ({MaxPinHours} hours).",
             $"حداکثر یک هفته ({MaxPinHours} ساعت).") : null;
 
+    public const int MaxBlocks = 100;
+
+    /// <summary>Sold by the block: a sponsorship by joins, from 2 to <see cref="MaxBlocks"/> blocks.</summary>
+    public static string? CheckBlocks(int? maxBlocks, AdKind kind, int? joins) =>
+        maxBlocks is null ? null
+        : kind != AdKind.GateSponsorship || joins is null
+            ? Words.T("Only a sponsorship by joins is sold by the block.", "فقط اسپانسری بر اساس تعداد عضو بسته‌ای فروخته می‌شود.")
+        : maxBlocks is < 2 or > MaxBlocks
+            ? Words.T($"Between 2 and {MaxBlocks} blocks.", $"بین 2 تا {MaxBlocks} بسته.")
+        : null;
+
     public static string? CheckSponsorship(int? days, int? joins) =>
         days is null && joins is null ? Words.T("Give it a number of days or a number of joins.",
             "تعداد روز یا تعداد عضویت را مشخص کنید.") :

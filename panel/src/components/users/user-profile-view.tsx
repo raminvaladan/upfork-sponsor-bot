@@ -19,7 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
-import { usdt } from "@/lib/ad-shop";
+import { inCoin, usdt } from "@/lib/ad-shop";
 import { ApiError, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { count, plural } from "@/lib/format";
@@ -689,7 +689,7 @@ export function UserProfileView({ botId, userId }: { botId: string; userId: stri
                           <bdi>{o.cardName}</bdi>
                         </TD>
                         <TD align="right" className="font-display tabular text-[17px] whitespace-nowrap">
-                          {usdt(o.total, lang)}
+                          {inCoin(o.total, o.coin, lang)}
                         </TD>
                         <TD className="hidden md:table-cell">
                           <Badge tone={orderStatusTones[o.status]} dot>

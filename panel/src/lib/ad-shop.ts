@@ -15,11 +15,18 @@ export interface AdQuestion {
   long: boolean;
 }
 
+/** USDT (TRC-20) or TRX, TRON's own coin: what a card is priced in, and an order's sums. */
+export type PayCoin = "usdt" | "trx";
+
 export interface RateCard {
   id: string;
   name: string;
   description: string | null;
+  /** In {@link coin}: per slot, and per block of joins when sold by the block. */
   price: number;
+  coin: PayCoin;
+  /** A sponsorship by joins sold by the block: up to this many blocks. Null: one. */
+  maxBlocks: number | null;
   kind: AdKind;
   bots: string[];
   channelId: string | null;
@@ -88,6 +95,8 @@ export interface RateCardInput {
   name: string;
   description: string | null;
   price: number | null;
+  coin: PayCoin;
+  maxBlocks: number | null;
   kind: AdKind;
   bots: string[];
   channelId: string | null;
@@ -313,7 +322,11 @@ export function hours(h: number, lang: Lang = pageLang()) {
  * What a card sells, as short phrases: where, how long, pinned or not. The panel shows them in the page's language;
  * the rate card dialog's preview of the bot's shop passes "en", as the bot lists them in English (AdShopText.cs).
  */
-export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">, lang: Lang = pageLang()) {
+export function cardTerms(
+  card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins"> & Partial<Pick<RateCard, "maxBlocks">>,
+  lang: Lang = pageLang(),
+) {
+  const blocks = byBlock({ kind: card.kind, joins: card.joins, maxBlocks: card.maxBlocks ?? null });
   const fa = lang === "fa";
   switch (card.kind) {
     case "channelPost":
@@ -336,14 +349,22 @@ export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsern
               ? card.days === 1
                 ? "برای یک روز"
                 : `برای ${digits(lang, card.days)} روز`
-              : card.joins
-                ? `تا ${card.joins.toLocaleString(LOCALE[lang])} نفر عضو شوند`
-                : "برای مدتی مشخص",
+              : blocks && card.joins
+                ? `به ازای هر ${card.joins.toLocaleString(LOCALE[lang])} عضو، تا ${(card.joins * (card.maxBlocks ?? 1)).toLocaleString(LOCALE[lang])} عضو`
+                : card.joins
+                  ? `تا ${card.joins.toLocaleString(LOCALE[lang])} نفر عضو شوند`
+                  : "برای مدتی مشخص",
             "هر عضویت شمرده می‌شود، با یک صفحهٔ گزارش",
           ]
         : [
             "Their channel in your gate",
-            card.days ? `For ${card.days === 1 ? "a day" : `${card.days} days`}` : card.joins ? `Until ${card.joins.toLocaleString("en-US")} people join` : "For a set time",
+            card.days
+              ? `For ${card.days === 1 ? "a day" : `${card.days} days`}`
+              : blocks && card.joins
+                ? `Per ${card.joins.toLocaleString("en-US")} joins, up to ${(card.joins * (card.maxBlocks ?? 1)).toLocaleString("en-US")}`
+                : card.joins
+                  ? `Until ${card.joins.toLocaleString("en-US")} people join`
+                  : "For a set time",
             "Every join counted, with a report page",
           ];
     case "broadcast":
@@ -357,8 +378,13 @@ export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsern
  * What a card sells as the bot itself lists it (AdShopText.Terms on the server), in the bot's language: the rate card
  * dialog's preview of the shop. The bot speaks to the advertiser ("Your channel in our gate").
  */
-export function botCardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">, botLang: Lang) {
+export function botCardTerms(
+  card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins"> & Partial<Pick<RateCard, "maxBlocks">>,
+  botLang: Lang,
+) {
   const fa = botLang === "fa";
+  const blocks = byBlock({ kind: card.kind, joins: card.joins, maxBlocks: card.maxBlocks ?? null });
+  const most = (card.joins ?? 0) * (card.maxBlocks ?? 1);
   const h = (n: number) => (fa ? (n >= 48 && n % 24 === 0 ? `${n / 24} روز` : `${n} ساعت`) : hours(n, "en"));
   const joins = (n: number) => n.toLocaleString("en-US");
   switch (card.kind) {
@@ -378,12 +404,28 @@ export function botCardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUs
       return fa
         ? [
             "کانال شما در قفل عضویت ما",
-            card.days ? (card.days === 1 ? "به مدت یک روز" : `به مدت ${card.days} روز`) : card.joins ? `تا وقتی ${joins(card.joins)} نفر عضو شوند` : "برای مدتی مشخص",
+            card.days
+              ? card.days === 1
+                ? "به مدت یک روز"
+                : `به مدت ${card.days} روز`
+              : blocks && card.joins
+                ? `به ازای هر ${joins(card.joins)} عضو، تا ${joins(most)} عضو: تا همه عضو شوند`
+                : card.joins
+                  ? `تا وقتی ${joins(card.joins)} نفر عضو شوند`
+                  : "برای مدتی مشخص",
             "همهٔ عضویت‌ها شمرده می‌شود، با صفحهٔ گزارش",
           ]
         : [
             "Your channel in our gate",
-            card.days ? (card.days === 1 ? "For a day" : `For ${card.days} days`) : card.joins ? `Until ${joins(card.joins)} people join` : "For a set time",
+            card.days
+              ? card.days === 1
+                ? "For a day"
+                : `For ${card.days} days`
+              : blocks && card.joins
+                ? `Priced per ${joins(card.joins)} joins, up to ${joins(most)}: until they’ve all joined`
+                : card.joins
+                  ? `Until ${joins(card.joins)} people join`
+                  : "For a set time",
             "Every join counted, with a report page",
           ];
     case "broadcast":
@@ -418,6 +460,21 @@ function questionAsks(questions: AdQuestion[]) {
 /** "120 USDT", "12.50 USDT" (in Persian digits on a Persian page). */
 export function usdt(amount: number, lang: Lang = pageLang()) {
   return `${amount.toLocaleString(LOCALE[lang], { minimumFractionDigits: amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })} USDT`;
+}
+
+/** "USDT" or "TRX". */
+export function coinName(coin: PayCoin) {
+  return coin === "trx" ? "TRX" : "USDT";
+}
+
+/** A price in its coin: "15 USDT", "30 TRX". */
+export function inCoin(amount: number, coin: PayCoin, lang: Lang = pageLang()) {
+  return usdt(amount, lang).replace(" USDT", ` ${coinName(coin)}`);
+}
+
+/** A sponsorship by joins sold by the block: the advertiser picks how many blocks. */
+export function byBlock(card: Pick<RateCard, "kind" | "joins" | "maxBlocks">) {
+  return card.kind === "gateSponsorship" && !!card.joins && (card.maxBlocks ?? 0) > 1;
 }
 
 /** The cards a new slot is for unless the owner picks: the active ones of the same kind as the first, so posts go with posts. */

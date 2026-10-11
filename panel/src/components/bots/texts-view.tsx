@@ -35,7 +35,7 @@ const groups: { title: Copy<string>; keys: string[] }[] = [
     title: { en: "Ad shop: ordering", fa: "فروشگاه تبلیغات: سفارش" },
     keys: [
       "ads_intro", "ads_empty", "ads_card", "ads_ask_channel", "ads_ask_text", "ads_ask_media", "ads_ask_link",
-      "ads_ask_question", "ads_ask_slots", "ads_no_slots", "ads_preview", "ads_sent", "ads_cancelled",
+      "ads_ask_question", "ads_ask_blocks", "ads_ask_slots", "ads_no_slots", "ads_preview", "ads_sent", "ads_cancelled",
     ],
   },
   {

@@ -86,6 +86,17 @@ The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next
   USDT only, and TRX sent anyway waits until a price comes ("TRX's price couldn't be fetched"), then locks it. USDT
   wins if one transaction moves both. Owners' rewritten texts without `{or_trx}` just don't mention TRX; TRX still
   counts. Migration `TrxPayments` (old payments: USDT).
+- **Prices in TRX, sponsorships by the block (2026-10-11, Ramin's ask: "30 TRX for every 1,000 joins").** A rate card
+  is priced in USDT or TRX (`rate_cards.coin`); an order keeps its card's coin (`ad_orders.coin`) and every sum on it
+  (price, total, paid, refund due) is in that coin. The other coin is quoted at the locked rate both ways (`{or_coin}`,
+  "30 TRX or 9.04 USDT"), and a payment in it counts at that rate (`PaymentRules.Convert`); `ad_payments.amount` stays
+  the USDT value, so revenue and the order summaries add up in USDT (open TRX orders without a rate at the market's).
+  A sponsorship by joins can be sold by the block (`rate_cards.max_blocks`, 2–100): `joins` is one block, the price is
+  per block, and after the channel the bot asks how many (`ads_ask_blocks`, choices 1, 2, 3, 5, 10… up to the most);
+  the order keeps `blocks` and `joins` (block × blocks), its total is price × blocks, and its campaign closes once that
+  many joined. Texts name their coin with `{coin}` (and `{unit}`: "a slot" or "per 1,000 joins"). Migration
+  `PriceCoinsAndBlocks` (old cards and orders: USDT, one block; owners' rewritten "{price} USDT" → "{price} {coin}",
+  `{or_trx}` → `{or_coin}`).
 - **Statistics (phase 9).** Every update writes its events in its own transaction (starts, new people with their
   source tag, active once an hour, links opened, gates shown and passed, deliveries, gate joins, blocks); an hourly
   roll-up counts them per workspace hour, and the page reads the roll-up plus the live events after it. The

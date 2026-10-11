@@ -11,9 +11,12 @@ namespace SponsorBot.Host.Features.AdShop;
 /// A rate card as the panel sends it: always whole, so a null means "none" (a post that stays, no pin, no limit) rather
 /// than "unchanged".
 /// </summary>
+/// <param name="Coin">The price's coin; left out: USDT.</param>
+/// <param name="MaxBlocks">A sponsorship by joins sold by the block: up to this many blocks. Null: one block.</param>
 public sealed record RateCardInput(string? Name, string? Description, decimal? Price, AdKind? Kind, Guid[]? Bots,
     Guid? ChannelId, int? StaysHours, int? PinHours, int? Days, int? Joins, Need? TextNeed, int? TextLimit,
-    Need? MediaNeed, bool? AllowPhoto, bool? AllowVideo, Need? LinkNeed, List<AdQuestion>? Questions, bool? Active);
+    Need? MediaNeed, bool? AllowPhoto, bool? AllowVideo, Need? LinkNeed, List<AdQuestion>? Questions, bool? Active,
+    PayCoin? Coin = null, int? MaxBlocks = null);
 
 /// <summary>Making, changing and removing rate cards, and checking that what a card sells can actually run.</summary>
 public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar, TimeProvider clock)
@@ -53,6 +56,7 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
             case AdKind.GateSponsorship:
                 errors.Check(input.Joins is not null && input.Days is null ? "joins" : "days",
                     AdShopRules.CheckSponsorship(input.Days, input.Joins));
+                errors.Check("maxBlocks", AdShopRules.CheckBlocks(input.MaxBlocks, kind, input.Days is null ? input.Joins : null));
                 break;
         }
 
@@ -119,6 +123,7 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
         card.Name = input.Name!.Trim();
         card.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
         card.Price = input.Price!.Value;
+        card.Coin = input.Coin ?? PayCoin.Usdt;
         card.Kind = kind;
         card.BotIds = input.Bots!.Distinct().ToArray();
         card.Active = input.Active ?? card.Active;
@@ -135,6 +140,7 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
         card.PinHours = channel is null ? null : input.PinHours;
         card.Days = kind == AdKind.GateSponsorship ? input.Days : null;
         card.Joins = kind == AdKind.GateSponsorship && input.Days is null ? input.Joins : null;
+        card.MaxBlocks = card.Joins is not null ? input.MaxBlocks : null;
 
         // A sponsorship asks for the advertiser's channel, never for a text or a picture.
         var sponsorship = kind == AdKind.GateSponsorship;

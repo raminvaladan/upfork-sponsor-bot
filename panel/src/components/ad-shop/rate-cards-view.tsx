@@ -16,7 +16,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/api";
-import { cardAsks, cardTerms, kindLabel, kindLine, useAdShopMutation, useRateCards, useSchedule, usdt, type AdKind, type RateCard, type ShopSettings } from "@/lib/ad-shop";
+import {
+  byBlock,
+  cardAsks,
+  cardTerms,
+  coinName,
+  inCoin,
+  kindLabel,
+  kindLine,
+  useAdShopMutation,
+  useRateCards,
+  useSchedule,
+  type AdKind,
+  type PayCoin,
+  type RateCard,
+  type ShopSettings,
+} from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
 import { count, plural } from "@/lib/format";
@@ -47,6 +62,7 @@ const COPY: Copy<{
   booked: (n: string) => React.ReactNode;
   drag: (name: string) => string;
   off: string;
+  perJoins: (n: string) => string;
   dragHint: string;
   done: string;
   starts: Record<AdKind, string>;
@@ -107,6 +123,7 @@ const COPY: Copy<{
     ),
     drag: (name) => `Drag ${name} to reorder`,
     off: "Off",
+    perJoins: (n) => `per ${n} joins`,
     dragHint: "Drag to set the order the bot lists them in.",
     done: "Done",
     starts: {
@@ -171,6 +188,7 @@ const COPY: Copy<{
     ),
     drag: (name) => `${name} را برای جابه‌جایی بکشید`,
     off: "خاموش",
+    perJoins: (n) => `هر ${n} عضو`,
     dragHint: "بکشید تا ترتیبی را که ربات فهرستشان می‌کند تعیین کنید.",
     done: "تمام",
     starts: {
@@ -274,7 +292,10 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
             {count(Number(whole), lang)}
             {cents !== "00" && <span className="text-[24px] text-muted-foreground">{lang === "fa" ? `.${digits(lang, cents)}` : `.${cents}`}</span>}
           </span>
-          <span className="font-mono text-[12px] text-muted-foreground">USDT</span>
+          <span className="font-mono text-[12px] text-muted-foreground">
+            {coinName(card.coin)}
+            {byBlock(card) && card.joins && <span className="font-sans"> · {t.perJoins(count(card.joins, lang))}</span>}
+          </span>
         </div>
         {card.description && (
           <p className="mt-3 line-clamp-3 text-[13.5px] leading-relaxed text-muted-foreground">
@@ -359,7 +380,7 @@ function ArrangeRow({ card, onDrop }: { card: RateCard; onDrop: () => void }) {
         <span className="block text-[12.5px] text-muted-foreground">{kindLabel(card.kind, lang)}</span>
       </span>
       {!card.active && <Badge tone="neutral">{t.off}</Badge>}
-      <span className="font-display tabular text-[19px]">{usdt(card.price, lang)}</span>
+      <span className="font-display tabular text-[19px]">{inCoin(card.price, card.coin, lang)}</span>
     </Reorder.Item>
   );
 }
@@ -434,7 +455,9 @@ export function RateCardsView() {
   const all = data?.cards ?? [];
   const cards = botId ? all.filter((c) => c.bots.includes(botId)) : all;
   const live = cards.filter((c) => c.active);
-  const prices = live.map((c) => c.price);
+  // The prices in the coin most cards use (a shop can price some in USDT and some in TRX).
+  const coin: PayCoin = live.filter((c) => c.coin === "trx").length > live.length / 2 ? "trx" : "usdt";
+  const prices = live.filter((c) => c.coin === coin).map((c) => c.price);
 
   const startNew = (kind?: AdKind) => {
     setEditing(null);
@@ -447,8 +470,8 @@ export function RateCardsView() {
     {
       label: t.stats.prices,
       value: prices.length ? count(Math.min(...prices), lang) : "–",
-      unit: prices.length ? "USDT" : undefined,
-      hint: prices.length > 1 ? t.stats.upTo(usdt(Math.max(...prices), lang)) : t.stats.cheapest,
+      unit: prices.length ? coinName(coin) : undefined,
+      hint: prices.length > 1 ? t.stats.upTo(inCoin(Math.max(...prices), coin, lang)) : t.stats.cheapest,
       tone: "violet" as const,
     },
     { label: t.stats.open30, value: count(schedule?.next30.open ?? 0, lang), hint: t.stats.openHint, tone: "blue" as const },

@@ -192,6 +192,27 @@ public static class PaymentRules
     /// <summary>What an amount of TRX is worth in USDT at a rate, to the millionth.</summary>
     public static decimal UsdtFor(decimal trx, decimal rate) => decimal.Round(trx * rate, 6);
 
+    /// <summary>What an amount of USDT is worth in TRX at a rate, to the millionth (a payment's exact credit).</summary>
+    public static decimal TrxValue(decimal usdt, decimal rate) => rate <= 0 ? 0 : decimal.Round(usdt / rate, 6);
+
+    /// <summary>
+    /// An amount in one coin quoted in the other, rounded up to the cent so paying the figure shown always covers it:
+    /// USDT in TRX, or TRX in USDT.
+    /// </summary>
+    public static decimal Quote(decimal amount, PayCoin from, decimal rate) =>
+        from == PayCoin.Usdt ? TrxFor(amount, rate) : amount <= 0 || rate <= 0 ? 0 : Math.Ceiling(amount * rate * 100m) / 100m;
+
+    /// <summary>What an amount of one coin counts for in another, exactly, at a rate.</summary>
+    public static decimal Convert(decimal amount, PayCoin from, PayCoin to, decimal rate) =>
+        from == to ? amount : from == PayCoin.Trx ? UsdtFor(amount, rate) : TrxValue(amount, rate);
+
+    /// <summary>What an amount in a coin is worth in USDT, at a rate (TRX without one counts as nothing).</summary>
+    public static decimal UsdtValue(decimal amount, PayCoin coin, decimal? rate) =>
+        coin == PayCoin.Usdt ? amount : rate is { } r ? UsdtFor(amount, r) : 0;
+
+    /// <summary>"USDT" or "TRX".</summary>
+    public static string Name(PayCoin coin) => coin == PayCoin.Trx ? "TRX" : "USDT";
+
     public static string? CheckNetwork(string? network) =>
         network is PaymentSettings.Mainnet or PaymentSettings.Nile ? null : Words.T("Pick mainnet or the Nile testnet.",
             "شبکهٔ اصلی یا شبکهٔ آزمایشی Nile را انتخاب کنید.");

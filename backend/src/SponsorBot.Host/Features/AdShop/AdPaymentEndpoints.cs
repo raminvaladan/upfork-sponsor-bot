@@ -140,7 +140,8 @@ public static class AdPaymentEndpoints
     /// <summary>The key's last four characters, behind dots.</summary>
     private static string Hint(string key) => "••••" + key[^Math.Min(4, key.Length)..];
 
-    private static async Task<IResult> RevenueAsync(SponsorBotDbContext db, AdCalendar calendar, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> RevenueAsync(SponsorBotDbContext db, AdCalendar calendar, TrxRates rates, TimeProvider clock,
+        CancellationToken ct)
     {
         var zone = (await calendar.ContextAsync(ct)).Zone;
         var now = clock.GetUtcNow();
@@ -158,13 +159,20 @@ public static class AdPaymentEndpoints
             .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
         var days = Enumerable.Range(0, 30).Select(i => from.AddDays(i)).Select(d => new RevenueDay(d, byDay.GetValueOrDefault(d))).ToList();
 
+        // Order sums are in each order's coin: TRX ones count in USDT at their rate (or the market's).
         var awaiting = await db.AdOrders.AsNoTracking().Where(o => o.Status == OrderStatus.Payment)
-            .Select(o => new { o.Total, o.Paid }).ToListAsync(ct);
-        var owed = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt == null).Select(o => o.RefundDue!.Value).ToListAsync(ct);
-        var refunded = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt != null)
-            .SumAsync(o => (decimal?)o.RefundDue, ct) ?? 0;
+            .Select(o => new { o.Total, o.Paid, o.Coin, o.TrxRate }).ToListAsync(ct);
+        var owed = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt == null)
+            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin, o.TrxRate }).ToListAsync(ct);
+        var refundedRows = await db.AdOrders.AsNoTracking().Where(o => o.RefundDue > 0 && o.RefundedAt != null)
+            .Select(o => new { Amount = o.RefundDue!.Value, o.Coin, o.TrxRate }).ToListAsync(ct);
+        var market = awaiting.Any(o => o.Coin == PayCoin.Trx) || owed.Any(o => o.Coin == PayCoin.Trx) || refundedRows.Any(o => o.Coin == PayCoin.Trx)
+            ? await rates.MarketAsync(ct)
+            : null;
 
         return Results.Ok(new Revenue(received, byDay.Where(d => d.Key >= monthStart && d.Key <= today).Sum(d => d.Value), days.Sum(d => d.Amount), days,
-            awaiting.Sum(o => PaymentRules.Due(o.Total, o.Paid)), awaiting.Count, owed.Sum(), owed.Count, refunded, count));
+            awaiting.Sum(o => PaymentRules.UsdtValue(PaymentRules.Due(o.Total, o.Paid), o.Coin, o.TrxRate ?? market)), awaiting.Count,
+            owed.Sum(o => PaymentRules.UsdtValue(o.Amount, o.Coin, o.TrxRate ?? market)), owed.Count,
+            refundedRows.Sum(o => PaymentRules.UsdtValue(o.Amount, o.Coin, o.TrxRate ?? market)), count));
     }
 }

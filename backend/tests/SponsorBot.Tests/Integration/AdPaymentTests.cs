@@ -593,6 +593,65 @@ public class AdPaymentTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_sponsorship_priced_per_thousand_joins_in_trx_sells_by_the_block_and_closes_at_its_total()
+    {
+        await SetUpPaymentsAsync(trx: true);
+        var bad = await _owner.PostAsJsonAsync("/api/ad-shop/cards",
+            new { name = "Per day", price = 30m, coin = "trx", kind = "gateSponsorship", bots = new[] { _botId }, days = 1, maxBlocks = 5 });
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var card = Id(await Ok(await _owner.PostAsJsonAsync("/api/ad-shop/cards", new
+        {
+            name = "Gate sponsor, per 1,000", price = 30m, coin = "trx", kind = "gateSponsorship", bots = new[] { _botId }, joins = 1000,
+            maxBlocks = 10,
+        })));
+        var row = (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/cards")).GetProperty("cards").EnumerateArray()
+            .Single(c => Id(c) == card);
+        (row.GetProperty("coin").GetString(), row.GetProperty("maxBlocks").GetInt32()).ShouldBe(("trx", 10));
+        await Ok(await _owner.PostAsJsonAsync("/api/ad-shop/patterns",
+            new { weekdays = new[] { 3 }, times = new[] { 600 }, capacity = 1, cards = new[] { card } }));
+        _api.Telegram.AddChat(Sponsor, "Popcorn Daily", "popcorn_daily");
+        _api.Telegram.MakeAdmin(_token, Sponsor);
+
+        await SayAsync("/ads");
+        Button(Last(), "Gate sponsor, per 1,000")["text"]!.GetValue<string>().ShouldBe("Gate sponsor, per 1,000 · 30 TRX / 1,000");
+        await TapAsync("Gate sponsor, per 1,000");
+        Text(Last()).ShouldContain("<b>30 TRX</b> per 1,000 joins");
+        Text(Last()).ShouldContain("Priced per 1,000 joins, up to 10,000: until they’ve all joined");
+        await TapAsync("Book · 30 TRX");
+        await SayAsync("@popcorn_daily");
+        Text(Last()).ShouldContain("every 1,000 cost <b>30 TRX</b>, up to 10,000.");
+        Buttons(Last()).Select(b => b["text"]!.GetValue<string>()).ShouldContain("10,000 · 300 TRX");
+        await TapAsync("3,000 · 90 TRX");
+        await TapAsync("Wed 14 Oct");
+        await TapAsync("10:00");
+        await TapAsync("Done");
+        Text(Last()).ShouldContain("Gate sponsor, per 1,000 · 3,000 joins × 1 = <b>90 TRX</b>");
+        await TapAsync("Send for review");
+        var order = await _api.DbAsync(db => db.AdOrders.AsNoTracking().SingleAsync());
+        (order.Coin, order.Blocks, order.Joins, order.Total).ShouldBe((PayCoin.Trx, 3, (int?)3000, 90m));
+
+        await ApproveAsync(order);
+        Text(Last()).ShouldContain("Send exactly <b>90 TRX or 27 USDT</b> on the TRON Nile testnet");
+
+        // USDT counts at the order's rate: 9 USDT are 30 TRX of it.
+        await SayAsync(Pay(9m));
+        await RunAsync();
+        Text(Last()).ShouldContain("Received <b>30 TRX</b> of 90 for order #1001");
+        Text(Last()).ShouldContain("Send the remaining <b>60 TRX or 18 USDT</b>");
+        await SayAsync(PayTrx(60m));
+        await RunAsync();
+        var paid = await OrderAsync(order.Number);
+        (paid.Status, paid.Paid).ShouldBe((OrderStatus.Paid, 90m));
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue")).GetProperty("received").GetDecimal().ShouldBe(27m);
+
+        // It runs as a campaign that closes once all 3,000 joined.
+        _api.Clock.Advance(WedMorning - Now);
+        await RunAsync();
+        var campaign = await _api.DbAsync(db => db.Campaigns.AsNoTracking().SingleAsync());
+        (campaign.Target, campaign.Price, campaign.Currency, campaign.EndsAt).ShouldBe(((int?)3000, (decimal?)90m, "TRX", (DateTimeOffset?)null));
+    }
+
+    [Fact]
     public async Task A_broadcast_goes_to_everyone_once_and_reports_its_reach()
     {
         await SetUpPaymentsAsync();

@@ -55,12 +55,24 @@ public sealed class AdOrder
 
     public Guid RateCardId { get; set; }
 
-    /// <summary>The card as it was when ordered: its name, kind and price per slot in USDT.</summary>
+    /// <summary>The card as it was when ordered: its name, kind, coin and price per slot (and per block) in that coin.</summary>
     public required string CardName { get; set; }
 
     public AdKind Kind { get; set; }
 
     public decimal Price { get; set; }
+
+    /// <summary>
+    /// The coin its prices and sums are in (<see cref="Price"/>, <see cref="Total"/>, <see cref="Paid"/>,
+    /// <see cref="RefundDue"/>): the card's. A payment in the other coin counts at <see cref="TrxRate"/>.
+    /// </summary>
+    public PayCoin Coin { get; set; }
+
+    /// <summary>A sponsorship sold by the block: how many blocks of the card's joins it bought. 1 otherwise.</summary>
+    public int Blocks { get; set; } = 1;
+
+    /// <summary>A sponsorship by joins: how many people it buys (the card's joins × blocks), fixed when ordered.</summary>
+    public int? Joins { get; set; }
 
     public OrderStatus Status { get; set; }
 
@@ -97,7 +109,7 @@ public sealed class AdOrder
 
     public int SlotCount { get; set; }
 
-    /// <summary>Price × slots, in USDT.</summary>
+    /// <summary>Price × slots × blocks, in <see cref="Coin"/>.</summary>
     public decimal Total { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -129,12 +141,12 @@ public sealed class AdOrder
     public string? PayTo { get; set; }
 
     /// <summary>
-    /// The price of 1 TRX in USDT, locked when the order was approved while the shop takes TRX (or when its first TRX
-    /// payment came): what the bot quotes in TRX, and what a TRX payment counts as. Null: USDT only.
+    /// The price of 1 TRX in USDT, locked when the order was approved (or when its first payment in the other coin
+    /// came): what the bot quotes in the other coin, and what a payment in it counts as. Null: its own coin only.
     /// </summary>
     public decimal? TrxRate { get; set; }
 
-    /// <summary>USDT counted so far, from its payments (TRX ones at <see cref="TrxRate"/>).</summary>
+    /// <summary>Counted so far, in <see cref="Coin"/>, from its payments (the other coin's at <see cref="TrxRate"/>).</summary>
     public decimal Paid { get; set; }
 
     /// <summary>When the last payment was counted.</summary>
@@ -147,8 +159,8 @@ public sealed class AdOrder
     public int Reminders { get; set; }
 
     /// <summary>
-    /// USDT the owner owes back: a part payment of an order that expired or was rejected, what was paid above the
-    /// total, or the share of a time that couldn't run. Null: nothing.
+    /// What the owner owes back, in <see cref="Coin"/>: a part payment of an order that expired or was rejected, what
+    /// was paid above the total, or the share of a time that couldn't run. Null: nothing.
     /// </summary>
     public decimal? RefundDue { get; set; }
 
@@ -168,8 +180,20 @@ public sealed class AdOrder
     /// <summary>What's still to pay.</summary>
     public decimal Due => PaymentRules.Due(Total, Paid);
 
-    /// <summary>What's still to pay in TRX, when the order quotes TRX.</summary>
-    public decimal? DueTrx => TrxRate is { } rate ? PaymentRules.TrxFor(Due, rate) : null;
+    /// <summary>The other coin: TRX for a USDT order, USDT for a TRX one.</summary>
+    public PayCoin OtherCoin => Coin == PayCoin.Usdt ? PayCoin.Trx : PayCoin.Usdt;
+
+    /// <summary>What's still to pay in the other coin, at <see cref="TrxRate"/>; null without one.</summary>
+    public decimal? DueOther => TrxRate is { } rate ? PaymentRules.Quote(Due, Coin, rate) : null;
+
+    /// <summary>What's still to pay in TRX: the due itself for a TRX order, else its TRX quote.</summary>
+    public decimal? DueTrx => Coin == PayCoin.Trx ? Due : DueOther;
+
+    /// <summary>Takes TRX: priced in it, or quoted in it.</summary>
+    public bool TakesTrx => Coin == PayCoin.Trx || TrxRate is not null;
+
+    /// <summary>One slot's share of the total (what a time that couldn't run gives back).</summary>
+    public decimal SlotShare => Price * Blocks;
 
     /// <summary>A refund is owed and not yet marked done.</summary>
     public bool OwesRefund => RefundDue is > 0 && RefundedAt is null;

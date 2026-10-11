@@ -17,7 +17,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Corners } from "@/components/ui/marks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { kindLabel, stateLabel, stateTones, usdt } from "@/lib/ad-shop";
+import { coinName, inCoin, kindLabel, stateLabel, stateTones, type PayCoin } from "@/lib/ad-shop";
 import { clockLabel, dayKey, dayLabel, dayOf, formatDay, minutesOf, monthDay } from "@/lib/calendar";
 import { copyText } from "@/lib/clipboard";
 import { count } from "@/lib/format";
@@ -25,6 +25,7 @@ import { DIR, digits, ltr, type Copy, type Lang } from "@/lib/i18n";
 import {
   orderStatusLabel,
   orderStatusTones,
+  joinsBought,
   owesRefund,
   quickReasons,
   runStateLabel,
@@ -36,7 +37,7 @@ import {
   type OrderDetail,
   type RunRow,
 } from "@/lib/orders";
-import { paidIn, paymentStateLabel, paymentStateTones, problemLabel, shortHash, trxExact, usdtExact } from "@/lib/payments";
+import { exactIn, paidIn, paymentStateLabel, paymentStateTones, problemLabel, shortHash, usdtExact } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { TelegramText } from "@/lib/telegram-html";
 import { dateTime, fromNow } from "@/lib/time";
@@ -81,7 +82,7 @@ const COPY: Copy<{
   network: (nile: boolean) => string;
   of: (total: string) => string;
   payBy: (when: string) => string;
-  orTrx: (trx: string, rate: string) => string;
+  orOther: (amount: string, rate: string) => string;
   paidSoFar: string;
   payTo: (address: string) => string;
   copyPayTo: string;
@@ -205,7 +206,7 @@ const COPY: Copy<{
     network: (nile) => (nile ? "Nile testnet" : "TRON"),
     of: (total) => `of ${total}`,
     payBy: (when) => `Pay by ${when}`,
-    orTrx: (trx, rate) => `Or ${trx}, at 1 TRX = ${rate}, locked when it was approved`,
+    orOther: (amount, rate) => `Or ${amount}, at 1 TRX = ${rate}, locked when it was approved`,
     paidSoFar: "Paid so far",
     payTo: (address) => `To ${address}`,
     copyPayTo: "Copy the address they pay",
@@ -333,7 +334,7 @@ const COPY: Copy<{
     network: (nile) => (nile ? "شبکهٔ آزمایشی Nile" : "TRON"),
     of: (total) => `از ${total}`,
     payBy: (when) => `مهلت پرداخت: ${when}`,
-    orTrx: (trx, rate) => `یا ${trx}، با نرخ هر TRX = ${rate} که هنگام تأیید ثابت شد`,
+    orOther: (amount, rate) => `یا ${amount}، با نرخ هر TRX = ${rate} که هنگام تأیید ثابت شد`,
     paidSoFar: "پرداخت تا اینجا",
     payTo: (address) => `به ${ltr(address)}`,
     copyPayTo: "کپی آدرسی که به آن پرداخت می‌کنند",
@@ -488,7 +489,7 @@ function RejectDialog({ open, onOpenChange, detail }: { open: boolean; onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={t.rejectTitle(number)}
-        description={t.rejectDescription(detail.order.name, detail.order.paid > 0 ? usdtExact(detail.order.paid, lang) : null)}
+        description={t.rejectDescription(detail.order.name, detail.order.paid > 0 ? exactIn(detail.order.paid, detail.order.coin, lang) : null)}
       >
         <form
           id="reject-form"
@@ -537,9 +538,10 @@ function RejectDialog({ open, onOpenChange, detail }: { open: boolean; onOpenCha
   );
 }
 
-/** "2 × 15 USDT", read left to right in either language, like the sum it is. */
-function Times({ n, price, lang }: { n: number; price: number; lang: Lang }) {
-  return <span dir="ltr">{`${digits(lang, n)} × ${usdt(price, lang)}`}</span>;
+/** "2 × 15 USDT" (times × price), "3 × 30 TRX" (blocks × price), read left to right in either language, like the sum it is. */
+function Times({ n, price, coin, blocks = 1, lang }: { n: number; price: number; coin: PayCoin; blocks?: number; lang: Lang }) {
+  const factors = [...(n > 1 || blocks <= 1 ? [n] : []), ...(blocks > 1 ? [blocks] : [])].map((f) => digits(lang, f));
+  return <span dir="ltr">{`${factors.join(" × ")} × ${inCoin(price, coin, lang)}`}</span>;
 }
 
 /** Moves the order to other times of its card: every future time with room, day by day; the ones it holds are ticked. */
@@ -607,7 +609,8 @@ function TimesDialog({ open, onOpenChange, detail, timeZone }: { open: boolean; 
         </div>
         <DialogFooter className="items-center">
           <span className="me-auto text-[13px] text-muted-foreground">
-            <Times n={chosen.length} price={detail.order.price} lang={lang} /> = <span className="font-medium text-foreground">{usdt(chosen.length * detail.order.price, lang)}</span>
+            <Times n={chosen.length} price={detail.order.price} coin={detail.order.coin} blocks={detail.order.blocks} lang={lang} /> ={" "}
+            <span className="font-medium text-foreground">{inCoin(chosen.length * detail.order.price * detail.order.blocks, detail.order.coin, lang)}</span>
           </span>
           <DialogClose asChild>
             <Button variant="ghost">{t.cancel}</Button>
@@ -725,7 +728,7 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
       aside={
         detail.payTo ? (
           <span className="font-mono text-[11px] text-subtle">
-            {t.network(detail.network === "nile")} · {order.trxRate ? "USDT · TRX" : "USDT"}
+            {t.network(detail.network === "nile")} · {order.trxRate ? "USDT · TRX" : coinName(order.coin)}
           </span>
         ) : undefined
       }
@@ -733,8 +736,8 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="font-display tabular text-[30px] leading-none font-medium">
-            {usdtExact(order.paid, lang).replace(" USDT", "")}
-            <span className="ms-1.5 inline-block font-sans text-sm font-normal text-muted-foreground">{t.of(usdtExact(order.total, lang))}</span>
+            {exactIn(order.paid, order.coin, lang).replace(` ${coinName(order.coin)}`, "")}
+            <span className="ms-1.5 inline-block font-sans text-sm font-normal text-muted-foreground">{t.of(exactIn(order.total, order.coin, lang))}</span>
           </div>
           {waiting && order.payBy && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
@@ -742,8 +745,10 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
               <TimeLeft reviewBy={order.payBy} now={now} />
             </div>
           )}
-          {waiting && order.dueTrx && order.trxRate && (
-            <div className="mt-1 text-[12.5px] text-muted-foreground">{t.orTrx(trxExact(order.dueTrx, lang), usdtExact(order.trxRate, lang))}</div>
+          {waiting && order.dueOther && order.trxRate && (
+            <div className="mt-1 text-[12.5px] text-muted-foreground">
+              {t.orOther(exactIn(order.dueOther, order.coin === "trx" ? "usdt" : "trx", lang), usdtExact(order.trxRate, lang))}
+            </div>
           )}
         </div>
         <Wallet className="size-5 text-subtle" />
@@ -792,7 +797,7 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
                       loading={credit.isPending && credit.variables === p.id}
                       onClick={() =>
                         credit.mutate(p.id, {
-                          onSuccess: () => toast.success(t.counted(usdtExact(p.amount, lang)), { description: t.botTold }),
+                          onSuccess: () => toast.success(t.counted(paidIn(p, lang)), { description: t.botTold }),
                           onError: (e) => toast.error(errorMessage(e)),
                         })
                       }
@@ -825,8 +830,8 @@ function RefundCell({ detail, timeZone }: { detail: OrderDetail; timeZone: strin
     <Cell title={owed ? t.refundDue : t.refunded}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className={cn("font-display tabular text-[30px] leading-none font-medium", owed && "text-rose-text")}>
-          {usdtExact(order.refundDue ?? 0, lang).replace(" USDT", "")}
-          <span className="ms-1.5 inline-block font-sans text-sm font-normal text-muted-foreground">USDT</span>
+          {exactIn(order.refundDue ?? 0, order.coin, lang).replace(` ${coinName(order.coin)}`, "")}
+          <span className="ms-1.5 inline-block font-sans text-sm font-normal text-muted-foreground">{coinName(order.coin)}</span>
         </div>
         <Undo2 className="size-5 text-subtle" />
       </div>
@@ -939,8 +944,8 @@ export function OrderView({ id }: { id: string }) {
             {owesRefund(order) && <Badge tone="rose">{t.refundDue}</Badge>}
           </>
         }
-        title={order.cardName}
-        description={t.ordered(order.name, order.slotCount, usdt(order.total, lang), order.botUsername, order.submittedAt ? fromNow(order.submittedAt, now, lang) : null)}
+        title={joinsBought(order, lang) ? `${order.cardName} · ${joinsBought(order, lang)}` : order.cardName}
+        description={t.ordered(order.name, order.slotCount, inCoin(order.total, order.coin, lang), order.botUsername, order.submittedAt ? fromNow(order.submittedAt, now, lang) : null)}
         actions={
           canManage && (inReview || order.status === "payment") ? (
             <>
@@ -1065,8 +1070,8 @@ export function OrderView({ id }: { id: string }) {
                   })}
                 </ul>
                 <div className="mt-5 flex items-baseline justify-between border-t border-border pt-4 text-[13px] text-muted-foreground">
-                  <Times n={order.slotCount} price={order.price} lang={lang} />
-                  <span className="font-display tabular text-[26px] text-foreground">{usdt(order.total, lang)}</span>
+                  <Times n={order.slotCount} price={order.price} coin={order.coin} blocks={order.blocks} lang={lang} />
+                  <span className="font-display tabular text-[26px] text-foreground">{inCoin(order.total, order.coin, lang)}</span>
                 </div>
               </Cell>
 

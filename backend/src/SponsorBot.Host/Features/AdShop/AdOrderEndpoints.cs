@@ -15,12 +15,14 @@ public sealed record OrderRow(Guid Id, long Number, Guid BotId, string BotUserna
     string? Username, Guid RateCardId, string CardName, AdKind Kind, decimal Price, int SlotCount, decimal Total,
     OrderStatus Status, DateTimeOffset? FirstSlotAt, DateTimeOffset? SubmittedAt, DateTimeOffset? ReviewBy,
     DateTimeOffset? DecidedAt, string? MediaKind, bool HasPreview, string? ChannelTitle, DateTimeOffset CreatedAt,
-    decimal Paid, DateTimeOffset? PayBy, decimal? RefundDue, DateTimeOffset? RefundedAt, decimal? TrxRate, decimal? DueTrx);
+    decimal Paid, DateTimeOffset? PayBy, decimal? RefundDue, DateTimeOffset? RefundedAt, decimal? TrxRate, decimal? DueOther,
+    PayCoin Coin, int Blocks, int? Joins);
 
 /// <summary>
 /// Waiting for review and for payment, booked, and owed back; what's in review is worth, what approved orders still owe,
 /// and how many reviews run out within three hours.
 /// </summary>
+/// <summary>The queue's numbers; the sums are in USDT (TRX orders at their rate, or the market's).</summary>
 public sealed record OrderSummary(int Review, int Payment, decimal InReview, int ExpiringSoon, int Booked, decimal Awaiting,
     int Refunds, decimal RefundsDue);
 
@@ -122,7 +124,7 @@ public static class AdOrderEndpoints
             .RequireAuthorization(manage);
     }
 
-    private static async Task<IResult> ListAsync(string? state, Guid? bot, SponsorBotDbContext db, TimeProvider clock,
+    private static async Task<IResult> ListAsync(string? state, Guid? bot, SponsorBotDbContext db, TrxRates rates, TimeProvider clock,
         CancellationToken ct)
     {
         var query = db.AdOrders.AsNoTracking().Where(o => o.Status != OrderStatus.Draft);
@@ -146,15 +148,17 @@ public static class AdOrderEndpoints
         var review = all.Where(o => o.Status == OrderStatus.Review).ToList();
         var payment = all.Where(o => o.Status == OrderStatus.Payment).ToList();
         var refunds = all.Where(o => o.OwesRefund).ToList();
+        var market = all.Any(o => o.Coin == PayCoin.Trx && o.TrxRate is null) ? await rates.MarketAsync(ct) : null;
+        decimal Usdt(AdOrder o, decimal amount) => PaymentRules.UsdtValue(amount, o.Coin, o.TrxRate ?? market);
         return Results.Ok(new OrderList(await RowsAsync(db, ordered, ct), new OrderSummary(
             review.Count,
             payment.Count,
-            review.Sum(o => o.Total),
+            review.Sum(o => Usdt(o, o.Total)),
             review.Count(o => o.ReviewBy <= now.AddHours(3)),
             all.Count(o => o.Status == OrderStatus.Paid),
-            payment.Sum(o => o.Due),
+            payment.Sum(o => Usdt(o, o.Due)),
             refunds.Count,
-            refunds.Sum(o => o.RefundDue ?? 0))));
+            refunds.Sum(o => Usdt(o, o.RefundDue ?? 0)))));
     }
 
     internal static async Task<List<OrderRow>> RowsAsync(SponsorBotDbContext db, IReadOnlyList<AdOrder> orders, CancellationToken ct)
@@ -169,7 +173,8 @@ public static class AdOrderEndpoints
             o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>()
                 .Order().Cast<DateTimeOffset?>().FirstOrDefault(),
             o.SubmittedAt, o.ReviewBy, o.DecidedAt, o.MediaKind, o.PreviewFileId is not null, o.ChannelTitle, o.CreatedAt,
-            o.Paid, o.PayBy, o.RefundDue, o.RefundedAt, o.TrxRate, o.Status == OrderStatus.Payment ? o.DueTrx : null)).ToList();
+            o.Paid, o.PayBy, o.RefundDue, o.RefundedAt, o.TrxRate, o.Status == OrderStatus.Payment ? o.DueOther : null, o.Coin,
+            o.Blocks, o.Joins)).ToList();
     }
 
     private static async Task<OrderDetail> DetailAsync(SponsorBotDbContext db, BotProfiles profiles, PaymentStore store,

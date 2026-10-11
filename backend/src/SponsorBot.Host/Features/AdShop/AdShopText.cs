@@ -61,11 +61,28 @@ public static class AdShopText
         : trx ? Words.In(lang, "TRON", "شبکهٔ ترون") : Words.In(lang, "TRON (TRC-20)", "ترون (TRC-20)");
 
     /// <summary>
-    /// The TRX alternative after a USDT amount ("45 USDT or 150.51 TRX"): " or 150.51 TRX", or nothing when the order
-    /// isn't quoted in TRX.
+    /// What's still to pay in the other coin, after the amount in the order's own ("45 USDT or 150.51 TRX",
+    /// "30 TRX or 9.91 USDT"): " or 150.51 TRX", or nothing when the order takes just its own coin.
     /// </summary>
-    public static string OrTrx(decimal? trx, Lang lang = Lang.En) =>
-        trx is { } amount and > 0 ? Words.In(lang, $" or {Exact(amount)} TRX", $" یا {Exact(amount)} TRX") : "";
+    public static string OrOther(AdOrder order, Lang lang = Lang.En) =>
+        order.DueOther is { } amount and > 0
+            ? Words.In(lang, $" or {Exact(amount)} {PaymentRules.Name(order.OtherCoin)}", $" یا {Exact(amount)} {PaymentRules.Name(order.OtherCoin)}")
+            : "";
+
+    /// <summary>What a card's price is for: "a slot", or "per 1,000 joins" for one sold by the block.</summary>
+    public static string Unit(RateCard card, Lang lang = Lang.En) => card.ByBlock
+        ? Words.In(lang, $"per {Count(card.Joins!.Value)} joins", $"هر {Count(card.Joins!.Value)} عضو")
+        : Words.In(lang, "a slot", "هر جایگاه");
+
+    /// <summary>The order's card as the advertiser reads it: its name, and the joins it bought when sold by the block.</summary>
+    public static string CardLabel(AdOrder order, Lang lang = Lang.En) =>
+        order.Blocks > 1 && order.Joins is { } joins
+            ? Words.In(lang, $"{order.CardName} · {Count(joins)} joins", $"{order.CardName} · {Count(joins)} عضو")
+            : order.CardName;
+
+    /// <summary>The block choices a card sold by the block offers: 1, 2, 3, 5, 10… blocks, up to its most.</summary>
+    public static IReadOnlyList<int> BlockChoices(int max) =>
+        new[] { 1, 2, 3, 5, 10, 20, 50, 100 }.Where(n => n < max).Append(max).Distinct().Take(8).ToList();
 
     /// <summary>The coins an order takes, as a phrase: "USDT or TRX", or "USDT".</summary>
     public static string Coins(bool trx, Lang lang = Lang.En) => trx ? Words.In(lang, "USDT or TRX", "USDT یا TRX") : "USDT";
@@ -122,6 +139,8 @@ public static class AdShopText
             [
                 T("Your channel in our gate", "کانال شما در قفل عضویت ما"),
                 card.Days is { } days ? (days == 1 ? T("For a day", "به مدت یک روز") : T($"For {days} days", $"به مدت {days} روز"))
+                    : card.ByBlock ? T($"Priced per {Count(card.Joins!.Value)} joins, up to {Count(card.Joins.Value * card.MaxBlocks!.Value)}: until they’ve all joined",
+                        $"به ازای هر {Count(card.Joins!.Value)} عضو، تا {Count(card.Joins.Value * card.MaxBlocks!.Value)} عضو: تا همه عضو شوند")
                     : card.Joins is { } joins ? T($"Until {Count(joins)} people join", $"تا وقتی {Count(joins)} نفر عضو شوند")
                     : T("For a set time", "برای مدتی مشخص"),
                 T("Every join counted, with a report page", "همهٔ عضویت‌ها شمرده می‌شود، با صفحهٔ گزارش"),

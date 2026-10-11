@@ -14,12 +14,12 @@ import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { kindLabel, usdt } from "@/lib/ad-shop";
+import { inCoin, kindLabel, usdt } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { count } from "@/lib/format";
 import { digits, ltr, type Copy } from "@/lib/i18n";
-import { orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
-import { usdtExact, usePaymentSettings } from "@/lib/payments";
+import { joinsBought, orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
+import { exactIn, usdtExact, usePaymentSettings } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { listExportUrl } from "@/lib/statistics";
 import { dateTime, fromNow } from "@/lib/time";
@@ -368,6 +368,7 @@ export function OrdersView() {
                           <span className="block max-w-[15ch] truncate text-[12px] text-muted-foreground sm:max-w-none">
                             <span className="font-mono sm:hidden">#{n(o.number)} · </span>
                             {kindLabel(o.kind, lang)}
+                            {joinsBought(o, lang) && <> · {joinsBought(o, lang)}</>}
                             {o.channelTitle && (
                               <>
                                 {" · "}
@@ -399,8 +400,8 @@ export function OrdersView() {
                       {o.slotCount > 1 && <span className="ms-1.5 inline-block text-muted-foreground">+{n(o.slotCount - 1)}</span>}
                     </TD>
                     <TD align="right" className="whitespace-nowrap">
-                      <span className="font-display tabular text-[18px]">{usdt(o.total, lang)}</span>
-                      {o.status === "payment" && o.paid > 0 && <span className="block text-[11.5px] text-muted-foreground">{t.paid(usdtExact(o.paid, lang))}</span>}
+                      <span className="font-display tabular text-[18px]">{inCoin(o.total, o.coin, lang)}</span>
+                      {o.status === "payment" && o.paid > 0 && <span className="block text-[11.5px] text-muted-foreground">{t.paid(exactIn(o.paid, o.coin, lang))}</span>}
                     </TD>
                     <TD className="hidden sm:table-cell">
                       <span className="grid justify-items-start gap-1">
@@ -408,7 +409,7 @@ export function OrdersView() {
                           <Badge tone={orderStatusTones[o.status]} dot>
                             {statusLabel(o, lang)}
                           </Badge>
-                          {owesRefund(o) && <Badge tone="rose">{t.refund(usdtExact(o.refundDue ?? 0, lang))}</Badge>}
+                          {owesRefund(o) && <Badge tone="rose">{t.refund(exactIn(o.refundDue ?? 0, o.coin, lang))}</Badge>}
                         </span>
                         {o.status === "review" ? (
                           <TimeLeft reviewBy={o.reviewBy} now={now} />

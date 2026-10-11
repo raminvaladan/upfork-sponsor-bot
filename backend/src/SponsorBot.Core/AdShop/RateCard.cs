@@ -25,8 +25,9 @@ public enum Need
 public sealed record AdQuestion(string Id, string Label, bool Required, bool Long);
 
 /// <summary>
-/// Something the bot's ad shop sells, at a price in USDT: a channel post, a gate sponsorship or a broadcast, with what
-/// the advertiser has to hand over for it. The calendar's slots say when it can run.
+/// Something the bot's ad shop sells, at a price in USDT or TRX: a channel post, a gate sponsorship or a broadcast, with
+/// what the advertiser has to hand over for it. The calendar's slots say when it can run. A sponsorship by joins can be
+/// sold by the block: so much per 1,000 joins, the advertiser picking how many.
 /// </summary>
 public sealed class RateCard
 {
@@ -36,8 +37,11 @@ public sealed class RateCard
 
     public string? Description { get; set; }
 
-    /// <summary>In USDT.</summary>
+    /// <summary>In <see cref="Coin"/>: per slot, and per block of <see cref="Joins"/> when sold by the block.</summary>
     public decimal Price { get; set; }
+
+    /// <summary>The coin the price is in.</summary>
+    public PayCoin Coin { get; set; }
 
     public AdKind Kind { get; set; }
 
@@ -66,8 +70,17 @@ public sealed class RateCard
     /// <summary>A gate sponsorship lasting this many days.</summary>
     public int? Days { get; set; }
 
-    /// <summary>A gate sponsorship lasting until this many people joined.</summary>
+    /// <summary>A gate sponsorship lasting until this many people joined (one block, when sold by the block).</summary>
     public int? Joins { get; set; }
+
+    /// <summary>
+    /// A sponsorship by joins sold by the block: the advertiser picks how many blocks of <see cref="Joins"/> (1 up to
+    /// this), the price is per block, and the campaign ends once all of them joined. Null: one block, as it is.
+    /// </summary>
+    public int? MaxBlocks { get; set; }
+
+    /// <summary>Sold by the block: the advertiser picks how many blocks of joins.</summary>
+    public bool ByBlock => Kind == AdKind.GateSponsorship && Joins is not null && MaxBlocks is > 1;
 
     public Need TextNeed { get; set; } = Need.Required;
 

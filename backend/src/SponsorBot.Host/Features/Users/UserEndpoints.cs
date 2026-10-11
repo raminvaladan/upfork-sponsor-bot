@@ -28,7 +28,8 @@ public sealed record JoinRow(Guid ChannelId, string Title, string? Username, Dat
 
 public sealed record SponsorJoinRow(Guid CampaignId, string Name, string ChatTitle, DateTimeOffset JoinedAt, DateTimeOffset? LeftAt, string Via);
 
-public sealed record OrderRef(Guid Id, long Number, string CardName, OrderStatus Status, decimal Total, decimal Paid, DateTimeOffset CreatedAt);
+public sealed record OrderRef(Guid Id, long Number, string CardName, OrderStatus Status, decimal Total, decimal Paid, DateTimeOffset CreatedAt,
+    PayCoin Coin);
 
 public sealed record OtherBot(Guid BotId, string Username, DateTimeOffset FirstSeenAt, DateTimeOffset? BlockedAt, DateTimeOffset? BannedAt);
 
@@ -205,7 +206,7 @@ public static class UserEndpoints
         var orders = await db.AdOrders.AsNoTracking()
             .Where(o => o.BotId == botId && o.UserId == userId && o.Status != OrderStatus.Draft)
             .OrderByDescending(o => o.CreatedAt).Take(50)
-            .Select(o => new OrderRef(o.Id, o.Number, o.CardName, o.Status, o.Total, o.Paid, o.CreatedAt)).ToListAsync(ct);
+            .Select(o => new OrderRef(o.Id, o.Number, o.CardName, o.Status, o.Total, o.Paid, o.CreatedAt, o.Coin)).ToListAsync(ct);
         var others = await (from u in db.BotUsers.AsNoTracking()
                             join b in db.Bots.AsNoTracking() on u.BotId equals b.Id
                             where u.UserId == userId && u.BotId != botId
@@ -236,7 +237,9 @@ public static class UserEndpoints
             await sponsorJoins.CountAsync(ct),
             allDays + live.Except(rolled).Count(),
             orders.Count,
-            orders.Sum(o => o.Paid));
+            // What they paid, in USDT (TRX at its order's rate), whatever the orders were priced in.
+            await db.AdPayments.AsNoTracking().Where(p => p.BotId == botId && p.UserId == userId && p.State == PaymentState.Credited)
+                .SumAsync(p => (decimal?)p.Amount, ct) ?? 0);
 
         return Results.Ok(new UserProfile(Row(user, bot.Username), user.BanReason, bannedBy, numbers, activity, taken, channels,
             campaigns, orders, others));

@@ -21,6 +21,7 @@ public static class OrderRules
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public const string Channel = "channel";
+    public const string Blocks = "blocks";
     public const string Text = "text";
     public const string Media = "media";
     public const string Link = "link";
@@ -38,6 +39,7 @@ public static class OrderRules
         if (card.Kind == AdKind.GateSponsorship)
         {
             steps.Add(Channel);
+            if (card.ByBlock) steps.Add(Blocks);
         }
         else
         {

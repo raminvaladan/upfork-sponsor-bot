@@ -69,12 +69,13 @@ public static class ExportEndpoints
                                     orderby o.Number descending
                                     select new { Order = o, Bot = b.Username }).ToListAsync(ct);
                 csv.Row("Order", "Status", "Advertiser", "Username", "Telegram id", "Bot", "Rate card", "Kind", "Times",
-                    "Total", "Paid", "Refund due", "Refunded", "Sent for review", "Decided", "Paid in full", "Reject reason");
+                    "Coin", "Total", "Paid", "Refund due", "Refunded", "Sent for review", "Decided", "Paid in full", "Reject reason");
                 foreach (var row in orders)
                 {
                     var o = row.Order;
                     csv.Row(o.Number, o.Status, o.UserName, o.Username, o.UserId, row.Bot,
-                        o.CardName, StatisticsEndpoints.KindName(o.Kind), o.SlotCount, o.Total, o.Paid, o.RefundDue,
+                        o.CardName, StatisticsEndpoints.KindName(o.Kind), o.SlotCount, o.Coin == PayCoin.Trx ? "TRX" : "USDT", o.Total, o.Paid,
+                        o.RefundDue,
                         o.RefundedAt, o.SubmittedAt, o.DecidedAt, o.PaidAt, o.RejectReason);
                 }
                 return orders.Count;

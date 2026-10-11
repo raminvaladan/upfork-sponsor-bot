@@ -30,7 +30,8 @@ public sealed partial class AdNotices(SponsorBotDbContext db, Outbox outbox, Bot
         var profile = await profiles.GetAsync(order.BotId, ct);
         var firstName = await db.BotUsers.Where(u => u.BotId == order.BotId && u.UserId == order.UserId)
             .Select(u => u.FirstName).SingleOrDefaultAsync(ct) ?? order.UserName;
-        return Tidy(profile.Text(key, [("first_name", firstName), ("order", order.Number), ("card", order.CardName), .. values]));
+        return Tidy(profile.Text(key, [("first_name", firstName), ("order", order.Number), ("card", AdShopText.CardLabel(order, profile.Lang)),
+            ("coin", PaymentRules.Name(order.Coin)), .. values]));
     }
 
     /// <summary>The language of the order's bot, for the dates and durations put into its texts.</summary>
@@ -57,8 +58,8 @@ public sealed partial class AdNotices(SponsorBotDbContext db, Outbox outbox, Bot
         var lang = await LangAsync(order, ct);
         var caption = await TextAsync(order, MessageTexts.AdsPayment, ct,
             ("amount", AdShopText.Exact(order.Due)), ("total", AdShopText.Exact(order.Total)), ("paid", AdShopText.Exact(order.Paid)),
-            ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)),
-            ("address", address), ("network", AdShopText.Network(settings.Network, lang, order.TrxRate is not null)),
+            ("or_coin", AdShopText.OrOther(order, lang)),
+            ("address", address), ("network", AdShopText.Network(settings.Network, lang, order.TakesTrx)),
             ("deadline", AdShopText.When(payBy, zone, lang)), ("left", AdShopText.Left(payBy - clock.GetUtcNow(), lang)));
         outbox.Enqueue(order.BotId, order.UserId, "sendPhoto", new JsonObject
         {

@@ -43,7 +43,7 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
         order.SubmittedAt = now;
         order.ReviewBy = reviewBy;
         order.SlotCount = order.SlotIds.Length;
-        order.Total = order.Price * order.SlotCount;
+        order.Total = order.Price * order.SlotCount * order.Blocks;
         order.UpdatedAt = now;
         // Held for the review time, or less when the first time comes sooner.
         await notices.SendAsync(order, MessageTexts.AdsSent, ct, ("hours", Math.Max(1, (int)(reviewBy - now).TotalHours)));
@@ -83,8 +83,9 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
 
         order.PayBy = PaymentRules.PayBy(now, TimeSpan.FromMinutes(settings.WindowMinutes), first);
         order.PayTo = settings.Address;
-        // The TRX price is locked now: the bot quotes it, and TRX payments count at it.
-        order.TrxRate = await rates.RateAsync(settings, ct);
+        // The TRX price is locked now: the bot quotes the other coin at it, and payments in it count at it. A card priced
+        // in TRX always takes TRX; its USDT quote needs a price.
+        order.TrxRate = await rates.RateAsync(order.Coin == PayCoin.Trx ? settings with { AcceptTrx = true } : settings, ct);
         await calendar.SetOrderStateAsync(order.Id, BookingState.Payment, order.PayBy, ct);
         order.Status = OrderStatus.Payment;
         order.DecidedAt = now;
@@ -243,7 +244,7 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
                 await notices.SendAsync(order, MessageTexts.AdsPayReminder, ct,
                     ("due", AdShopText.Exact(order.Due)), ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)),
                     ("deadline", AdShopText.When(order.PayBy.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
-                    ("address", settings.Address), ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)));
+                    ("address", settings.Address), ("or_coin", AdShopText.OrOther(order, lang)));
             }
         }
 

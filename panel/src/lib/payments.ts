@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adShopKey } from "./ad-shop";
+import { adShopKey, type PayCoin } from "./ad-shop";
 import { api } from "./api";
 import { LOCALE, pageLang, type Copy, type Lang } from "./i18n";
 
@@ -9,8 +9,7 @@ export type Network = "mainnet" | "nile";
 export type PaymentState = "unassigned" | "checking" | "credited" | "rejected";
 export type PaymentProblem = "notOnTron" | "neverConfirmed" | "failed" | "noUsdt" | "wrongAddress" | "tooEarly" | "used" | "closed";
 export type PaymentTab = "all" | "credited" | "rejected" | "checking";
-/** USDT (TRC-20), the prices' own coin, or TRX, TRON's own, at the order's locked rate. */
-export type PayCoin = "usdt" | "trx";
+export type { PayCoin } from "./ad-shop";
 
 /** The shop's payment settings. The TronGrid key itself never comes back: only whether there is one and its last four. */
 export interface PaymentSettings {
@@ -129,6 +128,11 @@ export function usdtExact(amount: number, lang: Lang = pageLang()) {
 /** An amount of TRX to the last unit that counts: "150.51 TRX". */
 export function trxExact(amount: number, lang: Lang = pageLang()) {
   return usdtExact(amount, lang).replace(" USDT", " TRX");
+}
+
+/** An amount to the last unit that counts, in its coin. */
+export function exactIn(amount: number, coin: PayCoin, lang: Lang = pageLang()) {
+  return coin === "trx" ? trxExact(amount, lang) : usdtExact(amount, lang);
 }
 
 /** What a payment moved, in its own coin: "45 USDT", "150.51 TRX". */

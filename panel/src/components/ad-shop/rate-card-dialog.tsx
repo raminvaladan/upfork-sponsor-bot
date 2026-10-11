@@ -21,14 +21,16 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import {
   cardAsks,
   botCardTerms,
+  coinName,
+  inCoin,
   kindLabel,
   kindLine,
   needLabel,
   useAdShopMutation,
-  usdt,
   type AdKind,
   type AdQuestion,
   type Need,
+  type PayCoin,
   type PostChannel,
   type RateCard,
   type RateCardInput,
@@ -61,6 +63,8 @@ const COPY: Copy<{
   name: string;
   namePlaceholder: Record<AdKind, string>;
   price: string;
+  pricedIn: string;
+  trxHint: string;
   description: string;
   descriptionHint: string;
   descriptionPlaceholder: string;
@@ -92,12 +96,17 @@ const COPY: Copy<{
   days: string;
   joins: string;
   unit: Record<"days" | "joins", string>;
+  perBlock: string;
+  byBlock: string;
+  byBlockHint: (joins: string) => string;
+  upTo: string;
+  blocks: string;
+  most: (joins: string) => string;
   broadcast: string;
   broadcastText: string;
   whatTheySend: string;
   whatTheySendHint: string;
   text: string;
-  upTo: string;
   characters: string;
   withPicture: string;
   photoOrVideo: string;
@@ -132,13 +141,15 @@ const COPY: Copy<{
     nextTimes: "Next, give it times in the calendar.",
     title: "Rate card",
     newTitle: "New rate card",
-    newDescription: "Something advertisers can buy in your bot, at a price in USDT.",
+    newDescription: "Something advertisers can buy in your bot, at a price in USDT or TRX.",
     whatItSells: "What it sells",
     locked: "Make a new card to sell something else",
     theCard: "The card",
     name: "Name",
     namePlaceholder: { channelPost: "Post in @yourchannel, 24 h", gateSponsorship: "Gate sponsor, one week", broadcast: "Message to every user" },
     price: "Price",
+    pricedIn: "Priced in",
+    trxHint: "Suits small prices: a TRX transfer costs next to nothing. Orders count and refund in TRX.",
     description: "Description",
     descriptionHint: "One or two lines advertisers read before they book.",
     descriptionPlaceholder: "Who sees it, and why it works.",
@@ -178,13 +189,19 @@ const COPY: Copy<{
     days: "Days",
     joins: "Joins",
     unit: { days: "days", joins: "joins" },
+    perBlock: "joins a block",
+    byBlock: "Sell it by the block",
+    byBlockHint: (joins) =>
+      `Advertisers pick how many blocks of ${joins} joins they want. The price above is per block, and the campaign closes once they’ve all joined.`,
+    upTo: "up to",
+    blocks: "blocks",
+    most: (joins) => `so ${joins} joins at most in one order`,
     broadcast: "The broadcast",
     broadcastText:
       "Sent at the booked time to everyone who started the bots above and hasn’t blocked them, a few a second, always behind gate replies so visitors never wait.",
     whatTheySend: "What they send",
     whatTheySendHint: "The bot asks for these, one step at a time, and checks each.",
     text: "Text",
-    upTo: "up to",
     characters: "characters",
     withPicture: "(1,024 at most with a picture)",
     photoOrVideo: "Photo or video",
@@ -219,7 +236,7 @@ const COPY: Copy<{
     nextTimes: "قدم بعد: در تقویم برایش زمان بگذارید.",
     title: "تعرفه",
     newTitle: "تعرفهٔ جدید",
-    newDescription: "چیزی که تبلیغ‌دهنده‌ها در ربات شما می‌خرند، با قیمتی به USDT.",
+    newDescription: "چیزی که تبلیغ‌دهنده‌ها در ربات شما می‌خرند، با قیمتی به USDT یا TRX.",
     whatItSells: "چه می‌فروشد",
     locked: "برای فروش چیز دیگری یک تعرفهٔ تازه بسازید",
     theCard: "تعرفه",
@@ -230,6 +247,8 @@ const COPY: Copy<{
       broadcast: "پیام به همهٔ کاربران",
     },
     price: "قیمت",
+    pricedIn: "ارز قیمت",
+    trxHint: "برای قیمت‌های کم مناسب است: کارمزد انتقال TRX تقریباً هیچ است. سفارش‌ها به TRX حساب و برگردانده می‌شوند.",
     description: "توضیح",
     descriptionHint: "یکی دو خطی که تبلیغ‌دهنده‌ها پیش از رزرو می‌خوانند.",
     descriptionPlaceholder: "چه کسانی آن را می‌بینند، و چرا جواب می‌دهد.",
@@ -269,13 +288,19 @@ const COPY: Copy<{
     days: "روز",
     joins: "عضویت",
     unit: { days: "روز", joins: "عضویت" },
+    perBlock: "عضو هر بسته",
+    byBlock: "فروش بسته‌ای",
+    byBlockHint: (joins) =>
+      `تبلیغ‌دهنده انتخاب می‌کند چند بستهٔ ${joins} عضوی بخرد. قیمت بالا برای هر بسته است، و کمپین وقتی همه عضو شدند بسته می‌شود.`,
+    upTo: "تا",
+    blocks: "بسته",
+    most: (joins) => `یعنی حداکثر ${joins} عضو در یک سفارش`,
     broadcast: "ارسال همگانی",
     broadcastText:
       "در زمان رزروشده برای همهٔ کسانی فرستاده می‌شود که ربات‌های بالا را استارت کرده‌اند و مسدودشان نکرده‌اند، چند پیام در ثانیه، همیشه پشت پاسخ‌های قفل عضویت تا بازدیدکننده‌ها هیچ‌وقت منتظر نمانند.",
     whatTheySend: "آنچه می‌فرستند",
     whatTheySendHint: "ربات این‌ها را قدم به قدم می‌پرسد و هر کدام را بررسی می‌کند.",
     text: "متن",
-    upTo: "تا",
     characters: "کاراکتر",
     withPicture: "(با تصویر حداکثر 1,024)",
     photoOrVideo: "عکس یا ویدیو",
@@ -374,6 +399,7 @@ export function RateCardDialog({
   const [kind, setKind] = React.useState<AdKind>("channelPost");
   const [name, setName] = React.useState("");
   const [price, setPrice] = React.useState("");
+  const [coin, setCoin] = React.useState<PayCoin>("usdt");
   const [description, setDescription] = React.useState("");
   const [botIds, setBotIds] = React.useState<string[]>([]);
   const [channelId, setChannelId] = React.useState<string | null>(null);
@@ -383,6 +409,8 @@ export function RateCardDialog({
   const [pinHours, setPinHours] = React.useState("6");
   const [by, setBy] = React.useState<"days" | "joins">("days");
   const [amount, setAmount] = React.useState("7");
+  const [blocks, setBlocks] = React.useState(false);
+  const [maxBlocks, setMaxBlocks] = React.useState("10");
   const [textNeed, setTextNeed] = React.useState<Need>("required");
   const [textLimit, setTextLimit] = React.useState("1024");
   const [mediaNeed, setMediaNeed] = React.useState<Need>("optional");
@@ -401,6 +429,7 @@ export function RateCardDialog({
       setKind(c?.kind ?? startKind ?? "channelPost");
       setName(c?.name ?? "");
       setPrice(c ? String(c.price) : "");
+      setCoin(c?.coin ?? "usdt");
       setDescription(c?.description ?? "");
       setBotIds(c?.bots ?? bots.filter((b) => b.status === "active").map((b) => b.id));
       setChannelId(c?.channelId ?? usable[0]?.channelId ?? null);
@@ -411,6 +440,8 @@ export function RateCardDialog({
       setPinHours(String(c?.pinHours ?? 6));
       setBy(c?.joins ? "joins" : "days");
       setAmount(String(c?.joins ?? c?.days ?? 7));
+      setBlocks((c?.maxBlocks ?? 0) > 1);
+      setMaxBlocks(String(c?.maxBlocks ?? 10));
       setTextNeed(c && c.kind !== "gateSponsorship" ? c.textNeed : "required");
       setTextLimit(String(c && c.kind !== "gateSponsorship" ? c.textLimit : 1024));
       setMediaNeed(c && c.kind !== "gateSponsorship" ? c.mediaNeed : "optional");
@@ -434,6 +465,8 @@ export function RateCardDialog({
     name: name.trim(),
     description: description.trim() || null,
     price: numberOrNull(price),
+    coin,
+    maxBlocks: kind === "gateSponsorship" && by === "joins" && blocks ? numberOrNull(maxBlocks) : null,
     kind,
     bots: botIds,
     channelId: kind === "channelPost" ? channelId : null,
@@ -473,25 +506,38 @@ export function RateCardDialog({
     pinHours: input.pinHours,
     days: input.days,
     joins: input.joins,
+    maxBlocks: input.maxBlocks,
   };
+  const block = input.maxBlocks && input.joins ? input.joins : null;
+  const joinsText = (n: number, l: "en" | "fa") => (l === "fa" ? digits("fa", n.toLocaleString("en-US")) : n.toLocaleString("en-US"));
   const asks = cardAsks({ ...input, questions: input.questions.filter((q) => q.label.trim()) }, lang);
   // The bot's own listing, in its words and language (the ads_card text's defaults).
   const botLang = previewBot?.language ?? "en";
-  const priceText = input.price ? usdt(input.price, "en") : "— USDT";
+  const priceText = input.price ? inCoin(input.price, coin, "en") : `— ${coinName(coin)}`;
+  const unit = block ? (botLang === "fa" ? `هر ${block.toLocaleString("en-US")} عضو` : `per ${block.toLocaleString("en-US")} joins`) : botLang === "fa" ? "هر جایگاه" : "a slot";
   const listing = [
     `<b>${esc(name.trim() || kindLabel(kind, botLang))}</b>`,
-    botLang === "fa" ? `قیمت هر جایگاه: <b>${esc(priceText)}</b>` : `<b>${esc(priceText)}</b> a slot`,
+    botLang === "fa" ? `قیمت ${unit}: <b>${esc(priceText)}</b>` : `<b>${esc(priceText)}</b> ${unit}`,
     "",
     ...botCardTerms(termsInput, botLang).map((term) => `• ${esc(term)}`),
     ...(description.trim() ? ["", esc(description.trim())] : []),
   ].join("\n");
+  // Sold by the block: the step that asks how many, with the bot's choices (AdShopText.BlockChoices).
+  const most = Number(input.maxBlocks ?? 0);
+  const blockChoices = block && most > 1 ? [...new Set([1, 2, 3, 5, 10, 20, 50, 100].filter((n) => n < most).concat(most))].slice(0, 8) : [];
+  const howMany =
+    block && input.price
+      ? botLang === "fa"
+        ? `<b>چند عضو؟</b>\n\nانتخاب کنید چند نفر در کانالتان عضو شوند: هر ${block.toLocaleString("en-US")} عضو <b>${esc(priceText)}</b>، تا ${(block * most).toLocaleString("en-US")} عضو.`
+        : `<b>How many joins?</b>\n\nPick how many people should join your channel: every ${block.toLocaleString("en-US")} cost <b>${esc(priceText)}</b>, up to ${(block * most).toLocaleString("en-US")}.`
+      : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-w-[1080px]"
         title={editing ? t.title : t.newTitle}
-        description={editing ? `${kindLabel(editing.kind, lang)} · ${usdt(editing.price, lang)}` : t.newDescription}
+        description={editing ? `${kindLabel(editing.kind, lang)} · ${inCoin(editing.price, editing.coin, lang)}` : t.newDescription}
       >
         <div className="-mx-6 grid max-h-[70vh] grid-cols-[minmax(0,1fr)] overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-visible">
           <form id="rate-card" noValidate onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] content-start gap-5 px-6 pb-2 lg:max-h-[70vh] lg:overflow-y-auto">
@@ -532,14 +578,29 @@ export function RateCardDialog({
             </Section>
 
             <Section title={t.theCard}>
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_240px]">
                 <Field label={t.name} error={fields.name} aside={<span className="font-mono">{digits(lang, `${name.trim().length}/60`)}</span>}>
                   <Input dir="auto" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!editing} placeholder={t.namePlaceholder[kind]} />
                 </Field>
-                <Field label={t.price} error={fields.price}>
-                  <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pe-2 font-mono text-[11.5px] text-muted-foreground">USDT</span>} />
+                <Field label={t.price} error={fields.price ?? fields.coin}>
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pe-2 font-mono text-[11.5px] text-muted-foreground">{coinName(coin)}</span>} />
+                    </div>
+                    <Segmented<PayCoin>
+                      label={t.pricedIn}
+                      size="sm"
+                      value={coin}
+                      onChange={setCoin}
+                      options={[
+                        { value: "usdt", label: "USDT" },
+                        { value: "trx", label: "TRX" },
+                      ]}
+                    />
+                  </div>
                 </Field>
               </div>
+              {coin === "trx" && <p className="-mt-2 text-[12.5px] text-muted-foreground">{t.trxHint}</p>}
               <Field label={t.description} error={fields.description} hint={t.descriptionHint} aside={<span className="font-mono">{digits(lang, `${description.trim().length}/400`)}</span>}>
                 <Textarea dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} className="min-h-20" placeholder={t.descriptionPlaceholder} />
               </Field>
@@ -648,11 +709,43 @@ export function RateCardDialog({
                         { value: "joins", label: t.joins },
                       ]}
                     />
-                    <div className="w-[150px]">
-                      <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">{t.unit[by]}</span>} />
+                    <div className={by === "joins" && blocks ? "w-[190px]" : "w-[150px]"}>
+                      <Input
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+                        inputMode="numeric"
+                        trailing={<span className="pe-2 text-[12px] whitespace-nowrap text-muted-foreground">{by === "joins" && blocks ? t.perBlock : t.unit[by]}</span>}
+                      />
                     </div>
                   </div>
                 </Field>
+                {by === "joins" && (
+                  <div className="grid gap-2 rounded-xl border border-border px-3.5 py-3">
+                    <label className="flex items-center justify-between gap-3 text-[13.5px]">
+                      <span>
+                        <span className="font-medium">{t.byBlock}</span>
+                        <span className="block text-[12.5px] text-muted-foreground">{t.byBlockHint(joinsText(Number(amount || 0), lang))}</span>
+                      </span>
+                      <Switch
+                        checked={blocks}
+                        onCheckedChange={(on) => {
+                          setBlocks(on);
+                          if (on && amount === "500") setAmount("1000");
+                        }}
+                      />
+                    </label>
+                    {blocks && (
+                      <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+                        {t.upTo}
+                        <div className="w-[110px]">
+                          <Input value={maxBlocks} onChange={(e) => setMaxBlocks(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px]">{t.blocks}</span>} />
+                        </div>
+                        {Number(maxBlocks) > 1 && Number(amount) > 0 && <span>{t.most(joinsText(Number(amount) * Number(maxBlocks), lang))}</span>}
+                      </div>
+                    )}
+                    {fields.maxBlocks && <p className="text-[12.5px] text-rose-text">{fields.maxBlocks}</p>}
+                  </div>
+                )}
               </Section>
             )}
 
@@ -749,7 +842,7 @@ export function RateCardDialog({
             {generalError && <p className="text-[13px] text-rose-text">{generalError}</p>}
           </form>
 
-          <aside className="border-t border-border bg-muted/30 px-6 py-6 lg:-my-5 lg:border-t-0 lg:border-s lg:py-6">
+          <aside className="border-t border-border bg-muted/30 px-6 py-6 lg:-my-5 lg:max-h-[calc(70vh+2.5rem)] lg:overflow-y-auto lg:border-t-0 lg:border-s lg:py-6">
             <div className="lg:sticky lg:top-0">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="font-mono text-[11px] tracking-wide text-subtle uppercase">{t.inBotShop}</h3>
@@ -763,6 +856,17 @@ export function RateCardDialog({
                   messages={[
                     { key: "ask", from: "user", text: "/ads" },
                     { key: "card", from: "bot", html: listing, values: {}, buttons: [{ key: "book", text: `${botLang === "fa" ? "رزرو" : "Book"} · ${priceText}` }] },
+                    ...(howMany && block
+                      ? [
+                          {
+                            key: "blocks",
+                            from: "bot" as const,
+                            html: howMany,
+                            values: {},
+                            buttons: blockChoices.map((n) => ({ key: `b${n}`, text: `${(block * n).toLocaleString("en-US")} · ${inCoin((input.price ?? 0) * n, coin, "en")}` })),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               ) : (

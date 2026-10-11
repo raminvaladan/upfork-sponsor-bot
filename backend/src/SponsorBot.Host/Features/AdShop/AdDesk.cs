@@ -73,7 +73,8 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         var cards = await OnSaleAsync(botId, ct);
         var rows = new JsonArray();
         foreach (var card in cards)
-            rows.Add(Row(Button($"{card.Name} · {AdShopText.Usdt(card.Price)} USDT", $"card:{card.Id:N}")));
+            rows.Add(Row(Button($"{card.Name} · {AdShopText.Usdt(card.Price)} {PaymentRules.Name(card.Coin)}" +
+                (card.ByBlock ? $" / {AdShopText.Count(card.Joins!.Value)}" : ""), $"card:{card.Id:N}")));
         if (await db.AdOrders.AnyAsync(o => o.BotId == botId && o.UserId == user.Id && o.Status != OrderStatus.Draft, ct))
             rows.Add(Row(Button(profile.Text(MessageTexts.AdsOrdersButton), "orders")));
         var text = profile.For(user, cards.Count == 0 ? MessageTexts.AdsEmpty : MessageTexts.AdsIntro);
@@ -83,10 +84,11 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
     private async Task ShowCardAsync(Guid botId, TgUser user, RateCard card, TgMessage? edit, CancellationToken ct)
     {
         var profile = await profiles.GetAsync(botId, ct);
-        var text = Tidy(profile.Text(MessageTexts.AdsCard, ("card", card.Name), ("price", AdShopText.Usdt(card.Price)),
-            ("terms", AdShopText.Terms(card, profile.Lang)), ("description", card.Description)));
+        var coin = PaymentRules.Name(card.Coin);
+        var text = Tidy(profile.Text(MessageTexts.AdsCard, ("card", card.Name), ("price", AdShopText.Usdt(card.Price)), ("coin", coin),
+            ("unit", AdShopText.Unit(card, profile.Lang)), ("terms", AdShopText.Terms(card, profile.Lang)), ("description", card.Description)));
         Show(botId, user.Id, edit, text, new JsonArray(
-            Row(Button(profile.Text(MessageTexts.AdsBookButton, ("price", AdShopText.Usdt(card.Price))), $"book:{card.Id:N}")),
+            Row(Button(profile.Text(MessageTexts.AdsBookButton, ("price", AdShopText.Usdt(card.Price)), ("coin", coin)), $"book:{card.Id:N}")),
             Row(Button(profile.Text(MessageTexts.AdsBackButton), "shop"))));
     }
 
@@ -113,6 +115,8 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
             CardName = card.Name,
             Kind = card.Kind,
             Price = card.Price,
+            Coin = card.Coin,
+            Joins = card.Kind == AdKind.GateSponsorship ? card.Joins : null,
             Status = OrderStatus.Draft,
             Step = OrderRules.Next(card, null),
             CreatedAt = now,
@@ -139,6 +143,20 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         }
 
         var profile = await profiles.GetAsync(order.BotId, ct);
+        if (step == OrderRules.Blocks)
+        {
+            // How many blocks of joins: a button each, with what it comes to.
+            var max = card.MaxBlocks ?? 1;
+            var block = card.Joins ?? 0;
+            var coin = PaymentRules.Name(card.Coin);
+            var choices = new JsonArray();
+            foreach (var n in AdShopText.BlockChoices(max))
+                choices.Add(Row(Button($"{AdShopText.Count(block * n)} · {AdShopText.Usdt(card.Price * n)} {coin}", $"blocks:{n}")));
+            choices.Add(Nav(profile, step));
+            Show(order.BotId, user.Id, edit, profile.Text(MessageTexts.AdsAskBlocks, ("block", AdShopText.Count(block)),
+                ("price", AdShopText.Usdt(card.Price)), ("coin", coin), ("most", AdShopText.Count(block * max)), ("card", card.Name)), choices);
+            return;
+        }
         string text;
         if (step == OrderRules.Channel) text = profile.Text(MessageTexts.AdsAskChannel);
         else if (step == OrderRules.Text) text = profile.Text(MessageTexts.AdsAskText, ("limit", AdShopText.Count(card.TextLimit)));
@@ -436,8 +454,9 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
             outbox.Enqueue(order.BotId, user.Id, method, payload, OutboxPriority.Shop, "ad-preview");
 
         var count = order.SlotIds.Length;
-        var text = profile.Text(MessageTexts.AdsPreview, ("card", order.CardName), ("count", count),
-            ("total", AdShopText.Usdt(order.Price * count)), ("slots", await notices.SlotLinesAsync(order, zone, ct)));
+        var text = profile.Text(MessageTexts.AdsPreview, ("card", AdShopText.CardLabel(order, profile.Lang)), ("count", count),
+            ("total", AdShopText.Usdt(order.Price * count * order.Blocks)), ("coin", PaymentRules.Name(order.Coin)),
+            ("slots", await notices.SlotLinesAsync(order, zone, ct)));
         outbox.SendHtml(order.BotId, user.Id, text, OutboxPriority.Shop, "ad-shop", new JsonArray(
             Row(Button(profile.Text(MessageTexts.AdsSendButton), "send")),
             Row(Button(profile.Text(MessageTexts.AdsAgainButton), "again")),
@@ -655,6 +674,17 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
                 }
                 draft.Step = previous;
                 break;
+            case "blocks" when draft.Step == OrderRules.Blocks:
+                if (!int.TryParse(arg, NumberStyles.None, CultureInfo.InvariantCulture, out var blocks) || blocks < 1 ||
+                    blocks > (draftCard.MaxBlocks ?? 1) || draftCard.Joins is not { } perBlock)
+                {
+                    Answer(botId, query);
+                    return;
+                }
+                draft.Blocks = blocks;
+                draft.Joins = perBlock * blocks;
+                draft.Step = OrderRules.Next(draftCard, OrderRules.Blocks);
+                break;
             case "page" when draft.Step == OrderRules.Slots:
                 Answer(botId, query);
                 await ShowCalendarAsync(draft, draftCard, user, query.Message, null, ct,
@@ -693,6 +723,8 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
                 (draft.ChannelChatId, draft.ChannelTitle, draft.ChannelUsername) = (null, null, null);
                 draft.Answers = "[]";
                 draft.SlotIds = [];
+                draft.Blocks = 1;
+                draft.Joins = draftCard.Kind == AdKind.GateSponsorship ? draftCard.Joins : null;
                 draft.Step = OrderRules.Next(draftCard, null);
                 draft.UpdatedAt = clock.GetUtcNow();
                 await AskAsync(draft, draftCard, user, null, ct);

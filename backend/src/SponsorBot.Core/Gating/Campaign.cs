@@ -158,7 +158,7 @@ public static class CampaignRules
 
     public const int MaxCategories = 20;
 
-    public static readonly string[] Currencies = ["USDT", "USD", "TON", "IRT"];
+    public static readonly string[] Currencies = ["USDT", "TRX", "USD", "TON", "IRT"];
 
     /// <summary>A report link nobody can guess: 24 characters, about 143 bits.</summary>
     public static string NewReportToken() =>

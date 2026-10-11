@@ -371,6 +371,10 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("answers");
 
+                    b.Property<int>("Blocks")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocks");
+
                     b.Property<Guid>("BotId")
                         .HasColumnType("uuid")
                         .HasColumnName("bot_id");
@@ -399,6 +403,12 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
 
+                    b.Property<string>("Coin")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("coin");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -418,6 +428,10 @@ namespace SponsorBot.Data.Migrations
                     b.Property<string>("Entities")
                         .HasColumnType("jsonb")
                         .HasColumnName("entities");
+
+                    b.Property<int?>("Joins")
+                        .HasColumnType("integer")
+                        .HasColumnName("joins");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -987,6 +1001,12 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("chat_username");
 
+                    b.Property<string>("Coin")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("coin");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1015,6 +1035,10 @@ namespace SponsorBot.Data.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("link_need");
+
+                    b.Property<int?>("MaxBlocks")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_blocks");
 
                     b.Property<string>("MediaNeed")
                         .IsRequired()

@@ -49,7 +49,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
             var zone = (await calendar.ContextAsync(ct)).Zone;
             var settings = await store.GetAsync(ct);
             await notices.SendAsync(first, MessageTexts.AdsPayHint, ct, ("due", AdShopText.Exact(first.Due)),
-                ("or_trx", AdShopText.OrTrx(first.DueTrx, profile.Lang)),
+                ("or_coin", AdShopText.OrOther(first, profile.Lang)),
                 ("address", first.PayTo ?? settings.Address), ("deadline", first.PayBy is { } by ? AdShopText.When(by, zone, profile.Lang) : ""));
             return true;
         }
@@ -96,7 +96,8 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         foreach (var order in waiting.Take(8))
             rows.Add(new JsonArray(new JsonObject
             {
-                ["text"] = profile.Text(MessageTexts.AdsPayForButton, ("order", order.Number), ("amount", AdShopText.Exact(order.Due))),
+                ["text"] = profile.Text(MessageTexts.AdsPayForButton, ("order", order.Number), ("amount", AdShopText.Exact(order.Due)),
+                    ("coin", PaymentRules.Name(order.Coin))),
                 ["callback_data"] = $"{AdDesk.CallbackPrefix}{PayForAction}:{paymentId:N}:{order.Number}",
             }));
         outbox.SendHtml(botId, user.Id, profile.Text(MessageTexts.AdsPayWhich), OutboxPriority.Shop, AdNotices.Purpose, rows);
@@ -190,20 +191,31 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         }
 
         var address = order.PayTo ?? settings.Address ?? "";
-        // An order quoted in TRX takes it even if the shop stopped taking TRX since.
-        var takesTrx = settings.AcceptTrx || order.TrxRate is not null;
+        // An order priced or quoted in TRX takes it even if the shop stopped taking TRX since.
+        var takesTrx = settings.AcceptTrx || order.TakesTrx;
         var result = PaymentCheck.Evaluate(tx, address, order.DecidedAt ?? order.SubmittedAt ?? order.CreatedAt, payment.SubmittedAt,
             now, takesTrx);
         payment.FromAddress = result.FromAddress ?? payment.FromAddress;
         payment.ToAddress = result.ToAddress ?? payment.ToAddress;
         payment.Coin = result.Coin == TronCoin.Trx ? PayCoin.Trx : PayCoin.Usdt;
         payment.CoinAmount = PaymentRules.FromMicros(result.AmountMicros);
-        payment.Amount = payment.CoinAmount;
-        if (payment.Coin == PayCoin.Trx && payment.CoinAmount > 0)
+        payment.Amount = payment.Coin == PayCoin.Usdt ? payment.CoinAmount : 0;
+        var credit = payment.CoinAmount;
+        if (payment.CoinAmount > 0 && (payment.Coin != order.Coin || payment.Coin == PayCoin.Trx))
         {
-            // TRX counts at the order's rate; an order that wasn't quoted in TRX locks today's now.
+            // The other coin counts at the order's rate (one that has none locks today's now); TRX's USDT value, for the
+            // revenue, too.
             if (order.TrxRate is null && await rates.RateAsync(settings with { AcceptTrx = true }, ct) is { } rate) order.TrxRate = rate;
-            if (order.TrxRate is not { } locked)
+            if (order.TrxRate is { } locked)
+            {
+                credit = PaymentRules.Convert(payment.CoinAmount, payment.Coin, order.Coin, locked);
+                if (payment.Coin == PayCoin.Trx) payment.Amount = PaymentRules.UsdtFor(payment.CoinAmount, locked);
+                // Paying the other coin's figure the bot showed settles the order, whatever the rounding.
+                if (payment.Coin != order.Coin && order.Status == OrderStatus.Payment && order.DueOther is { } dueOther &&
+                    payment.CoinAmount >= dueOther)
+                    credit = Math.Max(credit, order.Due);
+            }
+            else if (payment.Coin != order.Coin)
             {
                 payment.Note = Stored.TrxPriceUnknown.Write();
                 payment.NextCheckAt = now + TimeSpan.FromMinutes(1);
@@ -211,10 +223,6 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
                 await transaction.CommitAsync(ct);
                 return false;
             }
-            payment.Amount = PaymentRules.UsdtFor(payment.CoinAmount, locked);
-            // Paying the TRX figure the bot showed settles the order, whatever the rounding.
-            if (order.Status == OrderStatus.Payment && order.DueTrx is { } dueTrx && payment.CoinAmount >= dueTrx)
-                payment.Amount = Math.Max(payment.Amount, order.Due);
         }
         var decided = true;
         switch (result.Verdict)
@@ -240,7 +248,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
                 logger.LogInformation("A payment for order #{Number} was turned down: {Problem}", order.Number, problem);
                 break;
             default:
-                await CreditAsync(order, payment, now, ct);
+                await CreditAsync(order, payment, credit, now, ct);
                 break;
         }
         await db.SaveChangesAsync(ct);
@@ -272,10 +280,11 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
     };
 
     /// <summary>
-    /// Counts a payment towards its (locked) order. The order may have closed while it was being checked: then what it
-    /// brought is owed back instead. Paid in full books the order; the first part payment starts the grace for the rest.
+    /// Counts a payment towards its (locked) order, as <paramref name="credit"/> in the order's coin. The order may have
+    /// closed while it was being checked: then what it brought is owed back instead. Paid in full books the order; the
+    /// first part payment starts the grace for the rest.
     /// </summary>
-    private async Task CreditAsync(AdOrder order, AdPayment payment, DateTimeOffset now, CancellationToken ct)
+    private async Task CreditAsync(AdOrder order, AdPayment payment, decimal credit, DateTimeOffset now, CancellationToken ct)
     {
         payment.DecidedAt = now;
         payment.Note = null;
@@ -283,17 +292,17 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         {
             payment.State = PaymentState.Rejected;
             payment.Problem = PaymentProblem.Closed;
-            await orders.OweBackAsync(order, payment.Amount, ct);
+            await orders.OweBackAsync(order, credit, ct);
             return;
         }
 
         payment.State = PaymentState.Credited;
         var first = order.Paid == 0;
-        order.Paid += payment.Amount;
+        order.Paid += credit;
         order.LastPaidAt = now;
         order.UpdatedAt = now;
-        logger.LogInformation("Order #{Number}: {Amount} USDT counted ({CoinAmount} {Coin}), {Paid} of {Total}", order.Number,
-            payment.Amount, payment.CoinAmount, payment.Coin, order.Paid, order.Total);
+        logger.LogInformation("Order #{Number}: {CoinAmount} {Coin} counted as {Credit} {OrderCoin}, {Paid} of {Total}", order.Number,
+            payment.CoinAmount, payment.Coin, credit, order.Coin, order.Paid, order.Total);
         if (order.Paid >= order.Total)
         {
             await PaidAsync(order, now, ct);
@@ -312,7 +321,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         await notices.SendAsync(order, MessageTexts.AdsPayPartial, ct,
             ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)), ("due", AdShopText.Exact(order.Due)),
             ("deadline", AdShopText.When(order.PayBy!.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
-            ("address", order.PayTo), ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)));
+            ("address", order.PayTo), ("or_coin", AdShopText.OrOther(order, lang)));
     }
 
     /// <summary>Paid in full: the order is booked, its times run on their own, and anything paid above the total is owed back.</summary>
@@ -353,9 +362,13 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         if (await db.AdPayments.AnyAsync(p => p.Txid == payment.Txid && p.Id != payment.Id && p.State != PaymentState.Rejected, ct))
             throw new BotProblem(409, "used", Words.T("This transaction already counts towards an order.",
                 "این تراکنش از قبل برای یک سفارش حساب شده است."));
+        var credit = payment.Coin == order.Coin ? payment.CoinAmount
+            : order.TrxRate is { } rate ? PaymentRules.Convert(payment.CoinAmount, payment.Coin, order.Coin, rate)
+            : throw new BotProblem(409, "no_rate", Words.T("This order has no TRX price to count the other coin at.",
+                "این سفارش نرخ TRX ندارد که ارز دیگر با آن حساب شود."));
         payment.Problem = null;
         payment.CreditedBy = by;
-        await CreditAsync(order, payment, clock.GetUtcNow(), ct);
+        await CreditAsync(order, payment, credit, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }

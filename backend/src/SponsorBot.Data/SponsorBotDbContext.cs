@@ -454,6 +454,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Name).HasMaxLength(AdShopRules.MaxNameLength);
             e.Property(x => x.Description).HasMaxLength(AdShopRules.MaxDescriptionLength);
             e.Property(x => x.Price).HasPrecision(18, 6);
+            e.Property(x => x.Coin).HasConversion<string>().HasMaxLength(8);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
             e.Property(x => x.ChatTitle).HasMaxLength(256);
             e.Property(x => x.ChatUsername).HasMaxLength(64);
@@ -524,6 +525,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Price).HasPrecision(18, 6);
             e.Property(x => x.Total).HasPrecision(18, 6);
             e.Property(x => x.TrxRate).HasPrecision(18, 6);
+            e.Property(x => x.Coin).HasConversion<string>().HasMaxLength(8);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.Step).HasMaxLength(48);
             e.Property(x => x.Entities).HasColumnType("jsonb");

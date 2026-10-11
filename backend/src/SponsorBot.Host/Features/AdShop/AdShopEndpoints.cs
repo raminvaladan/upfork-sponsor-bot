@@ -10,7 +10,7 @@ using SponsorBot.Host.Infrastructure;
 
 namespace SponsorBot.Host.Features.AdShop;
 
-public sealed record RateCardRow(Guid Id, string Name, string? Description, decimal Price, AdKind Kind, Guid[] Bots,
+public sealed record RateCardRow(Guid Id, string Name, string? Description, decimal Price, PayCoin Coin, int? MaxBlocks, AdKind Kind, Guid[] Bots,
     Guid? ChannelId, long? ChatId, string? ChatTitle, string? ChatUsername, string? PostedBy, bool ChannelHasPhoto,
     int? StaysHours, int? PinHours, int? Days, int? Joins, Need TextNeed, int TextLimit, Need MediaNeed, bool AllowPhoto,
     bool AllowVideo, Need LinkNeed, IReadOnlyList<AdQuestion> Questions, bool Active, int Position, int SlotsAhead,
@@ -113,7 +113,7 @@ public static class AdShopEndpoints
             var errors = await service.CheckAsync(input, null, ct);
             if (errors.Any) return errors.ToResult();
             var card = await service.CreateAsync(input, ct);
-            Audit.Add(db, http, clock, "adshop.card.create", target: card.Id.ToString(), data: new { card.Name, card.Kind, card.Price });
+            Audit.Add(db, http, clock, "adshop.card.create", target: card.Id.ToString(), data: new { card.Name, card.Kind, card.Price, card.Coin, card.MaxBlocks });
             await commands.SyncAsync(card.BotIds, ct);
             await db.SaveChangesAsync(ct);
             await outbox.FlushAsync(ct);
@@ -130,7 +130,7 @@ public static class AdShopEndpoints
             if (errors.Any) return errors.ToResult();
             var before = card.BotIds;
             await service.UpdateAsync(card, input, ct);
-            Audit.Add(db, http, clock, "adshop.card.update", target: id.ToString(), data: new { card.Name, card.Price, card.Active });
+            Audit.Add(db, http, clock, "adshop.card.update", target: id.ToString(), data: new { card.Name, card.Price, card.Coin, card.MaxBlocks, card.Active });
             await commands.SyncAsync(before.Union(card.BotIds), ct);
             await db.SaveChangesAsync(ct);
             await outbox.FlushAsync(ct);
@@ -479,7 +479,7 @@ public static class AdShopEndpoints
                 .Sum(s => Math.Max(0, s.Capacity - s.Taken));
             var channel = card.ChannelId is { } cid ? channels.GetValueOrDefault(cid) : null;
             var poster = channel is null ? null : bots.GetValueOrDefault(channel.BotId)?.Username;
-            return new RateCardRow(card.Id, card.Name, card.Description, card.Price, card.Kind, card.BotIds, card.ChannelId,
+            return new RateCardRow(card.Id, card.Name, card.Description, card.Price, card.Coin, card.MaxBlocks, card.Kind, card.BotIds, card.ChannelId,
                 card.ChatId, channel?.Title ?? card.ChatTitle, channel?.Username ?? card.ChatUsername, poster,
                 channel?.HasPhoto ?? false, card.StaysHours, card.PinHours, card.Days, card.Joins, card.TextNeed,
                 card.TextLimit, card.MediaNeed, card.AllowPhoto, card.AllowVideo, card.LinkNeed,

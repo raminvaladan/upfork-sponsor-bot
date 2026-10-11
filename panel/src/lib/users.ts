@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import type { PayCoin } from "./ad-shop";
 import type { OrderStatus } from "./orders";
 
 export type UserFilter = "all" | "new" | "active" | "blocked" | "banned";
@@ -54,7 +55,7 @@ export interface UserProfile {
   content: { contentId: string; title: string; code: string | null; source: string | null; at: string; removed: boolean }[];
   channels: { channelId: string; title: string; username: string | null; at: string }[];
   campaigns: { campaignId: string; name: string; chatTitle: string; joinedAt: string; leftAt: string | null; via: string }[];
-  orders: { id: string; number: number; cardName: string; status: OrderStatus; total: number; paid: number; createdAt: string }[];
+  orders: { id: string; number: number; cardName: string; status: OrderStatus; total: number; paid: number; createdAt: string; coin: PayCoin }[];
   otherBots: { botId: string; username: string; firstSeenAt: string; blockedAt: string | null; bannedAt: string | null }[];
 }
 

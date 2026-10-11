@@ -5,7 +5,7 @@ import { LOCALE, digits, pageLang, type Lang } from "@/lib/i18n";
  * `lang` defaults to the page's; pass it where a component already knows it.
  */
 
-/** "just now", "4 min ago", "3 h ago", "2 days ago", then a date ("همین الان", "۴ دقیقه پیش"… in Persian). */
+/** "just now", "4 min ago", "3 h ago", "2 days ago", then a date ("همین الان", "4 دقیقه پیش"… in Persian). */
 export function relativeTime(value: string | Date | null | undefined, now = Date.now(), lang: Lang = pageLang()) {
   const fa = lang === "fa";
   if (!value) return fa ? "هرگز" : "never";
@@ -24,17 +24,17 @@ export function relativeTime(value: string | Date | null | undefined, now = Date
   return new Date(at).toLocaleDateString(LOCALE[lang], { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** 1,250 or ۱٬۲۵۰. */
+/** 1,250 or 1,250. */
 export function count(value: number, lang: Lang = pageLang()) {
   return value.toLocaleString(LOCALE[lang]);
 }
 
-/** A short date in the workspace's zone: "Oct 9, 2026" (۱۷ مهر ۱۴۰۵). */
+/** A short date in the workspace's zone: "Oct 9, 2026" (17 مهر 1405). */
 export function shortDate(value: string, timeZone: string, lang: Lang = pageLang()) {
   return new Intl.DateTimeFormat(LOCALE[lang], { timeZone, month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
-/** "3 bots"; Persian keeps the noun as it is after a number ("۳ ربات"), so `one` is the Persian word there. */
+/** "3 bots"; Persian keeps the noun as it is after a number ("3 ربات"), so `one` is the Persian word there. */
 export function plural(n: number, one: string, many = `${one}s`, lang: Lang = pageLang()) {
   return `${count(n, lang)} ${n === 1 || lang === "fa" ? one : many}`;
 }

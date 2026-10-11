@@ -133,7 +133,7 @@ const KIND_LABELS: Copy<Record<string, [one: string, many: string]>> = {
   },
 };
 
-/** "3 videos" (۳ ویدیو). */
+/** "3 videos" (3 ویدیو). */
 export function itemsLabel(kind: string, count: number, lang: Lang = pageLang()) {
   const [one, many] = KIND_LABELS[lang][kind] ?? KIND_LABELS[lang].mixed;
   return `${digits(lang, count)} ${count === 1 ? one : many}`;
@@ -169,7 +169,7 @@ export function clockDuration(seconds: number, lang: Lang = pageLang()) {
   return digits(lang, h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`);
 }
 
-/** "30 min", "1 h 30 min", "2 days" — compact, for badges ("۳۰ دقیقه", "۱ ساعت و ۳۰ دقیقه", "۲ روز"). */
+/** "30 min", "1 h 30 min", "2 days" — compact, for badges ("30 دقیقه", "1 ساعت و 30 دقیقه", "2 روز"). */
 export function shortDuration(seconds: number, lang: Lang = pageLang()) {
   const fa = lang === "fa";
   const h = Math.floor(seconds / 3600);

@@ -29,7 +29,7 @@ export interface CalendarSystem {
   /** Every day of a month in order, as Gregorian days. */
   days(view: MonthView): GDay[];
   shift(view: MonthView, step: number): MonthView;
-  /** "October 2026", "مهر ۱۴۰۵". */
+  /** "October 2026", "مهر 1405". */
   title(view: MonthView): string;
   /** The weekday letters across the grid's top, from the week's first day. */
   weekdays: string[];
@@ -115,7 +115,7 @@ const persian: CalendarSystem = {
     return days;
   },
   shift: (view, step) => shiftMonths(view, step, 12),
-  // "مهر ۱۴۰۵", the month first, as Persian calendars head their months.
+  // "مهر 1405", the month first, as Persian calendars head their months.
   title: (view) => {
     const first = new Date(persianMonthStart(view));
     const month = new Intl.DateTimeFormat("fa-IR", { month: "long", timeZone: "UTC" }).format(first);

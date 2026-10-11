@@ -34,17 +34,17 @@ export function greeting(timeZone: string, date = new Date(), lang: Lang = pageL
   return fa ? "شب بخیر" : "Good evening";
 }
 
-/** "14:30" (۱۴:۳۰). */
+/** "14:30" (14:30). */
 export function clock(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
   return new Intl.DateTimeFormat(lang === "fa" ? LOCALE.fa : "en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 }
 
-/** "Sunday, October 11" (یکشنبه ۱۹ مهر). */
+/** "Sunday, October 11" (یکشنبه 19 مهر). */
 export function longDate(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
   return new Intl.DateTimeFormat(LOCALE[lang], { timeZone, weekday: "long", month: "long", day: "numeric" }).format(date);
 }
 
-/** A calendar chip's weekday and day of the month in a zone: "Sun" and "11", or "یکشنبه" and "۱۹" (Persian calendar). */
+/** A calendar chip's weekday and day of the month in a zone: "Sun" and "11", or "یکشنبه" and "19" (Persian calendar). */
 export function chipDay(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
   if (lang === "en") {
     const { weekday, day } = partsIn(timeZone, date);
@@ -153,7 +153,7 @@ export function dateTime(value: string | Date, timeZone: string, lang: Lang = pa
   }).format(date);
 }
 
-/** "in 3 days", "in 5 h", "2 days ago": a moment relative to now, coarse ("۳ روز دیگر", "۲ روز پیش"). */
+/** "in 3 days", "in 5 h", "2 days ago": a moment relative to now, coarse ("3 روز دیگر", "2 روز پیش"). */
 export function fromNow(value: string | Date, now = Date.now(), lang: Lang = pageLang()) {
   const at = typeof value === "string" ? new Date(value).getTime() : value.getTime();
   const minutes = Math.round((at - now) / 60_000);

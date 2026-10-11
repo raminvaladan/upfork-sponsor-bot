@@ -48,7 +48,7 @@ const COPY: Words<{
     received: string;
     counted: (n: number) => string;
     allTime: string;
-    /** The server's month is the Gregorian one: in the Persian calendar, Persian names the day it began on ("از ۹ مهر"). */
+    /** The server's month is the Gregorian one: in the Persian calendar, Persian names the day it began on ("از 9 مهر"). */
     thisMonth: (since: string) => string;
     last30: (amount: string) => string;
     sinceFirst: string;
@@ -167,7 +167,7 @@ const COPY: Words<{
       counted: (n) => `${count(n, "fa")} پرداخت حساب شد`,
       allTime: "از ابتدا",
       thisMonth: (since) => (CALENDAR.fa === "persian" ? `از ${since}` : "این ماه"),
-      last30: (amount) => `${amount} USDT در ۳۰ روز گذشته`,
+      last30: (amount) => `${amount} USDT در 30 روز گذشته`,
       sinceFirst: "از ابتدای ماه میلادی",
       awaiting: "در انتظار پرداخت",
       owedOn: (n) => `هنوز روی ${count(n, "fa")} سفارش تأییدشده مانده`,
@@ -188,7 +188,7 @@ const COPY: Words<{
     settings: "تنظیمات",
     setUp: "راه‌اندازی پرداخت",
     dayByDay: "دریافتی، روز به روز",
-    last30Days: "۳۰ روز گذشته",
+    last30Days: "30 روز گذشته",
     noPayments: "هنوز پرداختی نیست",
     noPaymentsText: "USDT هر روز، وقتی تبلیغ‌دهنده‌ها پرداخت کنند، اینجا دیده می‌شود.",
     whereTheyPay: "محل پرداخت",

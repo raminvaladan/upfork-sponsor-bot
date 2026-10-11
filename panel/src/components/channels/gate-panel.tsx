@@ -31,7 +31,7 @@ function SettingRow({ title, hint, children }: { title: string; hint: React.Reac
   );
 }
 
-/** "Within 6 hours" (تا ۶ ساعت). */
+/** "Within 6 hours" (تا 6 ساعت). */
 const within = (hours: number, lang: Lang) =>
   lang === "fa" ? (hours === 1 ? "تا یک ساعت" : `تا ${digits("fa", hours)} ساعت`) : hours === 1 ? "Within an hour" : `Within ${hours} hours`;
 
@@ -94,7 +94,7 @@ const COPY: Copy<{
     all: "همه",
     whichOnes: "کدام‌ها",
     leaves: "وقتی کسی بیرون می‌رود",
-    leavesHint: "کسی که محتوا گرفته و کمی بعد از کانال قفل عضویت بیرون می‌رود. فایل‌ها تا ۴۷ ساعت پاک‌شدنی‌اند، که سقف تلگرام است.",
+    leavesHint: "کسی که محتوا گرفته و کمی بعد از کانال قفل عضویت بیرون می‌رود. فایل‌ها تا 47 ساعت پاک‌شدنی‌اند، که سقف تلگرام است.",
     nothing: "هیچ",
     remind: "یادآوری",
     removeFiles: "پاک کردن فایل‌ها",

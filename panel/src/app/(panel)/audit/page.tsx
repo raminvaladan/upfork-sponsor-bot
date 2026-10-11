@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { AuditView } from "@/components/team/audit-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Audit log" };
+export const generateMetadata = () => pageTitle("Audit log", "گزارش رویدادها");
 
 export default function Page() {
   return <AuditView />;

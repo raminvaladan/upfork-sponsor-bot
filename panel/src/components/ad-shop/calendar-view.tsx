@@ -200,12 +200,12 @@ const COPY: Copy<{
     lift: "برداشتن مسدودی",
     cardFirstToast: "اول یک تعرفه بسازید: هر جایگاه برای یک یا چند تعرفه است.",
     stats: {
-      open30: "آزاد، ۳۰ روز",
+      open30: "آزاد، 30 روز",
       openHint: "جاهایی که تبلیغ‌دهنده‌ها همین حالا می‌توانند رزرو کنند",
-      booked30: "رزروشده، ۳۰ روز",
+      booked30: "رزروشده، 30 روز",
       bookedOf: (percent, places) => `${digits("fa", `${percent}%`)} از ${count(places, "fa")} جا`,
       bookedHint: "نگه‌داشته، پرداخت‌شده یا رزروشده",
-      slots30: "جایگاه‌ها، ۳۰ روز",
+      slots30: "جایگاه‌ها، 30 روز",
       slotsFrom: (patterns) => `از ${count(patterns, "fa")} الگوی هفتگی و جایگاه‌های خودتان`,
       slotsHint: "زمان‌هایی که تبلیغ می‌تواند شروع شود",
       window: "بازهٔ رزرو",
@@ -213,8 +213,8 @@ const COPY: Copy<{
       closes: (lead, max) => `${digits("fa", lead)} ساعت پیش از زمان بسته می‌شود · ${max === null ? "هر تعداد" : `تا ${digits("fa", max)}`} در هر سفارش`,
       windowHint: "تا چند روز جلوتر رزرو می‌شود",
     },
-    openNext30: (n) => `${count(n, "fa")} جای آزاد در ۳۰ روز آینده`,
-    nothingOpen: "در ۳۰ روز آینده جای آزادی نیست",
+    openNext30: (n) => `${count(n, "fa")} جای آزاد در 30 روز آینده`,
+    nothingOpen: "در 30 روز آینده جای آزادی نیست",
     title: "تقویم",
     description: "زمان‌هایی که تبلیغ می‌تواند اجرا شود. الگوهای هفتگی آن را تا مرز رزرو پر می‌کنند؛ جایگاه‌های خودتان را اضافه کنید، روزهایی را مسدود کنید، و هر رزرو را با وضعیتش ببینید.",
     rules: "قوانین رزرو",
@@ -352,7 +352,7 @@ function Blocks({ blocks, timeZone, onOpen }: { blocks: BlockRow[]; timeZone: st
   );
 }
 
-/** "Oct 12 – 14", "Oct 12, 14:00–18:00" ("۲۰ تا ۲۲ مهر"). */
+/** "Oct 12 – 14", "Oct 12, 14:00–18:00" ("20 تا 22 مهر"). */
 function blockSpan(block: BlockRow, timeZone: string, lang: Lang) {
   const a = dayOf(block.startsAt, timeZone);
   const end = new Date(new Date(block.endsAt).getTime() - 1);

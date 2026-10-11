@@ -1,4 +1,7 @@
+"use client";
+
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Button } from "@/components/ui/button";
 import { Corners } from "@/components/ui/marks";
 
@@ -39,11 +42,14 @@ export function Panel({
 }
 
 export function SaveFooter({ dirty, saving, onSave, note }: { dirty: boolean; saving: boolean; onSave: () => void; note?: string }) {
+  const fa = useLang() === "fa";
   return (
     <>
-      <span className="text-[12.5px] text-muted-foreground">{note ?? (dirty ? "You have unsaved changes." : "Everything is saved.")}</span>
+      <span className="text-[12.5px] text-muted-foreground">
+        {note ?? (dirty ? (fa ? "تغییرهای ذخیره‌نشده دارید." : "You have unsaved changes.") : fa ? "همه‌چیز ذخیره شده است." : "Everything is saved.")}
+      </span>
       <Button size="sm" onClick={onSave} disabled={!dirty} loading={saving}>
-        Save changes
+        {fa ? "ذخیرهٔ تغییرها" : "Save changes"}
       </Button>
     </>
   );

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { pageLang, type Lang } from "./i18n";
 import { meKey } from "./session";
 
 export interface PanelSession {
@@ -53,9 +54,10 @@ export function useTwoStepRefresh() {
   };
 }
 
-/** "Chrome on Windows" from a user agent: enough to recognise a device, nothing more. */
-export function deviceName(userAgent: string | null) {
-  if (!userAgent) return "Unknown device";
+/** "Chrome on Windows" (Chrome روی Windows) from a user agent: enough to recognise a device, nothing more. */
+export function deviceName(userAgent: string | null, lang: Lang = pageLang()) {
+  const fa = lang === "fa";
+  if (!userAgent) return fa ? "دستگاه ناشناس" : "Unknown device";
   const ua = userAgent;
   const browser = /Edg\//.test(ua)
     ? "Edge"
@@ -68,8 +70,12 @@ export function deviceName(userAgent: string | null) {
           : /Safari\//.test(ua)
             ? "Safari"
             : /curl|HttpClient|python|okhttp/i.test(ua)
-              ? "A script"
-              : "A browser";
+              ? fa
+                ? "یک اسکریپت"
+                : "A script"
+              : fa
+                ? "یک مرورگر"
+                : "A browser";
   const system = /iPhone|iPad/.test(ua)
     ? "iOS"
     : /Android/.test(ua)
@@ -81,5 +87,5 @@ export function deviceName(userAgent: string | null) {
           : /Linux/.test(ua)
             ? "Linux"
             : null;
-  return system ? `${browser} on ${system}` : browser;
+  return system ? `${browser} ${fa ? "روی" : "on"} ${system}` : browser;
 }

@@ -214,7 +214,7 @@ export function viaLabel(via: string, lang: Lang = pageLang()) {
   return VIA_LABELS[lang][via] ?? via;
 }
 
-/** "120 USDT", "4,500,000 IRT" (۴٬۵۰۰٬۰۰۰ تومان on a Persian page). */
+/** "120 USDT", "4,500,000 IRT" (4,500,000 تومان on a Persian page). */
 export function money(amount: number, currency: string, lang: Lang = pageLang()) {
   const digits = currency === "IRT" ? 0 : amount % 1 === 0 ? 0 : 2;
   const unit = lang === "fa" && currency === "IRT" ? "تومان" : currency;

@@ -298,28 +298,6 @@ html:lang(fa) .font-display {
   line-height: 1.25;
 }
 
-/*
- * Beside Persian digits the "·" the panel puts between words looks exactly like a Persian zero ("۲۰۲۶ · ۳۰" reads
- * "۲۰۲۶ ۰ ۳۰"). Persian pages draw it as Geist's own bullet instead, from a one-glyph font that covers nothing else
- * (scripts/separator-font.py). These are the @theme stacks above with it in front; keep them in step.
- */
-@font-face {
-  font-family: "Separator FA";
-  src: url("./fonts/separator-fa.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: block;
-  unicode-range: U+00B7;
-}
-html:lang(fa) :is(body, .font-sans) {
-  font-family: "Separator FA", "Geist Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-html:lang(fa) .font-mono {
-  font-family: "Separator FA", "Geist Mono Variable", "Vazirmatn Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-}
-html:lang(fa) .font-display {
-  font-family: "Separator FA", "Newsreader Variable", "Vazirmatn Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
-}
-
 /* Arrows and chevrons that point onward (next, continue, open, back, sign out) point the other way right to left, but
    not inside a part kept left to right (a chat preview). Attributes, not :dir(rtl): the CSS build turns :dir() into a
    list of right-to-left languages, which can't see a dir="ltr" part. */

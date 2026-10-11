@@ -175,7 +175,7 @@ export function daysBetween(from: string, to: string) {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000) + 1;
 }
 
-/** "Oct 9", "Oct 9, 2026" (۹ اکتبر ۲۰۲۶). */
+/** "Oct 9", "Oct 9, 2026" (9 اکتبر 2026). */
 export function dayLabel(day: string, withYear = false, lang: Lang = pageLang()) {
   const { year, month, day: d } = parseDay(day);
   return new Date(Date.UTC(year, month - 1, d)).toLocaleDateString(LOCALE[lang], {
@@ -186,7 +186,7 @@ export function dayLabel(day: string, withYear = false, lang: Lang = pageLang())
   });
 }
 
-/** "Sep 10 – Oct 9, 2026", or "Oct 9, 2026" for one day ("۱۰ سپتامبر تا ۹ اکتبر ۲۰۲۶"). */
+/** "Sep 10 – Oct 9, 2026", or "Oct 9, 2026" for one day ("10 سپتامبر تا 9 اکتبر 2026"). */
 export function rangeLabel({ from, to }: StatsRange, lang: Lang = pageLang()) {
   if (from === to) return dayLabel(from, true, lang);
   const sameYear = from.slice(0, 4) === to.slice(0, 4);
@@ -210,13 +210,13 @@ const PRESET_LABELS: Copy<Record<Preset, string>> = {
   },
   fa: {
     today: "امروز",
-    "7d": "۷ روز گذشته",
-    "30d": "۳۰ روز گذشته",
-    "90d": "۹۰ روز گذشته",
+    "7d": "7 روز گذشته",
+    "30d": "30 روز گذشته",
+    "90d": "90 روز گذشته",
     month: "این ماه",
     "last-month": "ماه گذشته",
     year: "امسال",
-    "12m": "۱۲ ماه گذشته",
+    "12m": "12 ماه گذشته",
   },
 };
 
@@ -257,7 +257,7 @@ export function presetOf(range: StatsRange, today: string): Preset | null {
   }) ?? null;
 }
 
-/** "+12%", "−8%", "new" or "same" against the range before (Persian: "۱۲٪", "جدید", "بدون تغییر"). */
+/** "+12%", "−8%", "new" or "same" against the range before (Persian: "12%", "جدید", "بدون تغییر"). */
 export function change(now: number, before: number, lang: Lang = pageLang()): { value: string; direction: "up" | "down" | "flat" } | undefined {
   if (now === 0 && before === 0) return undefined;
   if (before === 0) return { value: lang === "fa" ? "جدید" : "new", direction: "up" };

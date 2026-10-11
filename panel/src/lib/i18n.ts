@@ -46,14 +46,27 @@ export function inLang(lang: Lang) {
 }
 
 /**
- * The calendar each language shows its dates and month grids in. Persian shows Gregorian dates too, in Persian digits
- * and month names ("۱۱ اکتبر ۲۰۲۶"; Ramin's call, 2026-10-11), with weeks from Saturday. Set fa to "persian" for the
- * Solar Hijri calendar ("۱۹ مهر ۱۴۰۵") instead; everything follows (LOCALE, lib/calendar-system.ts, lib/calendar.ts).
+ * The calendar each language shows its dates and month grids in. Persian shows Gregorian dates too, with Persian month
+ * names ("11 اکتبر 2026"; Ramin's call, 2026-10-11), and weeks from Saturday. Set fa to "persian" for the Solar Hijri
+ * calendar ("19 مهر 1405") instead; everything follows (LOCALE, lib/calendar-system.ts, lib/calendar.ts).
  */
 export const CALENDAR: Record<Lang, "gregory" | "persian"> = { en: "gregory", fa: "gregory" };
 
-/** The locale each language formats numbers and dates in: Persian digits for Persian, in its calendar. */
-export const LOCALE: Record<Lang, string> = { en: "en-US", fa: CALENDAR.fa === "persian" ? "fa-IR" : "fa-IR-u-ca-gregory" };
+/**
+ * The digits each language writes numbers in. Persian pages keep Western digits (0–9) among Persian words: Persian
+ * ones broke the panel's rhythm and alignment (Ramin's call, 2026-10-11). Set fa to "arabext" for Persian digits
+ * (0–9) everywhere: LOCALE and `digits()` follow.
+ */
+export const NUMERALS: Record<Lang, "latn" | "arabext"> = { en: "latn", fa: "latn" };
+
+/** The locale each language formats numbers and dates in: its calendar and its digits. */
+export const LOCALE: Record<Lang, string> = {
+  en: "en-US",
+  fa: (() => {
+    const keys = [CALENDAR.fa === "persian" ? "" : "ca-gregory", NUMERALS.fa === "latn" ? "nu-latn" : ""].filter(Boolean);
+    return keys.length ? `fa-IR-u-${keys.join("-")}` : "fa-IR";
+  })(),
+};
 
 /** Western digits in Persian ones, for numbers written into Persian copy ("12.5%" → "۱۲٫۵٪"). */
 export function persianDigits(text: string): string {
@@ -76,9 +89,9 @@ export function rtl(text: string): string {
   return `${String.fromCharCode(0x2067)}${text}${String.fromCharCode(0x2069)}`;
 }
 
-/** A number written into copy, in the language's digits. */
+/** A number written into copy, in the language's digits (NUMERALS): as it is, unless Persian pages use Persian ones. */
 export function digits(lang: Lang, text: string | number): string {
-  return lang === "fa" ? persianDigits(String(text)) : String(text);
+  return NUMERALS[lang] === "arabext" ? persianDigits(String(text)) : String(text);
 }
 
 /**

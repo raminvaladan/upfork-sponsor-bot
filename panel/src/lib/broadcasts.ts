@@ -182,7 +182,7 @@ export function isEveryone(segment: Segment) {
   );
 }
 
-/** The segment in a few words: "Everyone", or its filters ("همه"، "در ۷ روز گذشته آمده‌اند"…). */
+/** The segment in a few words: "Everyone", or its filters ("همه"، "در 7 روز گذشته آمده‌اند"…). */
 export function segmentLine(segment: Segment, contentTitles: Record<string, string> = {}, lang: Lang = pageLang()) {
   const parts: string[] = [];
   const n = (value: number) => digits(lang, value);

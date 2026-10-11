@@ -14,7 +14,7 @@ export interface DayValue {
   count: number;
 }
 
-/** A day's label: "Oct 9", or "۱۷ مهر" kept in Persian order on the left-to-right axis. */
+/** A day's label: "Oct 9", or "17 مهر" kept in Persian order on the left-to-right axis. */
 function label(day: string, lang: Lang) {
   const [y, m, d] = day.split("-").map(Number);
   const text = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(LOCALE[lang], { month: "short", day: "numeric", timeZone: "UTC" });

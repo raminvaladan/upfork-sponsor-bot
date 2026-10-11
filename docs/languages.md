@@ -15,8 +15,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Done 2026-10-11 |
 | 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Done 2026-10-11 |
 | 6     | Statistics (its range picker on the page's calendar), users, broadcasts, channel posts | Done 2026-10-11 |
-| 7     | Team, the audit log, the rest of Settings, the UI kit                                  | Next            |
-| 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) |  |
+| 7     | Team, the audit log, the rest of Settings, the UI kit                                  | Done 2026-10-11 |
+| 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) | Next |
 | 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    |                 |
 
 Each phase: translate its pages, check them in both languages at desktop and phone width (headless Chrome), run
@@ -36,11 +36,13 @@ Each phase: translate its pages, check them in both languages at desktop and pho
   Persian string fails the build; `t("…", "…")` pairs (`inLang`) for lists. Sentences with numbers are functions
   (`(n) => …`), since Persian puts the words around a number differently and keeps nouns singular after it.
 - **Numbers and dates** follow the page: `lib/format.ts` and `lib/time.ts` take an optional `lang` (default
-  `pageLang()`, what `<html lang>` says): Persian digits and month names, "۳ ساعت پیش". **Dates are Gregorian in
-  both languages** ("۱۱ اکتبر ۲۰۲۶"; Ramin's call, 2026-10-11): `CALENDAR.fa = "gregory"` in lib/i18n.ts, so `LOCALE.fa`
-  is `fa-IR-u-ca-gregory`. Setting it to `"persian"` brings back the Solar Hijri calendar (مهر ۱۴۰۵) everywhere: the
-  code for it stays and was checked in phases 1 and 4. Parsing (`partsIn`, `wallClock`) always stays in English.
-  `usdt`, `usdtExact` and `money` follow the page too (IRT shows as تومان).
+  `pageLang()`, what `<html lang>` says): Persian month names and words, "3 ساعت پیش". **Digits are Western (0–9) in
+  both languages** (Ramin's call, 2026-10-11: Persian digits broke the panel's rhythm and alignment): `NUMERALS.fa =
+  "latn"` in lib/i18n.ts; `"arabext"` brings Persian digits (۰–۹) back everywhere, `digits()` and `LOCALE` follow.
+  **Dates are Gregorian in both languages** ("11 اکتبر 2026"; Ramin's call, 2026-10-11): `CALENDAR.fa = "gregory"`, so
+  `LOCALE.fa` is `fa-IR-u-ca-gregory-nu-latn`. Setting it to `"persian"` brings back the Solar Hijri calendar
+  (مهر 1405) everywhere: the code for it stays and was checked in phases 1 and 4. Parsing (`partsIn`, `wallClock`)
+  always stays in English. `usdt`, `usdtExact` and `money` follow the page too (IRT shows as تومان).
 - **Month grids**: `lib/calendar-system.ts` gives every month grid its calendar (the date pickers, the ad shop's
   calendar since phase 4, the statistics range picker since phase 6): Monday first in English, Saturday first and
   right to left in Persian, in the language's calendar (with `"persian"`, the browser's own `persian` calendar data,
@@ -108,8 +110,8 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Counted / turned down (a payment) | حساب شد / پذیرفته نشد | Checking (on TRON)         | در حال استعلام          |
 | TRON mainnet / Nile testnet  | شبکهٔ اصلی TRON / شبکهٔ آزمایشی Nile | Advertiser        | تبلیغ‌دهنده             |
 
-- **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
-  addresses, hashes, ports and @usernames keep Western digits.
+- **Numbers** are Western digits in Persian copy too (`count`, `digits`, `NUMERALS`): 12 ربات، 70 USDT. Write them
+  as 0–9 in a `fa` string, never ۰–۹. (Phases 1 to 6 used Persian digits; phase 7 turned every one of them.)
 - **Tone**: plain and direct, the polite "شما" without stiffness, like the English.
 - **Not translated**: what people type (bot names, workspace names, bot texts, content titles), Telegram's own words.
 - **What people type keeps its own direction**: an English card name or description on a Persian page goes in a
@@ -230,11 +232,9 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 - **Busy hours** keep the hours running left to right (like the Overview's day), with the rows in the week's order
   (Saturday first in Persian); the values still come Monday first from the server. A person's 30-day strip runs left
   to right too, today on the right.
-- **"·" on Persian pages**: beside Persian digits the middle dot the panel puts between words looks exactly like a
-  Persian zero ("۲۰۲۶ · ۳۰" read "۲۰۲۶ ۰ ۳۰"). Persian pages now draw it as Geist's own bullet "•", from a one-glyph
-  font (`panel/src/app/fonts/separator-fa.woff2`, 988 bytes, built by `scripts/separator-font.py`) put first in the
-  three font stacks under `html:lang(fa)` in globals.css. Nothing else changes, English pages never load it, and it
-  fixes every page from phase 1 on at once.
+- **"·" on Persian pages**: beside Persian digits the middle dot the panel puts between words looked exactly like a
+  Persian zero ("۲۰۲۶ · ۳۰" read "۲۰۲۶ ۰ ۳۰"), so phase 6 drew it as a bullet from a one-glyph font. Phase 7 went to
+  Western digits, which can't be mistaken for it, and took the font out again: "·" is "·" in both languages.
 - **Ban and block are different words now**: blocking the bot (what a person does in Telegram) is «مسدود», as
   Telegram says it; banning (what you do) is «محروم». Phase 2's "Banned" bot text is now named «محروم».
 - `lib/broadcasts.ts`: `broadcastStatusLabel`, `mediaLabel`, `segmentLine(segment, titles, lang)` (its Persian parts
@@ -246,9 +246,26 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 - Fixed on the way: the language codes' placeholder ("en, fa, ru…") and button links keep left to right; a person's
   @username, bot names and ids read left to right inside Persian rows.
 
+## Phase 7: done (2026-10-11)
+
+- **Western digits on Persian pages** (Ramin's call): `NUMERALS` in lib/i18n.ts (`digits()` passes numbers through,
+  `LOCALE.fa` asks Intl for `nu-latn`), and every Persian digit written into the code (۰–۹, ٬ ٫ ٪) turned to 0–9 , . %
+  in 33 files; only `persianDigits` itself keeps them. Checked: no Persian digit left on the Overview, Statistics,
+  Calendar or Orders in Persian. Bidi needs nothing new: Western digits after Persian letters behave like Persian ones,
+  and "#1003", "12%" now hold together on their own. The phase 6 separator font is gone (see phase 6).
+- Team (members, open invites, the invite, change and confirm dialogs), the audit log, and the rest of Settings
+  (workspace, account, password, two-step sign-in with its dialogs and recovery codes, sessions, backups, the save
+  footer), in both languages; Team and Audit log titles. `deviceName(userAgent, lang)` ("Chrome روی Windows").
+- The audit log keeps the server's own words as they are, left to right: action codes (`auth.sign-in`), details and
+  addresses are what the log is searched and exported by.
+- The UI kit (a development page the release doesn't build) shows its samples in the page's language, so every part can
+  be checked right to left.
+- E-mail addresses, keys, codes and IP addresses read left to right inside Persian rows; recovery codes, the
+  authenticator key and code fields are left to right. The downloaded recovery codes file is in the page's language.
+
 ## Questions for Ramin
 
-1. ~~**Dates**~~: answered 2026-10-11: Gregorian, in Persian digits and month names (phase 6).
+1. ~~**Dates**~~: answered 2026-10-11: Gregorian, with Persian month names (phase 6), and Western digits (phase 7).
 2. **The bot's own texts** (what visitors and advertisers read in Telegram): today English defaults, each editable per
    bot. Phase 8 could add Persian defaults (picked per bot when it's connected). Wanted?
 3. **The default language** for someone who hasn't chosen: their browser's (as built), or always English, or always

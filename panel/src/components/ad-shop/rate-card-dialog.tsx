@@ -225,7 +225,7 @@ const COPY: Copy<{
     theCard: "تعرفه",
     name: "نام",
     namePlaceholder: {
-      channelPost: `پست در ${ltr("@yourchannel")}، ۲۴ ساعت`,
+      channelPost: `پست در ${ltr("@yourchannel")}، 24 ساعت`,
       gateSponsorship: "اسپانسر قفل عضویت، یک هفته",
       broadcast: "پیام به همهٔ کاربران",
     },
@@ -277,7 +277,7 @@ const COPY: Copy<{
     text: "متن",
     upTo: "تا",
     characters: "کاراکتر",
-    withPicture: "(با تصویر حداکثر ۱٬۰۲۴)",
+    withPicture: "(با تصویر حداکثر 1,024)",
     photoOrVideo: "عکس یا ویدیو",
     photos: "عکس",
     videos: "ویدیو",

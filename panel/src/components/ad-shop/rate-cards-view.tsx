@@ -185,9 +185,9 @@ const COPY: Copy<{
       prices: "قیمت‌ها",
       upTo: (price) => `تا ${price}`,
       cheapest: "ارزان‌ترین تعرفه",
-      open30: "آزاد، ۳۰ روز",
+      open30: "آزاد، 30 روز",
       openHint: "جاهایی که تبلیغ‌دهنده‌ها می‌توانند رزرو کنند",
-      booked30: "رزروشده، ۳۰ روز",
+      booked30: "رزروشده، 30 روز",
       bookedOf: (percent, places) => `${digits("fa", `${percent}%`)} از ${count(places, "fa")} جا`,
       bookedHint: "جاهای نگه‌داشته یا پرداخت‌شده",
     },
@@ -272,7 +272,7 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
         <div className="mt-4 flex items-baseline gap-2">
           <span className="font-display tabular text-[46px] leading-none font-medium">
             {count(Number(whole), lang)}
-            {cents !== "00" && <span className="text-[24px] text-muted-foreground">{lang === "fa" ? `٫${digits(lang, cents)}` : `.${cents}`}</span>}
+            {cents !== "00" && <span className="text-[24px] text-muted-foreground">{lang === "fa" ? `.${digits(lang, cents)}` : `.${cents}`}</span>}
           </span>
           <span className="font-mono text-[12px] text-muted-foreground">USDT</span>
         </div>

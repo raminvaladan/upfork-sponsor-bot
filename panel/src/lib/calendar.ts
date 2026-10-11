@@ -111,7 +111,7 @@ export function sameMonth(a: MonthView, b: MonthView) {
   return a.year === b.year && a.month === b.month;
 }
 
-/** "October 2026", "مهر ۱۴۰۵". */
+/** "October 2026", "مهر 1405". */
 export function monthTitle(view: MonthView, lang: Lang = pageLang()) {
   return calendarFor(lang).title(view);
 }
@@ -149,12 +149,12 @@ export function dayStart(d: Day, timeZone: string) {
   return at(d, 0, timeZone);
 }
 
-/** "10:00" (۱۰:۰۰). */
+/** "10:00" (10:00). */
 export function clockLabel(minutes: number, lang: Lang = pageLang()) {
   return digits(lang, `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`);
 }
 
-/** Times of day in order, joined: "10:00, 14:00, 21:00" (۱۰:۰۰، ۱۴:۰۰، ۲۱:۰۰). */
+/** Times of day in order, joined: "10:00, 14:00, 21:00" (10:00، 14:00، 21:00). */
 export function clockList(times: number[], lang: Lang = pageLang()) {
   return [...times].sort((a, b) => a - b).map((t) => clockLabel(t, lang)).join(lang === "fa" ? "، " : ", ");
 }
@@ -172,19 +172,19 @@ export function formatDay(d: Day, options: Intl.DateTimeFormatOptions, lang: Lan
   return new Date(utc(d)).toLocaleDateString(LOCALE[lang], { ...options, timeZone: "UTC" });
 }
 
-/** "Mon, Oct 12" (یکشنبه ۱۹ مهر). */
+/** "Mon, Oct 12" (یکشنبه 19 مهر). */
 export function dayLabel(d: Day, lang: Lang = pageLang()) {
   return lang === "fa" ? formatDay(d, { weekday: "long", month: "long", day: "numeric" }, lang) : formatDay(d, { weekday: "short", month: "short", day: "numeric" }, lang);
 }
 
-/** A day's day, month and year in the language's calendar, as printed: "19", "مهر", "۱۴۰۵". */
+/** A day's day, month and year in the language's calendar, as printed: "19", "مهر", "1405". */
 function partsOf(d: Day, lang: Lang) {
   const parts = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).formatToParts(new Date(utc(d)));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return { day: get("day"), month: get("month"), year: get("year") };
 }
 
-/** "Oct 12 – 18", "Oct 26 – Nov 1", "Dec 28, 2026 – Jan 3, 2027" ("۱۹ تا ۲۵ مهر", "۲۸ مهر تا ۴ آبان"). */
+/** "Oct 12 – 18", "Oct 26 – Nov 1", "Dec 28, 2026 – Jan 3, 2027" ("19 تا 25 مهر", "28 مهر تا 4 آبان"). */
 export function rangeLabel(a: Day, b: Day, lang: Lang = pageLang()) {
   if (lang === "fa") {
     const x = partsOf(a, lang);

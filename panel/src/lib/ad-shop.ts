@@ -302,7 +302,7 @@ export const stateFills: Record<BookingState, string> = {
 
 export const stateOrder: BookingState[] = ["review", "payment", "paid", "reserved"];
 
-/** "6 h", "24 h", "2 days" (۶ ساعت، ۲ روز). */
+/** "6 h", "24 h", "2 days" (6 ساعت، 2 روز). */
 export function hours(h: number, lang: Lang = pageLang()) {
   if (lang === "fa") return digits(lang, h >= 48 && h % 24 === 0 ? `${h / 24} روز` : `${h} ساعت`);
   if (h >= 48 && h % 24 === 0) return `${h / 24} days`;

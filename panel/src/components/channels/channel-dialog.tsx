@@ -137,10 +137,10 @@ const COPY: Words<{
     type: (type) => (type === "channel" ? "کانال" : type === "supergroup" || type === "group" ? "گروه" : type),
     telegram: (detail) => `تلگرام: ${detail}`,
     joinedThrough: "عضو از راه قفل عضویت",
-    in7: "در ۷ روز",
+    in7: "در 7 روز",
     breakdown: (today, total) => `${today} امروز · ${total} در کل`,
     conversion: (percent, asked) => ` · ${percent} از ${asked} درخواست`,
-    last14: "۱۴ روز اخیر",
+    last14: "14 روز اخیر",
     botThere: (username) => `${ltr(`@${username}`)} آنجا`,
     rights: {
       admin: ["ادمین", "برای دیدن اینکه چه کسی عضو شده لازم است."],

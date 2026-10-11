@@ -21,7 +21,7 @@ import { Combobox } from "@/components/ui/select";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { useBots } from "@/lib/bots";
 import { useMounted } from "@/lib/hooks";
-import { LANG_NAME, LANGS, type Copy, type Lang } from "@/lib/i18n";
+import { LANG_NAME, LANGS, ltr, type Copy, type Lang } from "@/lib/i18n";
 import { meKey, roleDescription, roleLabel, useMe, type Me, type Workspace } from "@/lib/session";
 import { clock, zoneOptions } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -62,7 +62,7 @@ const APPEARANCE: Copy<{
     system: "System",
     themeOf: (name) => `${name} theme`,
     language: "Language",
-    languageHint: "The panel's language in this browser. Persian reads right to left, with Persian digits.",
+    languageHint: "The panel's language in this browser. Persian reads right to left.",
   },
   fa: {
     title: "ظاهر و زبان",
@@ -76,7 +76,123 @@ const APPEARANCE: Copy<{
     system: "مطابق سیستم",
     themeOf: (name) => `پوستهٔ ${name}`,
     language: "زبان",
-    languageHint: "زبان پنل در این مرورگر. فارسی راست‌به‌چپ است، با اعداد فارسی.",
+    languageHint: "زبان پنل در این مرورگر. فارسی راست‌به‌چپ است.",
+  },
+};
+
+const SETTINGS: Copy<{
+  page: { title: string; description: string };
+  workspace: {
+    saved: string;
+    title: string;
+    description: string;
+    onlyAdmins: string;
+    name: string;
+    nameHint: string;
+    zone: string;
+    zoneHint: string;
+    searchZones: string;
+    itsNow: (clock: React.ReactNode) => React.ReactNode;
+  };
+  account: {
+    saved: string;
+    title: string;
+    description: string;
+    name: string;
+    email: string;
+    emailHint: string;
+    current: string;
+    currentHint: string;
+    role: string;
+    roleHint: string;
+    onlyIn: (bots: string) => string;
+    onlyInCount: (n: number) => string;
+  };
+  password: {
+    changed: string;
+    othersOut: string;
+    title: string;
+    description: string;
+    current: string;
+    next: string;
+    nextHint: string;
+  };
+}> = {
+  en: {
+    page: { title: "Settings", description: "Your workspace, your account and its security, and how the panel looks." },
+    workspace: {
+      saved: "Workspace saved",
+      title: "Workspace",
+      description: "The name of this install and the clock it runs on.",
+      onlyAdmins: "Only owners and admins can change the workspace.",
+      name: "Name",
+      nameHint: "Shown in the sidebar, on sponsor reports and in the ad shop.",
+      zone: "Time zone",
+      zoneHint: "Calendars, schedules, statistics and the bot's messages all use this zone.",
+      searchZones: "Search cities or offsets…",
+      itsNow: (clock) => <>It’s {clock} there now.</>,
+    },
+    account: {
+      saved: "Account saved",
+      title: "Account",
+      description: "How you appear in the panel and the address you sign in with.",
+      name: "Your name",
+      email: "E-mail",
+      emailHint: "You sign in with this address.",
+      current: "Current password",
+      currentHint: "Changing your sign-in address needs your password.",
+      role: "Role",
+      roleHint: "What you can do in this workspace. The owner changes it on the Team page.",
+      onlyIn: (bots) => `in ${bots} only`,
+      onlyInCount: (n) => `in ${n} bots only`,
+    },
+    password: {
+      changed: "Password changed",
+      othersOut: "Every other session was signed out.",
+      title: "Password",
+      description: "Changing it signs you out everywhere else.",
+      current: "Current password",
+      next: "New password",
+      nextHint: "At least 10 characters. A few words in a row work well.",
+    },
+  },
+  fa: {
+    page: { title: "تنظیمات", description: "فضای کاری، حساب و امنیتش، و ظاهر پنل." },
+    workspace: {
+      saved: "فضای کاری ذخیره شد",
+      title: "فضای کاری",
+      description: "نام این نصب و ساعتی که با آن کار می‌کند.",
+      onlyAdmins: "فقط مالک‌ها و مدیرها می‌توانند فضای کاری را تغییر دهند.",
+      name: "نام",
+      nameHint: "در نوار کناری، گزارش‌های اسپانسر و فروشگاه تبلیغات دیده می‌شود.",
+      zone: "منطقهٔ زمانی",
+      zoneHint: "تقویم‌ها، زمان‌بندی‌ها، آمار و پیام‌های ربات همه با این منطقه کار می‌کنند.",
+      searchZones: "جستجوی شهر یا اختلاف ساعت…",
+      itsNow: (clock) => <>الان آنجا ساعت {clock} است.</>,
+    },
+    account: {
+      saved: "حساب ذخیره شد",
+      title: "حساب",
+      description: "نامی که در پنل با آن دیده می‌شوید و آدرسی که با آن وارد می‌شوید.",
+      name: "نام شما",
+      email: "ایمیل",
+      emailHint: "با این آدرس وارد می‌شوید.",
+      current: "رمز عبور فعلی",
+      currentHint: "تغییر آدرس ورود به رمز عبورتان نیاز دارد.",
+      role: "نقش",
+      roleHint: "کارهایی که در این فضای کاری می‌توانید بکنید. مالک آن را در صفحهٔ تیم تغییر می‌دهد.",
+      onlyIn: (bots) => `فقط در ${bots}`,
+      onlyInCount: (n) => `فقط در ${n} ربات`,
+    },
+    password: {
+      changed: "رمز عبور تغییر کرد",
+      othersOut: "همهٔ نشست‌های دیگر خارج شدند.",
+      title: "رمز عبور",
+      description: "تغییرش شما را از همه‌جای دیگر خارج می‌کند.",
+      current: "رمز عبور فعلی",
+      next: "رمز عبور تازه",
+      nextHint: "دست‌کم 10 کاراکتر. چند کلمه پشت سر هم خوب کار می‌کند.",
+    },
   },
 };
 
@@ -87,6 +203,8 @@ function fieldsOf(error: unknown) {
 }
 
 function WorkspaceSettings({ me }: { me: Me }) {
+  const lang = useLang();
+  const t = SETTINGS[lang].workspace;
   const client = useQueryClient();
   const canEdit = me.user.can.everything;
   const [name, setName] = React.useState(me.workspace.name);
@@ -96,7 +214,7 @@ function WorkspaceSettings({ me }: { me: Me }) {
     mutationFn: () => api<Workspace>("/workspace", { method: "PUT", body: { name, timeZone } }),
     onSuccess: (workspace) => {
       client.setQueryData<Me | null>(meKey, (old) => (old ? { ...old, workspace } : old));
-      toast.success("Workspace saved");
+      toast.success(t.saved);
     },
     onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
   });
@@ -106,40 +224,40 @@ function WorkspaceSettings({ me }: { me: Me }) {
   return (
     <Panel
       id="workspace"
-      title="Workspace"
-      description="The name of this install and the clock it runs on."
+      title={t.title}
+      description={t.description}
       footer={
         canEdit ? (
           <SaveFooter dirty={dirty} saving={save.isPending} onSave={() => save.mutate()} />
         ) : (
-          <span className="text-[12.5px] text-muted-foreground">Only owners and admins can change the workspace.</span>
+          <span className="text-[12.5px] text-muted-foreground">{t.onlyAdmins}</span>
         )
       }
     >
-      <FieldRow label="Name" description="Shown in the sidebar, on sponsor reports and in the ad shop." error={errors.name}>
+      <FieldRow label={t.name} description={t.nameHint} error={errors.name}>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} disabled={!canEdit} />
       </FieldRow>
       <FieldRow
-        label="Time zone"
-        description="Calendars, schedules, statistics and the bot's messages all use this zone."
+        label={t.zone}
+        description={t.zoneHint}
         error={errors.timeZone}
       >
         <Combobox
           value={timeZone}
           onValueChange={setTimeZone}
           options={zones}
-          searchPlaceholder="Search cities or offsets…"
+          searchPlaceholder={t.searchZones}
           disabled={!canEdit}
         />
-        <p className="text-[12.5px] text-muted-foreground">
-          It’s <span className="font-mono text-foreground">{clock(timeZone)}</span> there now.
-        </p>
+        <p className="text-[12.5px] text-muted-foreground">{t.itsNow(<span className="font-mono text-foreground">{clock(timeZone, undefined, lang)}</span>)}</p>
       </FieldRow>
     </Panel>
   );
 }
 
 function AccountSettings({ me }: { me: Me }) {
+  const lang = useLang();
+  const t = SETTINGS[lang].account;
   const client = useQueryClient();
   const { data: list } = useBots();
   const limitedTo = (list?.bots ?? []).filter((b) => me.user.bots.includes(b.id));
@@ -156,7 +274,7 @@ function AccountSettings({ me }: { me: Me }) {
     onSuccess: (next) => {
       client.setQueryData(meKey, next);
       setCurrentPassword("");
-      toast.success("Account saved");
+      toast.success(t.saved);
     },
     onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
   });
@@ -166,14 +284,14 @@ function AccountSettings({ me }: { me: Me }) {
   return (
     <Panel
       id="account"
-      title="Account"
-      description="How you appear in the panel and the address you sign in with."
+      title={t.title}
+      description={t.description}
       footer={<SaveFooter dirty={dirty} saving={save.isPending} onSave={() => save.mutate()} />}
     >
-      <FieldRow label="Your name" error={errors.name}>
+      <FieldRow label={t.name} error={errors.name}>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" />
       </FieldRow>
-      <FieldRow label="E-mail" description="You sign in with this address." error={errors.email}>
+      <FieldRow label={t.email} description={t.emailHint} error={errors.email}>
         <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
       </FieldRow>
       <AnimatePresence initial={false}>
@@ -186,8 +304,8 @@ function AccountSettings({ me }: { me: Me }) {
             className="overflow-hidden"
           >
             <FieldRow
-              label="Current password"
-              description="Changing your sign-in address needs your password."
+              label={t.current}
+              description={t.currentHint}
               error={errors.currentPassword}
             >
               <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
@@ -195,24 +313,27 @@ function AccountSettings({ me }: { me: Me }) {
           </motion.div>
         )}
       </AnimatePresence>
-      <FieldRow label="Role" description="What you can do in this workspace. The owner changes it on the Team page.">
+      <FieldRow label={t.role} description={t.roleHint}>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="blue" dot>
-            {roleLabel(me.user.role)}
+            {roleLabel(me.user.role, lang)}
           </Badge>
           {me.user.bots.length > 0 && (
             <span className="text-[13px] text-muted-foreground">
-              in {limitedTo.length > 0 ? limitedTo.map((b) => `@${b.username}`).join(", ") : `${me.user.bots.length} bots`} only
+              {limitedTo.length > 0
+                ? t.onlyIn(limitedTo.map((b) => (lang === "fa" ? ltr(`@${b.username}`) : `@${b.username}`)).join(lang === "fa" ? "، " : ", "))
+                : t.onlyInCount(me.user.bots.length)}
             </span>
           )}
         </div>
-        <p className="text-[12.5px] text-muted-foreground">{roleDescription(me.user.role)}</p>
+        <p className="text-[12.5px] text-muted-foreground">{roleDescription(me.user.role, lang)}</p>
       </FieldRow>
     </Panel>
   );
 }
 
 function SecuritySettings() {
+  const t = SETTINGS[useLang()].password;
   const client = useQueryClient();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
@@ -222,7 +343,7 @@ function SecuritySettings() {
       setCurrentPassword("");
       setNewPassword("");
       client.invalidateQueries({ queryKey: ["account", "sessions"] });
-      toast.success("Password changed", { description: "Every other session was signed out." });
+      toast.success(t.changed, { description: t.othersOut });
     },
     onError: (error) => !(error instanceof ApiError && error.code === "invalid") && toast.error(errorMessage(error)),
   });
@@ -231,14 +352,14 @@ function SecuritySettings() {
   return (
     <Panel
       id="security"
-      title="Password"
-      description="Changing it signs you out everywhere else."
+      title={t.title}
+      description={t.description}
       footer={<SaveFooter dirty={!!currentPassword && !!newPassword} saving={save.isPending} onSave={() => save.mutate()} />}
     >
-      <FieldRow label="Current password" error={errors.currentPassword}>
+      <FieldRow label={t.current} error={errors.currentPassword}>
         <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
       </FieldRow>
-      <FieldRow label="New password" description="At least 10 characters. A few words in a row work well." error={errors.newPassword}>
+      <FieldRow label={t.next} description={t.nextHint} error={errors.newPassword}>
         <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
         <PasswordMeter password={newPassword} />
       </FieldRow>
@@ -395,6 +516,7 @@ function SectionNav({ sections }: { sections: Section[] }) {
 }
 
 export default function SettingsPage() {
+  const t = SETTINGS[useLang()].page;
   const { data: me } = useMe();
   const everything = !!me?.user.can.everything;
   const sections = React.useMemo(() => allSections.filter((s) => s.id !== "backups" || everything), [everything]);
@@ -402,7 +524,7 @@ export default function SettingsPage() {
   const timeZone = me.workspace.timeZone;
   return (
     <>
-      <PageHeader title="Settings" description="Your workspace, your account and its security, and how the panel looks." />
+      <PageHeader title={t.title} description={t.description} />
       <PageSection>
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[200px_minmax(0,1fr)]">
           <SectionNav sections={sections} />

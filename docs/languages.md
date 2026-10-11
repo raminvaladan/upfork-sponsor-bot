@@ -11,8 +11,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | ----- | -------------------------------------------------------------------------------------- | --------------- |
 | 1     | Foundation: the language choice, right to left, Persian font and calendar, the shell, sign-in pages, Overview | Done 2026-10-11 |
 | 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Done 2026-10-11 |
-| 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Next            |
-| 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar |               |
+| 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Done 2026-10-11 |
+| 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Next          |
 | 5     | Ad shop 2 and 3: orders, an order's page, payments                                     |                 |
 | 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts |                |
 | 7     | Team, the audit log, the rest of Settings, the UI kit                                  |                 |
@@ -88,6 +88,11 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Running / paused             | در حال اجرا / متوقف       | Live / off / expired       | فعال / خاموش / منقضی     |
 | Timed view                   | مشاهدهٔ زمان‌دار           | Protected                  | محافظت‌شده              |
 | Category / tag               | دسته / برچسب              | Messages (the bot's texts) | پیام‌ها                 |
+| Channels per visit           | کانال در هر بازدید         | Pinned / always show       | سنجاق‌شده / همیشه نشان بده |
+| Invite link / join link      | لینک دعوت / لینک عضویت     | Join request               | درخواست عضویت           |
+| Target / pace                | هدف / برنامه (جلوتر، عقب‌تر، طبق برنامه) | Stayed a day / week | یک روز / یک هفته ماندند |
+| Sponsor report               | گزارش اسپانسر             | Priority: low, normal, high | اولویت: کم، معمولی، زیاد |
+| Scheduled / finished         | زمان‌بندی‌شده / تمام‌شده     | Toman (IRT)                | تومان                   |
 
 - **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
   addresses, hashes, ports and @usernames keep Western digits.
@@ -129,6 +134,20 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   `type Copy as Words`.
 - The arrows rule now skips anything inside a `dir="ltr"` part (`:not([dir="ltr"] *)`); `:dir(rtl)` can't be used, as
   the CSS build rewrites it into a list of right-to-left languages.
+
+## Phase 3: done (2026-10-11)
+
+- The Channels page (one bot's gate with its stats, list, settings and preview; every bot's at once), a channel's
+  dialog, adding a channel (by name, by a forwarded post, from the bot's chats), the Campaigns list, a campaign's page,
+  the campaign dialog (new, change, run again), and the public sponsor report at `/r/<token>` (which now has the
+  language switch too, so a sponsor reads it in theirs), in both languages; their page titles.
+- `lib/channels.ts` and `lib/campaigns.ts` now hand out words by language: `healthLabel`, `healthAdvice`,
+  `channelState`, `orderLabel`, `campaignStatusLabel`, `finishLabel`, `priorityLabel`, `viaLabel`, `statusLine`,
+  `pace`. The old `*Labels` records are gone (Statistics already uses `campaignStatusLabel`).
+- **A spacing trap**: a margin like `ms-2` on an element that is itself `dir="ltr"` lands on its own left, so in a
+  Persian line the gap is on the wrong side. Put `dir="ltr"` on an inner span and keep the margin outside.
+- **Fixed on the way** (in English too): on a bot's Channels page the channel list ran ~140 px under the "What visitors
+  see" preview at 1440 px, because its column's inner grid had an `auto` track; it now has `grid-cols-[minmax(0,1fr)]`.
 
 ## Questions for Ramin
 

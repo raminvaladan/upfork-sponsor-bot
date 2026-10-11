@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { LOCALE, pageLang, type Lang } from "./i18n";
+import { count } from "./format";
+import { LOCALE, pageLang, type Copy, type Lang } from "./i18n";
 import type { ChannelHealth } from "./channels";
 
 export type CampaignStatus = "scheduled" | "running" | "paused" | "finished";
@@ -164,12 +165,15 @@ export function useCampaignMutation<V, T = CampaignRow>(fn: (vars: V) => Promise
   });
 }
 
-export const statusLabels: Record<CampaignStatus, string> = {
-  scheduled: "Scheduled",
-  running: "Running",
-  paused: "Paused",
-  finished: "Finished",
+const STATUS_LABELS: Copy<Record<CampaignStatus, string>> = {
+  en: { scheduled: "Scheduled", running: "Running", paused: "Paused", finished: "Finished" },
+  fa: { scheduled: "زمان‌بندی‌شده", running: "در حال اجرا", paused: "متوقف", finished: "تمام‌شده" },
 };
+
+/** A campaign's status: "Scheduled", "Running", "Paused", "Finished". */
+export function campaignStatusLabel(status: CampaignStatus, lang: Lang = pageLang()) {
+  return STATUS_LABELS[lang][status];
+}
 
 export const statusTones: Record<CampaignStatus, "blue" | "green" | "amber" | "neutral" | "rose"> = {
   scheduled: "blue",
@@ -178,21 +182,37 @@ export const statusTones: Record<CampaignStatus, "blue" | "green" | "amber" | "n
   finished: "neutral",
 };
 
-export const finishLabels: Record<FinishReason, string> = {
-  target: "Target reached",
-  endDate: "End date reached",
-  stopped: "Ended early",
+const FINISH_LABELS: Copy<Record<FinishReason, string>> = {
+  en: { target: "Target reached", endDate: "End date reached", stopped: "Ended early" },
+  fa: { target: "به هدف رسید", endDate: "به تاریخ پایان رسید", stopped: "زودتر تمام شد" },
 };
 
-export const priorityLabels: Record<CampaignPriority, string> = { low: "Low", normal: "Normal", high: "High" };
+/** Why a campaign ended. */
+export function finishLabel(reason: FinishReason, lang: Lang = pageLang()) {
+  return FINISH_LABELS[lang][reason];
+}
+
+const PRIORITY_LABELS: Copy<Record<CampaignPriority, string>> = {
+  en: { low: "Low", normal: "Normal", high: "High" },
+  fa: { low: "کم", normal: "معمولی", high: "زیاد" },
+};
+
+/** A campaign's priority in the gate. */
+export function priorityLabel(priority: CampaignPriority, lang: Lang = pageLang()) {
+  return PRIORITY_LABELS[lang][priority];
+}
 
 export const currencies = ["USDT", "USD", "TON", "IRT"] as const;
 
-export const viaLabels: Record<string, string> = {
-  link: "Through its invite link",
-  gate: "While the gate asked",
-  request: "By join request",
+const VIA_LABELS: Copy<Record<string, string>> = {
+  en: { link: "Through its invite link", gate: "While the gate asked", request: "By join request" },
+  fa: { link: "با لینک دعوت خودش", gate: "وقتی قفل عضویت خواست", request: "با درخواست عضویت" },
 };
+
+/** How someone joined: through the campaign's link, while the gate asked, or by a join request. */
+export function viaLabel(via: string, lang: Lang = pageLang()) {
+  return VIA_LABELS[lang][via] ?? via;
+}
 
 /** "120 USDT", "4,500,000 IRT" (۴٬۵۰۰٬۰۰۰ تومان on a Persian page). */
 export function money(amount: number, currency: string, lang: Lang = pageLang()) {
@@ -202,18 +222,21 @@ export function money(amount: number, currency: string, lang: Lang = pageLang())
 }
 
 /** The status in a few words, with the reason when there is one. */
-export function statusLine(c: Pick<CampaignRow, "status" | "pausedFor" | "finishedFor">) {
-  if (c.status === "paused") return c.pausedFor === "lostRights" ? "Paused: bot lost its rights" : "Paused by you";
-  if (c.status === "finished") return c.finishedFor ? finishLabels[c.finishedFor] : "Finished";
-  return statusLabels[c.status];
+export function statusLine(c: Pick<CampaignRow, "status" | "pausedFor" | "finishedFor">, lang: Lang = pageLang()) {
+  const fa = lang === "fa";
+  if (c.status === "paused")
+    return c.pausedFor === "lostRights" ? (fa ? "متوقف: ربات دسترسی‌اش را از دست داد" : "Paused: bot lost its rights") : fa ? "متوقف به دست شما" : "Paused by you";
+  if (c.status === "finished") return c.finishedFor ? finishLabel(c.finishedFor, lang) : campaignStatusLabel("finished", lang);
+  return campaignStatusLabel(c.status, lang);
 }
 
 /** How the campaign is doing against its pace: ahead, on pace, or behind (by how many joins). */
-export function pace(c: Pick<CampaignRow, "expected" | "progress" | "status">) {
+export function pace(c: Pick<CampaignRow, "expected" | "progress" | "status">, lang: Lang = pageLang()) {
   if (c.expected === null || c.status === "finished" || c.status === "scheduled") return null;
+  const fa = lang === "fa";
   const gap = c.progress - c.expected;
   const slack = Math.max(2, Math.round(c.expected * 0.05));
-  if (gap >= slack) return { tone: "green" as const, text: `${gap.toLocaleString("en-US")} ahead of pace` };
-  if (gap <= -slack) return { tone: "amber" as const, text: `${(-gap).toLocaleString("en-US")} behind pace` };
-  return { tone: "neutral" as const, text: "On pace" };
+  if (gap >= slack) return { tone: "green" as const, text: fa ? `${count(gap, lang)} جلوتر از برنامه` : `${count(gap, lang)} ahead of pace` };
+  if (gap <= -slack) return { tone: "amber" as const, text: fa ? `${count(-gap, lang)} عقب‌تر از برنامه` : `${count(-gap, lang)} behind pace` };
+  return { tone: "neutral" as const, text: fa ? "طبق برنامه" : "On pace" };
 }

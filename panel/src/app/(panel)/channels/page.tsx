@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { ChannelsView } from "@/components/channels/channels-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Channels" };
+export const generateMetadata = () => pageTitle("Channels", "کانال‌ها");
 
 export default function Page() {
   return <ChannelsView />;

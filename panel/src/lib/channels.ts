@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { pageLang, type Lang } from "./i18n";
+import { ltr, pageLang, type Copy, type Lang } from "./i18n";
 
 export type ChannelHealth = "ready" | "notAdmin" | "noJoinLink" | "gone";
 export type GateOrder = "inOrder" | "spread" | "random";
@@ -154,23 +154,14 @@ export function useGateMutation<V, T = unknown>(fn: (vars: V) => Promise<T>) {
   });
 }
 
-export const healthLabels: Record<ChannelHealth, string> = {
-  ready: "In the gate",
-  notAdmin: "Bot isn’t an admin",
-  noJoinLink: "No join link",
-  gone: "Can’t be reached",
-};
-
-const HEALTH_LABELS_FA: Record<ChannelHealth, string> = {
-  ready: "در قفل عضویت",
-  notAdmin: "ربات ادمین نیست",
-  noJoinLink: "لینک عضویت ندارد",
-  gone: "در دسترس نیست",
+const HEALTH_LABELS: Copy<Record<ChannelHealth, string>> = {
+  en: { ready: "In the gate", notAdmin: "Bot isn’t an admin", noJoinLink: "No join link", gone: "Can’t be reached" },
+  fa: { ready: "در قفل عضویت", notAdmin: "ربات ادمین نیست", noJoinLink: "لینک عضویت ندارد", gone: "در دسترس نیست" },
 };
 
 /** A channel's health in the page's language. */
 export function healthLabel(health: ChannelHealth, lang: Lang = pageLang()) {
-  return lang === "fa" ? HEALTH_LABELS_FA[health] : healthLabels[health];
+  return HEALTH_LABELS[lang][health];
 }
 
 export const healthTones: Record<ChannelHealth, "green" | "amber" | "rose"> = {
@@ -181,15 +172,29 @@ export const healthTones: Record<ChannelHealth, "green" | "amber" | "rose"> = {
 };
 
 /** What the owner should do about a channel that isn't ready, in one sentence. */
-export function healthAdvice(channel: Pick<ChannelRow, "health" | "botUsername" | "username" | "type">) {
+export function healthAdvice(channel: Pick<ChannelRow, "health" | "botUsername" | "username" | "type">, lang: Lang = pageLang()) {
+  const bot = `@${channel.botUsername}`;
+  if (lang === "fa") {
+    const where = channel.type === "channel" ? "کانال" : "گروه";
+    switch (channel.health) {
+      case "notAdmin":
+        return `${ltr(bot)} را با روشن بودن «Invite users via link» ادمین ${where} کنید. همان لحظه که تلگرام خبر بدهد، به قفل عضویت می‌پیوندد.`;
+      case "noJoinLink":
+        return `خصوصی است و ${ltr(bot)} اجازهٔ ساختن لینک دعوت ندارد. «Invite users via link» را برایش روشن کنید، یا پایین یک لینک عضویت بدهید.`;
+      case "gone":
+        return `تلگرام دیگر این ${where} را به ${ltr(bot)} نشان نمی‌دهد. شاید حذف شده یا ربات از آن بیرون رفته است.`;
+      default:
+        return null;
+    }
+  }
   const where = channel.type === "channel" ? "channel" : "group";
   switch (channel.health) {
     case "notAdmin":
-      return `Make @${channel.botUsername} an admin of the ${where}, with “Invite users via link” on. It joins the gate the moment Telegram says so.`;
+      return `Make ${bot} an admin of the ${where}, with “Invite users via link” on. It joins the gate the moment Telegram says so.`;
     case "noJoinLink":
-      return `It’s private and @${channel.botUsername} may not make invite links. Turn on “Invite users via link” for it, or give a join link below.`;
+      return `It’s private and ${bot} may not make invite links. Turn on “Invite users via link” for it, or give a join link below.`;
     case "gone":
-      return `Telegram doesn’t show this ${where} to @${channel.botUsername} any more. It may have been deleted, or the bot was removed.`;
+      return `Telegram doesn’t show this ${where} to ${bot} any more. It may have been deleted, or the bot was removed.`;
     default:
       return null;
   }
@@ -220,8 +225,20 @@ export function channelState(
   }
 }
 
-export const orderLabels: Record<GateOrder, { label: string; hint: string }> = {
-  inOrder: { label: "In order", hint: "The first ones in the list, for everyone." },
-  spread: { label: "Spread", hint: "Each visitor gets their own steady share; every channel is shown equally often." },
-  random: { label: "Random", hint: "A fresh pick on every visit." },
+const ORDER_LABELS: Copy<Record<GateOrder, { label: string; hint: string }>> = {
+  en: {
+    inOrder: { label: "In order", hint: "The first ones in the list, for everyone." },
+    spread: { label: "Spread", hint: "Each visitor gets their own steady share; every channel is shown equally often." },
+    random: { label: "Random", hint: "A fresh pick on every visit." },
+  },
+  fa: {
+    inOrder: { label: "به ترتیب", hint: "اولین‌های فهرست، برای همه." },
+    spread: { label: "پخش", hint: "هر بازدیدکننده سهم ثابت خودش را می‌گیرد؛ همهٔ کانال‌ها به یک اندازه نشان داده می‌شوند." },
+    random: { label: "تصادفی", hint: "در هر بازدید انتخابی تازه." },
+  },
 };
+
+/** How the gate picks channels when it shows only some: "In order", "Spread", "Random", with a line on each. */
+export function orderLabel(order: GateOrder, lang: Lang = pageLang()) {
+  return ORDER_LABELS[lang][order];
+}

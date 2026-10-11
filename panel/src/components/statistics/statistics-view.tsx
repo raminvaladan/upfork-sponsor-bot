@@ -19,7 +19,7 @@ import { kindLabels, usdt } from "@/lib/ad-shop";
 import { errorMessage } from "@/lib/api";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
-import { money, statusLabels, statusTones } from "@/lib/campaigns";
+import { campaignStatusLabel, money, statusTones } from "@/lib/campaigns";
 import { count, plural } from "@/lib/format";
 import { useMe } from "@/lib/session";
 import {
@@ -571,7 +571,7 @@ function CampaignsTable({ data }: { data: Statistics }) {
             </TD>
             <TD className="hidden md:table-cell">
               <Badge tone={statusTones[c.status]} dot={c.status === "running"}>
-                {statusLabels[c.status]}
+                {campaignStatusLabel(c.status)}
               </Badge>
             </TD>
             <TD align="right" className="font-display tabular text-[17px]">{count(c.joins)}</TD>

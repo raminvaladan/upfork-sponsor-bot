@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { CampaignDetailView } from "@/components/campaigns/campaign-detail-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Campaign" };
+export const generateMetadata = () => pageTitle("Campaign", "کمپین");
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

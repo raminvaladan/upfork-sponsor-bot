@@ -6,6 +6,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { ChannelAvatar } from "@/components/channels/channel-avatar";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Button } from "@/components/ui/button";
 import { DateTimePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -16,8 +17,10 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/toggle";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { BotSummary } from "@/lib/bots";
-import { currencies, priorityLabels, useCampaignMutation, type CampaignInput, type CampaignPriority, type CampaignRow } from "@/lib/campaigns";
+import { campaignStatusLabel, currencies, priorityLabel, useCampaignMutation, type CampaignInput, type CampaignPriority, type CampaignRow } from "@/lib/campaigns";
 import type { ChannelRow } from "@/lib/channels";
+import { count } from "@/lib/format";
+import { ltr, type Copy } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -33,6 +36,160 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 const numberOrNull = (text: string) => (text.trim() === "" ? null : Number(text.replace(/,/g, "")));
+
+const COPY: Copy<{
+  saved: string;
+  is: (name: string, status: string) => string;
+  pausedNote: string;
+  countsJoins: (target: string | null) => string;
+  changeTitle: string;
+  againTitle: string;
+  newTitle: string;
+  changeText: (title: string, username: string | null) => string;
+  newText: string;
+  again: (name: string) => string;
+  channelSection: string;
+  channelHint: string;
+  channel: string;
+  inGateOf: string;
+  campaign: string;
+  name: string;
+  nameHint: string;
+  namePlaceholder: string;
+  goal: string;
+  goalHint: string;
+  target: string;
+  none: string;
+  joins: string;
+  ends: string;
+  noEnd: string;
+  netTitle: string;
+  netText: string;
+  when: string;
+  started: string;
+  starts: string;
+  now: string;
+  later: string;
+  terms: string;
+  price: string;
+  notRecorded: string;
+  currency: string;
+  toman: string;
+  dailyCap: string;
+  noLimit: string;
+  priority: string;
+  priorityHint: string;
+  shownFor: string;
+  allContent: string;
+  someContent: string;
+  cancel: string;
+  save: string;
+  schedule: string;
+  start: string;
+}> = {
+  en: {
+    saved: "Campaign saved",
+    is: (name, status) => `${name} is ${status}`,
+    pausedNote: "A bot isn’t an admin of the channel yet: it starts as soon as it is.",
+    countsJoins: (target) => `Its own invite link counts every join${target ? ` towards ${target}` : ""}.`,
+    changeTitle: "Change the campaign",
+    againTitle: "Run it again",
+    newTitle: "New campaign",
+    changeText: (title, username) => `${title}${username ? ` · @${username}` : ""}. The channel and bots stay as they are.`,
+    newText:
+      "A sponsor’s channel in your gate, from a start to a join target or an end date. It gets its own invite link per bot, so every join is credited.",
+    again: (name) => `${name} (again)`,
+    channelSection: "Sponsor’s channel",
+    channelHint: "The bot must be an admin there with “Invite users via link”; it’s checked when you save.",
+    channel: "Channel",
+    inGateOf: "In the gate of",
+    campaign: "Campaign",
+    name: "Name",
+    nameHint: "For you and the sponsor’s report, e.g. the sponsor and the month.",
+    namePlaceholder: "Sponsor · October",
+    goal: "Goal",
+    goalHint: "A join target, an end date, or both: it ends at whichever comes first.",
+    target: "Join target",
+    none: "None",
+    joins: "joins",
+    ends: "Ends",
+    noEnd: "No end date",
+    netTitle: "Count only people who stay",
+    netText: "Leaves come off the count, so the target means members, not clicks.",
+    when: "When",
+    started: "It has started; the end and the target can still change.",
+    starts: "Starts",
+    now: "Start now",
+    later: "Start later",
+    terms: "Terms",
+    price: "Price",
+    notRecorded: "Not recorded",
+    currency: "Currency",
+    toman: "Toman",
+    dailyCap: "Joins a day, at most",
+    noLimit: "No limit",
+    priority: "Priority",
+    priorityHint: "When the gate shows only some channels per visit, higher priority is shown first and more often.",
+    shownFor: "Shown for",
+    allContent: "All content. Pick categories to show it only there.",
+    someContent: "Only content in the picked categories.",
+    cancel: "Cancel",
+    save: "Save",
+    schedule: "Schedule it",
+    start: "Start the campaign",
+  },
+  fa: {
+    saved: "کمپین ذخیره شد",
+    is: (name, status) => `${name} ${status}`,
+    pausedNote: "رباتی هنوز ادمین کانال نیست: به محض اینکه بشود، شروع می‌شود.",
+    countsJoins: (target) => `لینک دعوت خودش هر عضویت را${target ? ` تا رسیدن به ${target}` : ""} می‌شمارد.`,
+    changeTitle: "تغییر کمپین",
+    againTitle: "اجرای دوباره",
+    newTitle: "کمپین تازه",
+    changeText: (title, username) => `${title}${username ? ` · ${ltr(`@${username}`)}` : ""}. کانال و ربات‌ها همان‌طور که هستند می‌مانند.`,
+    newText:
+      "کانال یک اسپانسر در قفل عضویت شما، از یک شروع تا هدف عضویت یا تاریخ پایان. برای هر ربات لینک دعوت خودش را می‌گیرد، پس هر عضویت به حساب می‌آید.",
+    again: (name) => `${name} (دوباره)`,
+    channelSection: "کانال اسپانسر",
+    channelHint: "ربات باید آنجا با «Invite users via link» ادمین باشد؛ هنگام ذخیره بررسی می‌شود.",
+    channel: "کانال",
+    inGateOf: "در قفل عضویت",
+    campaign: "کمپین",
+    name: "نام",
+    nameHint: "برای شما و گزارش اسپانسر، مثلاً نام اسپانسر و ماه.",
+    namePlaceholder: "اسپانسر · مهر",
+    goal: "هدف",
+    goalHint: "هدف عضویت، تاریخ پایان، یا هر دو: با هر کدام که زودتر برسد تمام می‌شود.",
+    target: "هدف عضویت",
+    none: "ندارد",
+    joins: "عضو",
+    ends: "پایان",
+    noEnd: "بدون تاریخ پایان",
+    netTitle: "فقط کسانی که می‌مانند شمرده شوند",
+    netText: "ترک‌ها از شمارش کم می‌شوند، پس هدف یعنی عضو، نه کلیک.",
+    when: "زمان",
+    started: "شروع شده است؛ پایان و هدف هنوز قابل تغییرند.",
+    starts: "شروع",
+    now: "همین حالا",
+    later: "بعداً",
+    terms: "شرایط",
+    price: "قیمت",
+    notRecorded: "ثبت نشده",
+    currency: "واحد پول",
+    toman: "تومان",
+    dailyCap: "حداکثر عضویت در روز",
+    noLimit: "بدون محدودیت",
+    priority: "اولویت",
+    priorityHint: "وقتی قفل عضویت در هر بازدید فقط بعضی کانال‌ها را نشان می‌دهد، اولویت بالاتر زودتر و بیشتر نشان داده می‌شود.",
+    shownFor: "نمایش برای",
+    allContent: "همهٔ محتوا. دسته‌هایی را انتخاب کنید تا فقط آنجا نشان داده شود.",
+    someContent: "فقط محتوای دسته‌های انتخاب‌شده.",
+    cancel: "انصراف",
+    save: "ذخیره",
+    schedule: "زمان‌بندی",
+    start: "شروع کمپین",
+  },
+};
 
 /**
  * New, changed or duplicated campaign. A new one names the sponsor's channel and the bots it runs in; after that only
@@ -79,13 +236,15 @@ export function CampaignDialog({
   const [currency, setCurrency] = React.useState("USDT");
   const [priority, setPriority] = React.useState<CampaignPriority>("normal");
   const [picked, setPicked] = React.useState<string[]>([]);
+  const lang = useLang();
+  const t = COPY[lang];
 
   // Fresh values every time the dialog opens.
   const key = open ? `${editing ? "edit" : "new"}:${source?.id ?? "blank"}` : null;
   if (key !== loaded) {
     setLoaded(key);
     if (key) {
-      setName(editing ? editing.name : template ? `${template.name} (again)` : "");
+      setName(editing ? editing.name : template ? t.again(template.name) : "");
       setQuery(template?.chatUsername ? `@${template.chatUsername}` : "");
       setChatId(template?.chatId ?? null);
       setBotIds(template ? template.bots.map((b) => b.botId) : defaultBotId ? [defaultBotId] : runnable.map((b) => b.id));
@@ -140,12 +299,8 @@ export function CampaignDialog({
     }
     save.mutate(body, {
       onSuccess: (row) => {
-        toast.success(editing ? "Campaign saved" : `${row.name} is ${row.status === "running" ? "running" : row.status === "scheduled" ? "scheduled" : "paused"}`, {
-          description: editing
-            ? undefined
-            : row.status === "paused"
-              ? "A bot isn’t an admin of the channel yet: it starts as soon as it is."
-              : `Its own invite link counts every join${row.target ? ` towards ${row.target.toLocaleString("en-US")}` : ""}.`,
+        toast.success(editing ? t.saved : t.is(row.name, campaignStatusLabel(row.status, lang).toLowerCase()), {
+          description: editing ? undefined : row.status === "paused" ? t.pausedNote : t.countsJoins(row.target ? count(row.target, lang) : null),
         });
         onOpenChange(false);
         if (!editing) router.push(`/campaigns/${row.id}`);
@@ -158,18 +313,15 @@ export function CampaignDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         wide
-        title={editing ? "Change the campaign" : template ? "Run it again" : "New campaign"}
-        description={
-          editing
-            ? `${editing.chatTitle}${editing.chatUsername ? ` · @${editing.chatUsername}` : ""}. The channel and bots stay as they are.`
-            : "A sponsor’s channel in your gate, from a start to a join target or an end date. It gets its own invite link per bot, so every join is credited."
-        }
+        title={editing ? t.changeTitle : template ? t.againTitle : t.newTitle}
+        description={editing ? t.changeText(editing.chatTitle, editing.chatUsername) : t.newText}
       >
         <form id="campaign-form" noValidate onSubmit={submit} className="-mx-6 grid max-h-[62vh] gap-5 overflow-y-auto px-6 pb-1">
           {!editing && (
-            <Section title="Sponsor’s channel" hint="The bot must be an admin there with “Invite users via link”; it’s checked when you save.">
-              <Field label="Channel" error={fields.query}>
+            <Section title={t.channelSection} hint={t.channelHint}>
+              <Field label={t.channel} error={fields.query}>
                 <Input
+                  dir="ltr"
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
@@ -204,7 +356,7 @@ export function CampaignDialog({
                 </div>
               )}
               {runnable.length > 1 && (
-                <Field label="In the gate of" error={fields.bots}>
+                <Field label={t.inGateOf} error={fields.bots}>
                   <div className="flex flex-wrap gap-2">
                     {runnable.map((bot) => {
                       const on = botIds.includes(bot.id);
@@ -220,7 +372,9 @@ export function CampaignDialog({
                           )}
                         >
                           <BotAvatar bot={bot} size={26} className="rounded-full" />
-                          <span className="font-mono text-[12px]">@{bot.username}</span>
+                          <span dir="ltr" className="font-mono text-[12px]">
+                            @{bot.username}
+                          </span>
                           {on && <Check className="size-3.5" strokeWidth={3} />}
                         </button>
                       );
@@ -231,45 +385,51 @@ export function CampaignDialog({
             </Section>
           )}
 
-          <Section title="Campaign">
-            <Field label="Name" error={fields.name} hint="For you and the sponsor’s report, e.g. the sponsor and the month.">
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sponsor · October" maxLength={80} />
+          <Section title={t.campaign}>
+            <Field label={t.name} error={fields.name} hint={t.nameHint}>
+              <Input dir="auto" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.namePlaceholder} maxLength={80} />
             </Field>
           </Section>
 
-          <Section title="Goal" hint="A join target, an end date, or both: it ends at whichever comes first.">
+          <Section title={t.goal} hint={t.goalHint}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Join target" error={fields.target}>
-                <Input value={target} onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder="None" trailing={<span className="pe-2 text-[12px] text-muted-foreground">joins</span>} />
+              <Field label={t.target} error={fields.target}>
+                <Input
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ""))}
+                  inputMode="numeric"
+                  placeholder={t.none}
+                  trailing={<span className="pe-2 text-[12px] text-muted-foreground">{t.joins}</span>}
+                />
               </Field>
-              <Field label="Ends" error={fields.endsAt}>
-                <DateTimePicker value={endsAt} onChange={setEndsAt} timeZone={timeZone} min={startsAt ?? new Date()} placeholder="No end date" clearable />
+              <Field label={t.ends} error={fields.endsAt}>
+                <DateTimePicker value={endsAt} onChange={setEndsAt} timeZone={timeZone} min={startsAt ?? new Date()} placeholder={t.noEnd} clearable />
               </Field>
             </div>
             <label className="flex items-start gap-3 rounded-xl border border-border px-3.5 py-3 text-[13.5px]">
               <Switch checked={countNet} onCheckedChange={setCountNet} className="mt-0.5" />
               <span>
-                <span className="font-medium">Count only people who stay</span>
-                <span className="block text-[12.5px] text-muted-foreground">Leaves come off the count, so the target means members, not clicks.</span>
+                <span className="font-medium">{t.netTitle}</span>
+                <span className="block text-[12.5px] text-muted-foreground">{t.netText}</span>
               </span>
             </label>
           </Section>
 
-          <Section title="When">
+          <Section title={t.when}>
             {started ? (
-              <p className="text-[13px] text-muted-foreground">It has started; the end and the target can still change.</p>
+              <p className="text-[13px] text-muted-foreground">{t.started}</p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 <Segmented
-                  label="Starts"
+                  label={t.starts}
                   value={later ? "later" : "now"}
                   onChange={(v) => {
                     setLater(v === "later");
                     if (v === "later" && !startsAt) setStartsAt(new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000));
                   }}
                   options={[
-                    { value: "now", label: "Start now" },
-                    { value: "later", label: "Start later" },
+                    { value: "now", label: t.now },
+                    { value: "later", label: t.later },
                   ]}
                 />
                 {later && (
@@ -281,30 +441,30 @@ export function CampaignDialog({
             )}
           </Section>
 
-          <Section title="Terms">
+          <Section title={t.terms}>
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)]">
-              <Field label="Price" error={fields.price}>
-                <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="Not recorded" />
+              <Field label={t.price} error={fields.price}>
+                <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder={t.notRecorded} />
               </Field>
-              <Field label="Currency">
-                <Select value={currency} onValueChange={setCurrency} options={currencies.map((c) => ({ value: c, label: c === "IRT" ? "Toman" : c }))} />
+              <Field label={t.currency}>
+                <Select value={currency} onValueChange={setCurrency} options={currencies.map((c) => ({ value: c, label: c === "IRT" ? t.toman : c }))} />
               </Field>
-              <Field label="Joins a day, at most" error={fields.dailyCap}>
-                <Input value={dailyCap} onChange={(e) => setDailyCap(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder="No limit" />
+              <Field label={t.dailyCap} error={fields.dailyCap}>
+                <Input value={dailyCap} onChange={(e) => setDailyCap(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder={t.noLimit} />
               </Field>
             </div>
-            <Field label="Priority" hint="When the gate shows only some channels per visit, higher priority is shown first and more often.">
+            <Field label={t.priority} hint={t.priorityHint}>
               <Segmented<CampaignPriority>
-                label="Priority"
+                label={t.priority}
                 value={priority}
                 onChange={setPriority}
-                options={(["low", "normal", "high"] as const).map((p) => ({ value: p, label: priorityLabels[p] }))}
+                options={(["low", "normal", "high"] as const).map((p) => ({ value: p, label: priorityLabel(p, lang) }))}
               />
             </Field>
           </Section>
 
           {categories.length > 0 && (
-            <Section title="Shown for" hint={picked.length === 0 ? "All content. Pick categories to show it only there." : "Only content in the picked categories."}>
+            <Section title={t.shownFor} hint={picked.length === 0 ? t.allContent : t.someContent}>
               <div className="flex flex-wrap gap-1.5">
                 {categories.map((category) => {
                   const on = picked.includes(category);
@@ -331,10 +491,10 @@ export function CampaignDialog({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost">Cancel</Button>
+            <Button variant="ghost">{t.cancel}</Button>
           </DialogClose>
           <Button type="submit" form="campaign-form" loading={save.isPending} disabled={!editing && !query.trim() && chatId === null}>
-            {editing ? "Save" : later ? "Schedule it" : "Start the campaign"}
+            {editing ? t.save : later ? t.schedule : t.start}
           </Button>
         </DialogFooter>
       </DialogContent>

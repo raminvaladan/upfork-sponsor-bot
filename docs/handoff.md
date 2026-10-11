@@ -3,6 +3,14 @@
 Where the build stands and how to pick it up. Updated at the end of each session. The plan itself, with every phase's
 details and what each delivered, is in [plan.md](plan.md).
 
+## The panel in Persian (started 2026-10-11)
+
+The panel is becoming bilingual, English and Persian (right to left), in 9 phases of its own:
+[languages.md](languages.md) has the plan, how it works, the Persian words to keep using, and Ramin's open questions.
+**Phase 1 is done** (the language choice, the Persian font and calendar, the shell, the sign-in pages, the Overview,
+Settings → Appearance); phase 2 (bots and content) is next. Pages not yet translated show English inside a
+right-to-left frame on a Persian page, as expected.
+
 ## State on 2026-10-10 (the plan is done, and the release installed on a real server)
 
 | Phase | What                                              | State                    | Commit    |

@@ -2,21 +2,27 @@
 
 import { Bold, Code, EyeOff, Italic, Link2, Quote, Strikethrough, Underline } from "lucide-react";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
+import { count } from "@/lib/format";
+import { inLang, type Lang } from "@/lib/i18n";
 import { checkTemplate, visibleLength } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
 import { Textarea } from "./input";
 import { Tooltip } from "./tooltip";
 
-const tools: { label: string; icon: React.ReactNode; open: string; close: string }[] = [
-  { label: "Bold", icon: <Bold />, open: "<b>", close: "</b>" },
-  { label: "Italic", icon: <Italic />, open: "<i>", close: "</i>" },
-  { label: "Underline", icon: <Underline />, open: "<u>", close: "</u>" },
-  { label: "Strikethrough", icon: <Strikethrough />, open: "<s>", close: "</s>" },
-  { label: "Monospace", icon: <Code />, open: "<code>", close: "</code>" },
-  { label: "Spoiler", icon: <EyeOff />, open: "<tg-spoiler>", close: "</tg-spoiler>" },
-  { label: "Quote", icon: <Quote />, open: "<blockquote>", close: "</blockquote>" },
-  { label: "Link", icon: <Link2 />, open: '<a href="https://">', close: "</a>" },
-];
+function toolsIn(lang: Lang): { label: string; icon: React.ReactNode; open: string; close: string }[] {
+  const t = inLang(lang);
+  return [
+    { label: t("Bold", "پررنگ"), icon: <Bold />, open: "<b>", close: "</b>" },
+    { label: t("Italic", "ایتالیک"), icon: <Italic />, open: "<i>", close: "</i>" },
+    { label: t("Underline", "زیرخط"), icon: <Underline />, open: "<u>", close: "</u>" },
+    { label: t("Strikethrough", "خط‌خورده"), icon: <Strikethrough />, open: "<s>", close: "</s>" },
+    { label: t("Monospace", "تک‌فاصله"), icon: <Code />, open: "<code>", close: "</code>" },
+    { label: t("Spoiler", "اسپویلر"), icon: <EyeOff />, open: "<tg-spoiler>", close: "</tg-spoiler>" },
+    { label: t("Quote", "نقل‌قول"), icon: <Quote />, open: "<blockquote>", close: "</blockquote>" },
+    { label: t("Link", "لینک"), icon: <Link2 />, open: '<a href="https://">', close: "</a>" },
+  ];
+}
 
 /** What's wrong with a message in Telegram's HTML, the same way the server sees it; null when empty and that's allowed. */
 export function htmlProblem(value: string, limit: number, variables: string[], optional = false) {
@@ -55,6 +61,8 @@ export function HtmlEditor({
   disabled?: boolean;
   label: string;
 }) {
+  const lang = useLang();
+  const tools = toolsIn(lang);
   const area = React.useRef<HTMLTextAreaElement>(null);
   const problem = error ?? (value ? htmlProblem(value, limit, variables, optional) : null);
   const length = visibleLength("html", value);
@@ -120,10 +128,14 @@ export function HtmlEditor({
       />
       <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 text-[12px]">
         <span className={cn("min-w-0", problem ? "text-rose-text" : "text-muted-foreground")}>
-          {problem ?? hint ?? "Telegram’s formatting works here; the buttons above add it."}
+          {problem ??
+            hint ??
+            (lang === "fa"
+              ? "قالب‌بندی تلگرام اینجا کار می‌کند؛ دکمه‌های بالا آن را اضافه می‌کنند."
+              : "Telegram’s formatting works here; the buttons above add it.")}
         </span>
         <span className={cn("shrink-0 font-mono tabular", length > limit ? "text-rose-text" : "text-subtle")}>
-          {length.toLocaleString("en-US")} / {limit.toLocaleString("en-US")}
+          {count(length, lang)} / {count(limit, lang)}
         </span>
       </div>
     </div>

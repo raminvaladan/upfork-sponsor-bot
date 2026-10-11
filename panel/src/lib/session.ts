@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "./api";
+import { pageLang, type Copy, type Lang } from "./i18n";
 
 export type Role = "owner" | "admin" | "operator" | "viewer";
 
@@ -85,16 +86,32 @@ export function useSignOut() {
   });
 }
 
-export const roleLabels: Record<Role, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  operator: "Operator",
-  viewer: "Viewer",
+const ROLE_LABELS: Copy<Record<Role, string>> = {
+  en: { owner: "Owner", admin: "Admin", operator: "Operator", viewer: "Viewer" },
+  fa: { owner: "مالک", admin: "مدیر", operator: "اپراتور", viewer: "بیننده" },
 };
 
-export const roleDescriptions: Record<Role, string> = {
-  owner: "Everything, including the team and its admins.",
-  admin: "Everything except managing other admins.",
-  operator: "Content, channel posts and orders. No users, broadcasts or settings.",
-  viewer: "The Overview and Statistics, nothing else.",
+const ROLE_DESCRIPTIONS: Copy<Record<Role, string>> = {
+  en: {
+    owner: "Everything, including the team and its admins.",
+    admin: "Everything except managing other admins.",
+    operator: "Content, channel posts and orders. No users, broadcasts or settings.",
+    viewer: "The Overview and Statistics, nothing else.",
+  },
+  fa: {
+    owner: "همه‌چیز، از جمله تیم و مدیرانش.",
+    admin: "همه‌چیز به جز مدیریت مدیران دیگر.",
+    operator: "محتوا، پست‌های کانال و سفارش‌ها. بدون کاربران، ارسال همگانی و تنظیمات.",
+    viewer: "فقط نمای کلی و آمار.",
+  },
 };
+
+/** A role's name: "Owner" (مالک). */
+export function roleLabel(role: Role, lang: Lang = pageLang()) {
+  return ROLE_LABELS[lang][role];
+}
+
+/** What a role can do, in a sentence. */
+export function roleDescription(role: Role, lang: Lang = pageLang()) {
+  return ROLE_DESCRIPTIONS[lang][role];
+}

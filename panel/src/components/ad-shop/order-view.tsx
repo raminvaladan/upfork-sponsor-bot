@@ -62,7 +62,7 @@ function AdPreview({ detail }: { detail: OrderDetail }) {
   if (order.kind === "gateSponsorship")
     return (
       <div style={tgVars} className="grid max-w-[460px] gap-1.5">
-        <div className="rounded-2xl rounded-bl-md border border-border bg-card px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap shadow-soft">
+        <div className="rounded-2xl rounded-es-md border border-border bg-card px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap shadow-soft">
           <TelegramText template={detail.gateHtml} values={{}} />
         </div>
         <a
@@ -72,7 +72,7 @@ function AdPreview({ detail }: { detail: OrderDetail }) {
           className="relative flex h-10 items-center justify-center rounded-lg bg-foreground/[0.07] px-8 text-[13.5px] font-medium dark:bg-white/[0.09]"
         >
           {detail.joinButton}
-          {detail.channelUsername && <ArrowUpRight className="absolute top-1.5 right-1.5 size-3.5 opacity-60" />}
+          {detail.channelUsername && <ArrowUpRight className="absolute top-1.5 inset-e-1.5 size-3.5 opacity-60" />}
         </a>
         <p className="mt-2 text-[12.5px] text-muted-foreground">
           Their channel in your gate{detail.channelUsername ? <> · <span className="font-mono">@{detail.channelUsername}</span></> : null}. It runs as a campaign from its time, once paid.
@@ -82,7 +82,7 @@ function AdPreview({ detail }: { detail: OrderDetail }) {
 
   return (
     <div style={tgVars} className="grid max-w-[460px] gap-1.5">
-      <div className="overflow-hidden rounded-2xl rounded-bl-md border border-border bg-card shadow-soft">
+      <div className="overflow-hidden rounded-2xl rounded-es-md border border-border bg-card shadow-soft">
         {order.hasPreview && !failed ? (
           <div className="relative bg-muted">
             {/* eslint-disable-next-line @next/next/no-img-element -- served by our API with the session cookie */}
@@ -110,7 +110,7 @@ function AdPreview({ detail }: { detail: OrderDetail }) {
           className="relative flex h-10 items-center justify-center rounded-lg bg-foreground/[0.07] px-8 text-[13.5px] font-medium dark:bg-white/[0.09]"
         >
           {detail.linkButton}
-          <ArrowUpRight className="absolute top-1.5 right-1.5 size-3.5 opacity-60" />
+          <ArrowUpRight className="absolute top-1.5 inset-e-1.5 size-3.5 opacity-60" />
         </a>
       )}
       {detail.link && (
@@ -157,7 +157,7 @@ function RejectDialog({ open, onOpenChange, detail }: { open: boolean; onOpenCha
                 onClick={() => setReason(q)}
                 aria-pressed={reason === q}
                 className={cn(
-                  "focus-ring rounded-lg border px-3 py-2 text-left text-[12.5px] transition-colors",
+                  "focus-ring rounded-lg border px-3 py-2 text-start text-[12.5px] transition-colors",
                   reason === q ? "border-foreground text-foreground" : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
                 )}
               >
@@ -240,7 +240,7 @@ function TimesDialog({ open, onOpenChange, detail, timeZone }: { open: boolean; 
           {save.error && <p className="text-[13px] text-rose-text">{errorMessage(save.error)}</p>}
         </div>
         <DialogFooter className="items-center">
-          <span className="mr-auto text-[13px] text-muted-foreground">
+          <span className="me-auto text-[13px] text-muted-foreground">
             {chosen.length} × {usdt(detail.order.price)} = <span className="font-medium text-foreground">{usdt(chosen.length * detail.order.price)}</span>
           </span>
           <DialogClose asChild>
@@ -315,7 +315,7 @@ function RunsCell({ detail, timeZone, now, canManage }: { detail: OrderDetail; t
                 </Badge>
               </div>
               {(r.link || r.campaignId) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[52px] text-[12.5px]">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 ps-[52px] text-[12.5px]">
                   {r.link && r.state !== "done" && (
                     <a href={r.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-text hover:underline">
                       Open the post <ArrowUpRight className="size-3" />
@@ -329,7 +329,7 @@ function RunsCell({ detail, timeZone, now, canManage }: { detail: OrderDetail; t
                 </div>
               )}
               {r.problem && (
-                <div className={cn("ml-[52px] flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-[12.5px]", r.state === "failed" ? "bg-rose-soft text-rose-text" : "bg-amber-soft text-amber-text")}>
+                <div className={cn("ms-[52px] flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-[12.5px]", r.state === "failed" ? "bg-rose-soft text-rose-text" : "bg-amber-soft text-amber-text")}>
                   <AlertTriangle className="size-3.5 shrink-0" />
                   <span className="min-w-0 flex-1">{r.problem}</span>
                   {r.canRetry && canManage && (
@@ -370,7 +370,7 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
         <div>
           <div className="font-display tabular text-[30px] leading-none font-medium">
             {usdtExact(order.paid).replace(" USDT", "")}
-            <span className="ml-1.5 font-sans text-sm font-normal text-muted-foreground">of {usdtExact(order.total)}</span>
+            <span className="ms-1.5 font-sans text-sm font-normal text-muted-foreground">of {usdtExact(order.total)}</span>
           </div>
           {waiting && order.payBy && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
@@ -401,7 +401,7 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
                 <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 font-mono text-[12.5px] hover:text-blue-text" title={p.txid}>
                   {shortHash(p.txid, 8, 6)} <ArrowUpRight className="size-3 shrink-0 text-subtle" />
                 </a>
-                <span className={cn("ml-auto font-mono text-[12.5px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
+                <span className={cn("ms-auto font-mono text-[12.5px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
                   {p.amount > 0 ? usdtExact(p.amount) : "—"}
                 </span>
                 <Badge tone={paymentStateTones[p.state]} dot pulse={p.state === "checking"}>
@@ -416,7 +416,7 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
                     <Button
                       size="sm"
                       variant="secondary"
-                      className="ml-auto h-7"
+                      className="ms-auto h-7"
                       loading={credit.isPending && credit.variables === p.id}
                       onClick={() =>
                         credit.mutate(p.id, {
@@ -456,7 +456,7 @@ function RefundCell({ detail, timeZone }: { detail: OrderDetail; timeZone: strin
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className={cn("font-display tabular text-[30px] leading-none font-medium", owed && "text-rose-text")}>
           {usdtExact(order.refundDue ?? 0).replace(" USDT", "")}
-          <span className="ml-1.5 font-sans text-sm font-normal text-muted-foreground">USDT</span>
+          <span className="ms-1.5 font-sans text-sm font-normal text-muted-foreground">USDT</span>
         </div>
         <Undo2 className="size-5 text-subtle" />
       </div>

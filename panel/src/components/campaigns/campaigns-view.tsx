@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { CampaignDialog } from "./campaign-dialog";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 /** Progress towards the target as dashes, or (without a target) the time gone towards the end. */
 export function CampaignProgress({ campaign, now, className }: { campaign: CampaignRow; now: number; className?: string }) {
@@ -148,7 +148,7 @@ export function CampaignsView() {
                 value={
                   <>
                     {stat.value}
-                    {stat.unit && <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { pageLang, type Lang } from "@/lib/i18n";
 
 export interface SystemStatus {
   version: string;
@@ -20,10 +21,11 @@ export function useSystemStatus() {
 }
 
 /** One verdict for the top bar: all good, or the first thing that isn't. */
-export function summarize(status: SystemStatus | undefined, failed: boolean) {
-  if (failed) return { tone: "rose" as const, label: "API unreachable" };
-  if (!status) return { tone: "neutral" as const, label: "Checking…" };
-  if (!status.database.ok) return { tone: "rose" as const, label: "Database down" };
-  if (!status.worker.ok) return { tone: "amber" as const, label: "Worker offline" };
-  return { tone: "green" as const, label: "All systems normal" };
+export function summarize(status: SystemStatus | undefined, failed: boolean, lang: Lang = pageLang()) {
+  const fa = lang === "fa";
+  if (failed) return { tone: "rose" as const, label: fa ? "API در دسترس نیست" : "API unreachable" };
+  if (!status) return { tone: "neutral" as const, label: fa ? "در حال بررسی…" : "Checking…" };
+  if (!status.database.ok) return { tone: "rose" as const, label: fa ? "دیتابیس از کار افتاده" : "Database down" };
+  if (!status.worker.ok) return { tone: "amber" as const, label: fa ? "ورکر آفلاین است" : "Worker offline" };
+  return { tone: "green" as const, label: fa ? "همه‌چیز عادی است" : "All systems normal" };
 }

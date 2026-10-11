@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { PaymentSettingsDialog } from "./payment-settings-dialog";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 export function copy(text: string, what: string) {
   navigator.clipboard.writeText(text).then(
@@ -149,7 +149,7 @@ export function PaymentsView() {
                 value={
                   <>
                     {stat.value}
-                    <span className="ml-1.5 hidden font-sans text-sm font-normal tracking-normal text-muted-foreground sm:inline">USDT</span>
+                    <span className="ms-1.5 hidden font-sans text-sm font-normal tracking-normal text-muted-foreground sm:inline">USDT</span>
                   </>
                 }
               />
@@ -195,11 +195,11 @@ export function PaymentsView() {
                       <button
                         type="button"
                         onClick={() => copy(settings.address!, "Address")}
-                        className="focus-ring group block w-full rounded-md text-left font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere] hover:text-blue-text"
+                        className="focus-ring group block w-full rounded-md text-start font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere] hover:text-blue-text"
                         title="Copy the address"
                       >
                         {settings.address}
-                        <Copy className="ml-1.5 inline size-3.5 text-subtle group-hover:text-blue-text" />
+                        <Copy className="ms-1.5 inline size-3.5 text-subtle group-hover:text-blue-text" />
                       </button>
                       {settings.addressUrl && (
                         <a href={settings.addressUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-blue-text hover:underline">

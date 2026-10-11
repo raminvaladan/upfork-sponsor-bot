@@ -18,6 +18,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import type { Copy } from "@/lib/i18n";
 
 export interface Planned {
   phase: number;
@@ -29,7 +30,8 @@ export interface Planned {
 export type NavAccess = "staff" | "manage" | "everything";
 
 export interface NavItem {
-  title: string;
+  /** Its name in each language. */
+  title: Copy<string>;
   href: string;
   icon: LucideIcon;
   access?: NavAccess;
@@ -38,51 +40,51 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  label?: string;
+  label?: Copy<string>;
   items: NavItem[];
 }
 
 export const navGroups: NavGroup[] = [
   {
-    items: [{ title: "Overview", href: "/", icon: LayoutGrid }],
+    items: [{ title: { en: "Overview", fa: "نمای کلی" }, href: "/", icon: LayoutGrid }],
   },
   {
-    label: "Bots",
+    label: { en: "Bots", fa: "ربات‌ها" },
     items: [
-      { title: "Bots", href: "/bots", icon: Bot, access: "staff" },
-      { title: "Content", href: "/content", icon: Clapperboard, access: "staff" },
-      { title: "Channels", href: "/channels", icon: RadioTower, access: "staff" },
+      { title: { en: "Bots", fa: "ربات‌ها" }, href: "/bots", icon: Bot, access: "staff" },
+      { title: { en: "Content", fa: "محتوا" }, href: "/content", icon: Clapperboard, access: "staff" },
+      { title: { en: "Channels", fa: "کانال‌ها" }, href: "/channels", icon: RadioTower, access: "staff" },
     ],
   },
   {
-    label: "Revenue",
+    label: { en: "Revenue", fa: "درآمد" },
     items: [
-      { title: "Campaigns", href: "/campaigns", icon: Target, access: "staff" },
-      { title: "Rate cards", href: "/ad-shop/rate-cards", icon: Tags, access: "staff" },
-      { title: "Calendar", href: "/ad-shop/calendar", icon: CalendarDays, access: "staff" },
-      { title: "Orders", href: "/ad-shop/orders", icon: Inbox, access: "staff" },
-      { title: "Payments", href: "/ad-shop/payments", icon: Wallet, access: "staff" },
+      { title: { en: "Campaigns", fa: "کمپین‌ها" }, href: "/campaigns", icon: Target, access: "staff" },
+      { title: { en: "Rate cards", fa: "تعرفه‌ها" }, href: "/ad-shop/rate-cards", icon: Tags, access: "staff" },
+      { title: { en: "Calendar", fa: "تقویم" }, href: "/ad-shop/calendar", icon: CalendarDays, access: "staff" },
+      { title: { en: "Orders", fa: "سفارش‌ها" }, href: "/ad-shop/orders", icon: Inbox, access: "staff" },
+      { title: { en: "Payments", fa: "پرداخت‌ها" }, href: "/ad-shop/payments", icon: Wallet, access: "staff" },
     ],
   },
   {
-    label: "Audience",
+    label: { en: "Audience", fa: "مخاطبان" },
     items: [
-      { title: "Users", href: "/users", icon: Users, access: "manage" },
-      { title: "Broadcasts", href: "/broadcasts", icon: Send, access: "manage" },
-      { title: "Channel posts", href: "/channel-posts", icon: Megaphone, access: "staff" },
+      { title: { en: "Users", fa: "کاربران" }, href: "/users", icon: Users, access: "manage" },
+      { title: { en: "Broadcasts", fa: "ارسال همگانی" }, href: "/broadcasts", icon: Send, access: "manage" },
+      { title: { en: "Channel posts", fa: "پست‌های کانال" }, href: "/channel-posts", icon: Megaphone, access: "staff" },
     ],
   },
   {
-    label: "Insights",
+    label: { en: "Insights", fa: "تحلیل" },
     items: [
-      { title: "Statistics", href: "/statistics", icon: BarChart3 },
+      { title: { en: "Statistics", fa: "آمار" }, href: "/statistics", icon: BarChart3 },
     ],
   },
   {
-    label: "Workspace",
+    label: { en: "Workspace", fa: "فضای کاری" },
     items: [
-      { title: "Team", href: "/team", icon: UserCog, access: "everything" },
-      { title: "Audit log", href: "/audit", icon: ScrollText, access: "everything" },
+      { title: { en: "Team", fa: "تیم" }, href: "/team", icon: UserCog, access: "everything" },
+      { title: { en: "Audit log", fa: "گزارش رویدادها" }, href: "/audit", icon: ScrollText, access: "everything" },
     ],
   },
 ];
@@ -94,10 +96,10 @@ export function visibleGroups(can: { staff: boolean; manage: boolean; everything
     .filter((group) => group.items.length > 0);
 }
 
-export const settingsItem: NavItem = { title: "Settings", href: "/settings", icon: Settings2 };
+export const settingsItem: NavItem = { title: { en: "Settings", fa: "تنظیمات" }, href: "/settings", icon: Settings2 };
 
 /** Pages that exist but aren't in the sidebar. The UI kit (development only) is linked from Settings → Appearance. */
-export const hiddenItems: NavItem[] = [{ title: "UI kit", href: "/ui-kit", icon: Palette }];
+export const hiddenItems: NavItem[] = [{ title: { en: "UI kit", fa: "کیت رابط کاربری" }, href: "/ui-kit", icon: Palette }];
 
 export const allNavItems = [...navGroups.flatMap((g) => g.items), settingsItem, ...hiddenItems];
 

@@ -308,7 +308,7 @@ export function UserProfileView({ botId, userId }: { botId: string; userId: stri
             { label: "Sponsor joins", value: count(numbers.sponsorJoins), hint: "Campaigns they joined", tone: "amber" as const },
             { label: "Days around", value: count(numbers.activeDays), hint: `${plural(user.starts, "start")} in all`, tone: "neutral" as const },
           ].map((stat, i) => (
-            <Reveal key={stat.label} delay={i * 0.05} className={cn("min-w-0 border-border px-5 py-6 sm:px-8", ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""][i])}>
+            <Reveal key={stat.label} delay={i * 0.05} className={cn("min-w-0 border-border px-5 py-6 sm:px-8", ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""][i])}>
               <Stat label={stat.label} value={stat.value} hint={stat.hint} tone={stat.tone} />
             </Reveal>
           ))}
@@ -347,7 +347,7 @@ export function UserProfileView({ botId, userId }: { botId: string; userId: stri
                 )}
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">Also uses</dt>
-                  <dd className="text-right">
+                  <dd className="text-end">
                     {profile.otherBots.length === 0
                       ? "No other bot"
                       : profile.otherBots.map((b) => (

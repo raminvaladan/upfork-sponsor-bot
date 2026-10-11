@@ -1,3 +1,5 @@
+import { pageLang, type Copy } from "./i18n";
+
 /**
  * The panel's only door to the Host. Every call is same-origin (`/api/...`), so the HttpOnly session cookie rides
  * along by itself; the Host answers errors as { code, message, fields? }.
@@ -19,18 +21,44 @@ export class ApiError extends Error {
   }
 }
 
-const fallbackMessages: Record<number, string> = {
-  400: "Check the highlighted fields.",
-  401: "Sign in to continue.",
-  403: "Your role can't do this.",
-  404: "That doesn't exist any more.",
-  409: "That conflicts with something that changed meanwhile.",
-  423: "This account is locked for a few minutes.",
-  429: "Too many attempts. Wait a minute and try again.",
-  500: "Something went wrong on the server.",
-  502: "The server isn't reachable right now.",
-  503: "The server isn't ready yet.",
+/** What the panel says when the server gives no message of its own, in the page's language. */
+const MESSAGES: Copy<{ status: Record<number, string>; network: string; tooLarge: string; failed: string }> = {
+  en: {
+    status: {
+      400: "Check the highlighted fields.",
+      401: "Sign in to continue.",
+      403: "Your role can't do this.",
+      404: "That doesn't exist any more.",
+      409: "That conflicts with something that changed meanwhile.",
+      423: "This account is locked for a few minutes.",
+      429: "Too many attempts. Wait a minute and try again.",
+      500: "Something went wrong on the server.",
+      502: "The server isn't reachable right now.",
+      503: "The server isn't ready yet.",
+    },
+    network: "Can't reach the server. Check your connection and try again.",
+    tooLarge: "That file is too big to upload.",
+    failed: "Something went wrong.",
+  },
+  fa: {
+    status: {
+      400: "فیلدهای مشخص‌شده را بررسی کنید.",
+      401: "برای ادامه وارد شوید.",
+      403: "نقش شما اجازهٔ این کار را ندارد.",
+      404: "این مورد دیگر وجود ندارد.",
+      409: "با تغییری که در این فاصله رخ داده تداخل دارد.",
+      423: "این حساب برای چند دقیقه قفل شده است.",
+      429: "تلاش‌ها زیاد بود. یک دقیقه صبر کنید و دوباره امتحان کنید.",
+      500: "مشکلی در سرور پیش آمد.",
+      502: "فعلاً به سرور دسترسی نیست.",
+      503: "سرور هنوز آماده نیست.",
+    },
+    network: "به سرور دسترسی نیست. اتصال خود را بررسی کنید و دوباره امتحان کنید.",
+    tooLarge: "این فایل برای آپلود خیلی بزرگ است.",
+    failed: "مشکلی پیش آمد.",
+  },
 };
+const messages = () => MESSAGES[pageLang()];
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -52,7 +80,7 @@ export async function api<T>(
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
+    throw new ApiError(0, "network", messages().network);
   }
 
   return read<T>(response);
@@ -75,21 +103,21 @@ export async function upload<T>(path: string, form: FormData, signal?: AbortSign
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
+    throw new ApiError(0, "network", messages().network);
   }
   return read<T>(response);
 }
 
 async function read<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
-  if (response.status === 413) throw new ApiError(413, "too_large", "That file is too big to upload.");
+  if (response.status === 413) throw new ApiError(413, "too_large", messages().tooLarge);
 
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok) {
     throw new ApiError(
       response.status,
       typeof data?.code === "string" ? data.code : "error",
-      typeof data?.message === "string" ? data.message : (fallbackMessages[response.status] ?? "Something went wrong."),
+      typeof data?.message === "string" ? data.message : (messages().status[response.status] ?? messages().failed),
       (data?.fields as Record<string, string> | undefined) ?? {},
       data ?? {},
     );
@@ -101,5 +129,5 @@ async function read<T>(response: Response): Promise<T> {
 export function errorMessage(error: unknown) {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
-  return "Something went wrong.";
+  return messages().failed;
 }

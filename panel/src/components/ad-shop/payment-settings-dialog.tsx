@@ -116,7 +116,7 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
                 <KeyRound className="size-4 text-muted-foreground" />
                 <span className="font-mono">{clearKey ? "Removed on save" : settings.keyHint}</span>
                 <span className="text-muted-foreground">{clearKey ? "" : "saved"}</span>
-                <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => setClearKey(!clearKey)}>
+                <Button type="button" size="sm" variant="ghost" className="ms-auto" onClick={() => setClearKey(!clearKey)}>
                   {clearKey ? "Keep it" : <><Trash2 /> Remove</>}
                 </Button>
               </div>
@@ -156,11 +156,11 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Time to pay" error={fields.windowMinutes} hint="From approval. Their times stay held meanwhile, never past the first one.">
-              <Input value={windowMinutes} onChange={(e) => setWindowMinutes(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">min</span>} />
+              <Input value={windowMinutes} onChange={(e) => setWindowMinutes(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">min</span>} />
               <Presets values={[15, 30, 60, 180]} current={windowMinutes} unit="min" onPick={(v) => setWindowMinutes(String(v))} />
             </Field>
             <Field label="Time for the rest" error={fields.graceHours} hint="Once they’ve paid part of it. Reminders go out before it ends.">
-              <Input value={graceHours} onChange={(e) => setGraceHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">hours</span>} />
+              <Input value={graceHours} onChange={(e) => setGraceHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">hours</span>} />
               <Presets values={[12, 24, 48, 72]} current={graceHours} unit="h" onPick={(v) => setGraceHours(String(v))} />
             </Field>
           </div>

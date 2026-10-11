@@ -56,7 +56,7 @@ import { cn } from "@/lib/utils";
 import { CampaignDialog } from "./campaign-dialog";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 function copy(text: string, what: string) {
   navigator.clipboard.writeText(text).then(
@@ -81,7 +81,7 @@ function Row({ label, children }: { label: React.ReactNode; children: React.Reac
   return (
     <div className="flex items-baseline justify-between gap-4 py-2 text-[13.5px]">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right">{children}</span>
+      <span className="min-w-0 text-end">{children}</span>
     </div>
   );
 }
@@ -261,7 +261,7 @@ export function CampaignDetailView({ id }: { id: string }) {
         description={
           <>
             {c.chatTitle}
-            {c.chatUsername && <span className="ml-1.5 font-mono text-[14px] text-foreground">@{c.chatUsername}</span>}
+            {c.chatUsername && <span className="ms-1.5 font-mono text-[14px] text-foreground">@{c.chatUsername}</span>}
             <span className="mx-2 text-border-strong">·</span>
             {c.status === "scheduled" ? `starts ${dateTime(c.startsAt, timeZone)}` : `started ${dateTime(c.startedAt ?? c.startsAt, timeZone)}`}
             {c.price !== null && (
@@ -340,12 +340,12 @@ export function CampaignDetailView({ id }: { id: string }) {
       <PageSection className="pb-0">
         <div className="relative grid grid-cols-1 border border-border lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <Corners />
-          <Reveal className="border-b border-border px-6 py-7 sm:px-8 lg:border-r lg:border-b-0">
+          <Reveal className="border-b border-border px-6 py-7 sm:px-8 lg:border-e lg:border-b-0">
             <div className="font-mono text-xs tracking-wide text-subtle uppercase">{c.countNet ? "Members who stayed" : "Joins"}</div>
             <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-display tabular text-[clamp(56px,7vw,84px)] leading-none font-medium">{count(c.progress)}</span>
               {c.target && <span className="font-display text-[28px] text-muted-foreground">/ {count(c.target)}</span>}
-              {share !== null && <span className="ml-auto font-mono text-[13px] text-muted-foreground">{Math.round(share * 100)}%</span>}
+              {share !== null && <span className="ms-auto font-mono text-[13px] text-muted-foreground">{Math.round(share * 100)}%</span>}
             </div>
             {c.target && <ProgressDashes total={30} done={Math.min(30, Math.round((share ?? 0) * 30))} className="mt-5" label="Progress to the target" />}
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground">
@@ -415,16 +415,16 @@ export function CampaignDetailView({ id }: { id: string }) {
                         {b.health && <Badge tone={healthTones[b.health]} dot>{b.health === "ready" ? "Ready" : healthLabels[b.health]}</Badge>}
                       </div>
                       {b.link ? (
-                        <button type="button" onClick={() => copy(b.link!, "Campaign link")} className="focus-ring flex items-center gap-1.5 rounded pl-[34px] text-left font-mono text-[11.5px] text-muted-foreground hover:text-foreground">
+                        <button type="button" onClick={() => copy(b.link!, "Campaign link")} className="focus-ring flex items-center gap-1.5 rounded ps-[34px] text-start font-mono text-[11.5px] text-muted-foreground hover:text-foreground">
                           <span className="truncate">{b.link}</span>
                           <Copy className="size-3 shrink-0" />
                         </button>
                       ) : (
-                        <span className="pl-[34px] text-[11.5px] text-subtle">
+                        <span className="ps-[34px] text-[11.5px] text-subtle">
                           {c.status === "finished" ? "Its link was revoked when it ended." : c.status === "scheduled" ? "Its link is made when it starts." : "No link of its own yet: joins through the gate still count."}
                         </span>
                       )}
-                      {b.countRequests && <span className="pl-[34px] text-[11.5px] text-muted-foreground">Join requests count as joined</span>}
+                      {b.countRequests && <span className="ps-[34px] text-[11.5px] text-muted-foreground">Join requests count as joined</span>}
                     </li>
                   );
                 })}

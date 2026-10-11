@@ -92,7 +92,7 @@ export function MonthGrid({
     <div>
       <div className="grid grid-cols-7 border-b border-border">
         {weekdayShort.map((d, i) => (
-          <div key={d} className={cn("px-2 py-2.5 font-mono text-[10.5px] tracking-[0.12em] text-subtle uppercase sm:px-3", i > 0 && "border-l border-border")}>
+          <div key={d} className={cn("px-2 py-2.5 font-mono text-[10.5px] tracking-[0.12em] text-subtle uppercase sm:px-3", i > 0 && "border-s border-border")}>
             <span className="sm:hidden">{d.slice(0, 1)}</span>
             <span className="hidden sm:inline">{d}</span>
           </div>
@@ -135,7 +135,7 @@ export function MonthGrid({
                     "font-display tabular text-[15px] leading-none font-medium sm:text-[17px]",
                     !inMonth && "text-subtle",
                     past && inMonth && "text-muted-foreground",
-                    isToday && "-ml-0.5 rounded-md bg-blue px-1.5 py-1 text-white",
+                    isToday && "-ms-0.5 rounded-md bg-blue px-1.5 py-1 text-white",
                   )}
                 >
                   {day.day === 1 ? <span className="hidden sm:inline">{formatDay(day, { month: "short" })} </span> : null}
@@ -159,7 +159,7 @@ export function MonthGrid({
                   type="button"
                   data-block
                   onClick={() => onBlock(whole.block)}
-                  className="focus-ring relative z-[1] truncate rounded-md px-1 text-left text-[11px] font-medium text-rose-text hover:underline"
+                  className="focus-ring relative z-[1] truncate rounded-md px-1 text-start text-[11px] font-medium text-rose-text hover:underline"
                 >
                   Blocked{whole.block.note ? ` · ${whole.block.note}` : ""}
                 </button>
@@ -170,7 +170,7 @@ export function MonthGrid({
                     type="button"
                     data-block
                     onClick={() => onBlock(block)}
-                    className="focus-ring relative z-[1] hidden h-5 items-center gap-1 truncate rounded-md border border-rose/25 bg-rose-soft px-1.5 text-left font-mono text-[10.5px] text-rose-text sm:flex"
+                    className="focus-ring relative z-[1] hidden h-5 items-center gap-1 truncate rounded-md border border-rose/25 bg-rose-soft px-1.5 text-start font-mono text-[10.5px] text-rose-text sm:flex"
                   >
                     {clockLabel(span.from)}–{clockLabel(span.to)} blocked
                   </button>
@@ -188,7 +188,7 @@ export function MonthGrid({
                       data-slot
                       onClick={() => onSlot(slot)}
                       className={cn(
-                        "focus-ring flex h-6 items-center gap-2 rounded-md px-1.5 text-left transition-colors hover:bg-card hover:shadow-[0_0_0_1px_var(--border-strong)]",
+                        "focus-ring flex h-6 items-center gap-2 rounded-md px-1.5 text-start transition-colors hover:bg-card hover:shadow-[0_0_0_1px_var(--border-strong)]",
                         !standing.sellable && standing.note !== "full" && "opacity-60",
                       )}
                     >

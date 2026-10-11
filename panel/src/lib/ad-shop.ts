@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { LOCALE, pageLang, type Lang } from "./i18n";
 
 export type AdKind = "channelPost" | "gateSponsorship" | "broadcast";
 export type Need = "none" | "optional" | "required";
@@ -258,6 +259,18 @@ export const stateLabels: Record<BookingState, string> = {
   reserved: "Reserved by you",
 };
 
+const STATE_LABELS_FA: Record<BookingState, string> = {
+  review: "در حال بررسی",
+  payment: "در انتظار پرداخت",
+  paid: "پرداخت‌شده",
+  reserved: "رزروشده توسط شما",
+};
+
+/** A booking's state in the page's language. */
+export function stateLabel(state: BookingState, lang: Lang = pageLang()) {
+  return lang === "fa" ? STATE_LABELS_FA[state] : stateLabels[state];
+}
+
 export const stateTones: Record<BookingState, "amber" | "blue" | "green" | "violet"> = {
   review: "amber",
   payment: "blue",
@@ -318,9 +331,9 @@ function questionAsks(questions: AdQuestion[]) {
   return questions.map((q) => ({ label: q.label, need: (q.required ? "required" : "optional") as Need }));
 }
 
-/** "120 USDT", "12.50 USDT". */
-export function usdt(amount: number) {
-  return `${amount.toLocaleString("en-US", { minimumFractionDigits: amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })} USDT`;
+/** "120 USDT", "12.50 USDT" (in Persian digits on a Persian page). */
+export function usdt(amount: number, lang: Lang = pageLang()) {
+  return `${amount.toLocaleString(LOCALE[lang], { minimumFractionDigits: amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })} USDT`;
 }
 
 /** The cards a new slot is for unless the owner picks: the active ones of the same kind as the first, so posts go with posts. */

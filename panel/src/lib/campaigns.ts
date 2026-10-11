@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { LOCALE, pageLang, type Lang } from "./i18n";
 import type { ChannelHealth } from "./channels";
 
 export type CampaignStatus = "scheduled" | "running" | "paused" | "finished";
@@ -193,10 +194,11 @@ export const viaLabels: Record<string, string> = {
   request: "By join request",
 };
 
-/** "120 USDT", "4,500,000 IRT". */
-export function money(amount: number, currency: string) {
+/** "120 USDT", "4,500,000 IRT" (۴٬۵۰۰٬۰۰۰ تومان on a Persian page). */
+export function money(amount: number, currency: string, lang: Lang = pageLang()) {
   const digits = currency === "IRT" ? 0 : amount % 1 === 0 ? 0 : 2;
-  return `${amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
+  const unit = lang === "fa" && currency === "IRT" ? "تومان" : currency;
+  return `${amount.toLocaleString(LOCALE[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
 }
 
 /** The status in a few words, with the reason when there is one. */

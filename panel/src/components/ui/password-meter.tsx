@@ -15,7 +15,7 @@ export function PasswordMeter({ password }: { password: string }) {
           />
         ))}
       </div>
-      <span className="w-16 text-right font-mono text-[11px] text-muted-foreground">{password ? label : ""}</span>
+      <span className="w-16 text-end font-mono text-[11px] text-muted-foreground">{password ? label : ""}</span>
     </div>
   );
 }

@@ -51,7 +51,9 @@ sold two ways:
 - **Own repo**: `myclover-win/upfork-sponsor-bot`, private, built on this laptop at
   `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot`.
 - **English** everywhere: the panel, the code, the docs and the default bot texts. Every bot text stays editable, so
-  owners can run their bots in any language.
+  owners can run their bots in any language. *Changed 2026-10-11:* the panel is becoming bilingual, English and
+  Persian (right to left), each person choosing theirs; the code and the docs stay English. See
+  [languages.md](languages.md).
 - **The buyer brings the secrets**: bot tokens and the TronGrid API key go in through the panel. Nothing secret ships.
 - **Multi-bot**: one install runs any number of bots from one panel.
 - **Full ads desk**, plus the self-service **ad shop** paid in USDT on TRON.

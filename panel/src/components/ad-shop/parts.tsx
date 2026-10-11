@@ -110,7 +110,7 @@ export function PickChips<T extends string>({
             onClick={() => onChange(on ? (atLeastOne && value.length === 1 ? value : value.filter((v) => v !== option.value)) : [...value, option.value])}
             className={cn(
               "focus-ring inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition-colors",
-              option.icon && "pl-1",
+              option.icon && "ps-1",
               on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground",
               option.muted && !on && "opacity-60",
             )}
@@ -132,7 +132,7 @@ export function TimeChips({ value, onChange, max = 24, step = 15 }: { value: num
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {sorted.map((t) => (
-        <span key={t} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card pr-1 pl-2.5 font-mono text-[12.5px]">
+        <span key={t} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card pe-1 ps-2.5 font-mono text-[12.5px]">
           {clockLabel(t)}
           <button
             type="button"

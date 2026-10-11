@@ -207,7 +207,7 @@ export function WeekGrid({
             const taken = live.reduce((n, s) => n + s.taken, 0);
             const capacity = live.reduce((n, s) => n + s.capacity, 0);
             return (
-              <div key={dayKey(day)} className={cn("border-l border-border px-3 pt-3 pb-2.5", past && "opacity-55")}>
+              <div key={dayKey(day)} className={cn("border-s border-border px-3 pt-3 pb-2.5", past && "opacity-55")}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className={cn("font-mono text-[10.5px] tracking-[0.12em] uppercase", isToday ? "text-blue-text" : "text-subtle")}>{weekdayShort[i]}</span>
                   {capacity > 0 && (
@@ -220,7 +220,7 @@ export function WeekGrid({
                   <span
                     className={cn(
                       "font-display tabular text-[24px] leading-none font-medium",
-                      isToday && "-ml-1 rounded-md bg-foreground px-1.5 py-0.5 text-background",
+                      isToday && "-ms-1 rounded-md bg-foreground px-1.5 py-0.5 text-background",
                     )}
                   >
                     {day.day}
@@ -246,14 +246,14 @@ export function WeekGrid({
             <div className="relative">
               {Array.from({ length: 24 }, (_, h) =>
                 h === 0 ? null : (
-                  <span key={h} className="absolute right-2.5 -translate-y-1/2 font-mono text-[10.5px] text-subtle tabular" style={{ top: h * HOUR }}>
+                  <span key={h} className="absolute inset-e-2.5 -translate-y-1/2 font-mono text-[10.5px] text-subtle tabular" style={{ top: h * HOUR }}>
                     {clockLabel(h * 60)}
                   </span>
                 ),
               )}
               {days.some((d) => sameDay(d, today)) && (
                 <span
-                  className="absolute right-1.5 z-20 -translate-y-1/2 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular"
+                  className="absolute inset-e-1.5 z-20 -translate-y-1/2 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular"
                   style={{ top: (nowMinutes / 60) * HOUR }}
                 >
                   {clockLabel(nowMinutes)}
@@ -271,7 +271,7 @@ export function WeekGrid({
               return (
                 <div
                   key={dayKey(day)}
-                  className="relative border-l border-border"
+                  className="relative border-s border-border"
                   style={{
                     backgroundImage: `linear-gradient(to bottom, var(--border) 1px, transparent 1px), linear-gradient(to bottom, transparent ${HOUR / 2}px, color-mix(in srgb, var(--border) 45%, transparent) ${HOUR / 2}px, color-mix(in srgb, var(--border) 45%, transparent) ${HOUR / 2 + 1}px, transparent ${HOUR / 2 + 1}px)`,
                     backgroundSize: `100% ${HOUR}px`,
@@ -285,7 +285,7 @@ export function WeekGrid({
                   {(beyond || sameDay(day, horizonDay)) && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-hatch" style={{ top: beyond ? 0 : (horizonMinutes / 60) * HOUR }}>
                       {(sameDay(day, horizonDay) || (beyond && i === 0)) && (
-                        <span className="absolute top-1.5 left-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[10.5px] text-muted-foreground">Not open yet</span>
+                        <span className="absolute top-1.5 inset-s-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[10.5px] text-muted-foreground">Not open yet</span>
                       )}
                     </div>
                   )}
@@ -296,10 +296,10 @@ export function WeekGrid({
                       type="button"
                       data-block
                       onClick={() => onBlock(block)}
-                      className="focus-ring absolute inset-x-0 z-[1] flex flex-col justify-start overflow-hidden border-y border-rose/25 bg-[repeating-linear-gradient(-45deg,color-mix(in_srgb,var(--rose)_16%,transparent)_0_1px,transparent_1px_7px)] text-left transition-colors hover:bg-rose-soft/40"
+                      className="focus-ring absolute inset-x-0 z-[1] flex flex-col justify-start overflow-hidden border-y border-rose/25 bg-[repeating-linear-gradient(-45deg,color-mix(in_srgb,var(--rose)_16%,transparent)_0_1px,transparent_1px_7px)] text-start transition-colors hover:bg-rose-soft/40"
                       style={{ top: (span!.from / 60) * HOUR, height: Math.max(14, ((span!.to - span!.from) / 60) * HOUR) }}
                     >
-                      <span className="absolute inset-y-0 left-0 w-[3px] bg-rose/70" />
+                      <span className="absolute inset-y-0 inset-s-0 w-[3px] bg-rose/70" />
                       <span className="block truncate px-2.5 pt-1 text-[11px] font-medium text-rose-text">
                         Blocked{block.note ? ` · ${block.note}` : ""}
                       </span>
@@ -316,8 +316,8 @@ export function WeekGrid({
                         data-slot
                         onClick={() => onSlot(slot)}
                         className={cn(
-                          "focus-ring group absolute z-[2] overflow-hidden rounded-lg border bg-card py-1.5 pr-2 pl-3 text-left shadow-[0_1px_2px_rgb(0_0_0/0.05)] transition-[transform,box-shadow,border-color] duration-150 hover:z-[3] hover:-translate-y-px hover:border-border-strong hover:shadow-soft",
-                          "before:absolute before:inset-y-1.5 before:left-1 before:w-[3px] before:rounded-full",
+                          "focus-ring group absolute z-[2] overflow-hidden rounded-lg border bg-card py-1.5 pe-2 ps-3 text-start shadow-[0_1px_2px_rgb(0_0_0/0.05)] transition-[transform,box-shadow,border-color] duration-150 hover:z-[3] hover:-translate-y-px hover:border-border-strong hover:shadow-soft",
+                          "before:absolute before:inset-y-1.5 before:inset-s-1 before:w-[3px] before:rounded-full",
                           standing.accent,
                           slot.removed ? "border-dashed border-border-strong bg-transparent opacity-60 shadow-none" : "border-border",
                           standing.note === "past" && "opacity-70",
@@ -343,7 +343,7 @@ export function WeekGrid({
                   {/* Now */}
                   {isToday && (
                     <div className="pointer-events-none absolute inset-x-0 z-[4] h-px bg-blue" style={{ top: (nowMinutes / 60) * HOUR }}>
-                      <span className="absolute -top-[3.5px] -left-[4px] size-2 rounded-full bg-blue ring-2 ring-background" />
+                      <span className="absolute -top-[3.5px] -inset-s-[4px] size-2 rounded-full bg-blue ring-2 ring-background" />
                     </div>
                   )}
                   {/* What is being picked */}
@@ -353,7 +353,7 @@ export function WeekGrid({
                       style={{ top: (selection.from / 60) * HOUR, height: ((selection.to - selection.from) / 60) * HOUR }}
                     >
                       {i === selection.d1 && (
-                        <span className="absolute top-1 left-1.5 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular">
+                        <span className="absolute top-1 inset-s-1.5 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular">
                           {clockLabel(selection.from)}–{clockLabel(Math.min(selection.to, 1440))}
                         </span>
                       )}

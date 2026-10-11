@@ -46,7 +46,7 @@ export function DialogContent({
             )}
           </div>
           <D.Close
-            className="focus-ring -mt-1 -mr-2 grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="focus-ring -mt-1 -me-2 grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label="Close"
           >
             <X className="size-4" />
@@ -83,7 +83,7 @@ export function Sheet({
       <D.Portal>
         <D.Overlay className={overlay} />
         <D.Content
-          className="fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[85vw] flex-col border-r border-border bg-background shadow-lift data-[state=open]:animate-[sheet-in_260ms_cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-[sheet-out_160ms_ease-in]"
+          className="fixed inset-y-0 inset-s-0 z-50 flex w-[300px] max-w-[85vw] flex-col border-e border-border bg-background shadow-lift data-[state=open]:animate-[sheet-in_260ms_cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-[sheet-out_160ms_ease-in]"
         >
           <D.Title className="sr-only">{title}</D.Title>
           <D.Description className="sr-only">{title}</D.Description>

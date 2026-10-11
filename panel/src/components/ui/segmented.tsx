@@ -26,7 +26,9 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (event: React.KeyboardEvent, index: number) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    // Right to left, the arrow keys move the other way along the row.
+    const forward = getComputedStyle(event.currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const step = event.key === forward ? 1 : event.key === "ArrowLeft" || event.key === "ArrowRight" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
     const next = (index + step + options.length) % options.length;

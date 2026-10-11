@@ -2,6 +2,7 @@
 
 import { motion, useInView, useMotionValue, useTransform, animate } from "motion/react";
 import * as React from "react";
+import { count as formatCount } from "@/lib/format";
 import { cn, initials, tintFor, type Tint } from "@/lib/utils";
 
 /* ── Stat cell: a number with a 1px accent bar down its left edge ─────────────────────────────────── */
@@ -31,8 +32,8 @@ export function Stat({
   className?: string;
 }) {
   return (
-    <div className={cn("relative pl-4", className)}>
-      <span aria-hidden className={cn("absolute top-0.5 bottom-0.5 left-0 w-px", barTones[tone])} />
+    <div className={cn("relative ps-4", className)}>
+      <span aria-hidden className={cn("absolute top-0.5 bottom-0.5 inset-s-0 w-px", barTones[tone])} />
       <div className="text-[13px] text-muted-foreground">{label}</div>
       <div className="mt-2 flex items-baseline gap-2">
         <span className="font-display tabular text-[38px] font-medium">{value}</span>
@@ -55,7 +56,7 @@ export function Stat({
 }
 
 /** Counts up to a number the first time it scrolls into view. */
-export function CountUp({ to, format = (n) => Math.round(n).toLocaleString("en-US") }: { to: number; format?: (n: number) => string }) {
+export function CountUp({ to, format = (n) => formatCount(Math.round(n)) }: { to: number; format?: (n: number) => string }) {
   const ref = React.useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
   const count = useMotionValue(0);
@@ -169,8 +170,8 @@ export function EmptyState({
     <div className={cn("flex flex-col items-center px-6 py-14 text-center", className)}>
       <div className="relative mb-5 grid size-14 place-items-center rounded-2xl border border-border bg-card text-foreground shadow-soft [&_svg]:size-6">
         {icon}
-        <span aria-hidden className="absolute -top-px -left-px size-2 border-t border-l border-border-strong" />
-        <span aria-hidden className="absolute -right-px -bottom-px size-2 border-r border-b border-border-strong" />
+        <span aria-hidden className="absolute -top-px -inset-s-px size-2 border-t border-s border-border-strong" />
+        <span aria-hidden className="absolute -inset-e-px -bottom-px size-2 border-e border-b border-border-strong" />
       </div>
       <h3 className="font-display text-[24px] font-medium">{title}</h3>
       <p className="mt-2 max-w-[46ch] text-sm leading-relaxed text-muted-foreground">{description}</p>

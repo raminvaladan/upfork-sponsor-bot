@@ -26,7 +26,7 @@ function Disclosure({ title, children }: { title: string; children: React.ReactN
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="focus-ring flex w-full items-center justify-between py-3 text-left text-[13.5px] font-medium transition-colors hover:text-foreground"
+        className="focus-ring flex w-full items-center justify-between py-3 text-start text-[13.5px] font-medium transition-colors hover:text-foreground"
       >
         {title}
         <span className="font-mono text-xs text-muted-foreground">{open ? "[−]" : "[+]"}</span>

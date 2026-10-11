@@ -2,6 +2,7 @@
 
 import QRCode from "qrcode";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
  * whatever the theme, so every phone camera reads it.
  */
 export function Qr({ value, size = 160, className, label }: { value: string; size?: number; className?: string; label?: string }) {
+  const lang = useLang();
   const { path, count } = React.useMemo(() => {
     const modules = QRCode.create(value, { errorCorrectionLevel: "M" }).modules;
     let d = "";
@@ -22,7 +24,7 @@ export function Qr({ value, size = 160, className, label }: { value: string; siz
       width={size}
       height={size}
       role="img"
-      aria-label={label ?? "QR code"}
+      aria-label={label ?? (lang === "fa" ? "کد QR" : "QR code")}
       shapeRendering="crispEdges"
       className={cn("rounded-xl bg-white", className)}
     >

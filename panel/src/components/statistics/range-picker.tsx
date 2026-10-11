@@ -77,8 +77,8 @@ function RangeMonth({
               className={cn(
                 "relative my-0.5 h-9",
                 banded && "bg-blue-soft",
-                banded && (day === low || column === 0 || i === 0) && "rounded-l-lg",
-                banded && (day === high || column === 6 || i === days - 1) && "rounded-r-lg",
+                banded && (day === low || column === 0 || i === 0) && "rounded-s-lg",
+                banded && (day === high || column === 6 || i === days - 1) && "rounded-e-lg",
               )}
             >
               <button
@@ -170,7 +170,7 @@ export function RangePicker({ value, onChange, today }: { value: StatsRange; onC
           className="z-50 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card shadow-lift data-[state=open]:animate-[menu-in_140ms_cubic-bezier(0.16,1,0.3,1)]"
         >
           <div className="flex flex-col sm:flex-row">
-            <ul className="flex gap-1 overflow-x-auto border-b border-border p-2 sm:w-[156px] sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0">
+            <ul className="flex gap-1 overflow-x-auto border-b border-border p-2 sm:w-[156px] sm:flex-col sm:overflow-visible sm:border-e sm:border-b-0">
               {presets.map((p) => (
                 <li key={p}>
                   <button
@@ -180,7 +180,7 @@ export function RangePicker({ value, onChange, today }: { value: StatsRange; onC
                       setOpen(false);
                     }}
                     className={cn(
-                      "focus-ring flex h-8 w-full items-center rounded-md px-2.5 text-left text-[13px] whitespace-nowrap transition-colors",
+                      "focus-ring flex h-8 w-full items-center rounded-md px-2.5 text-start text-[13px] whitespace-nowrap transition-colors",
                       preset === p ? "bg-foreground font-medium text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
@@ -225,7 +225,7 @@ export function RangePicker({ value, onChange, today }: { value: StatsRange; onC
                         ? `At most ${maxDays} days`
                         : `${rangeLabel({ from: low!, to: high! })} · ${plural(length, "day")}`}
                 </span>
-                <div className="ml-auto flex gap-2">
+                <div className="ms-auto flex gap-2">
                   <Popover.Close asChild>
                     <Button size="sm" variant="ghost">
                       Cancel

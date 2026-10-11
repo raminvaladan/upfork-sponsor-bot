@@ -4,6 +4,7 @@ import { RefreshCw, ServerCrash } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { LogoMark } from "@/components/brand/logo";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/data";
 import { Sheet } from "@/components/ui/dialog";
@@ -17,7 +18,7 @@ import { Topbar } from "./topbar";
 function ShellSkeleton() {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_minmax(0,1fr)]" aria-busy>
-      <div className="hidden border-r border-border lg:block">
+      <div className="hidden border-e border-border lg:block">
         <div className="flex h-16 items-center gap-3 border-b border-border px-5">
           <LogoMark size={30} />
           <Skeleton className="h-4 w-28" />
@@ -45,6 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const me = useMe();
+  const fa = useLang() === "fa";
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   // Any navigation closes the mobile menu, including links outside the nav (the user menu's Settings).
@@ -63,11 +65,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="grid min-h-dvh place-items-center px-4">
         <EmptyState
           icon={<ServerCrash />}
-          title="The panel can't reach the server"
-          description={`${errorMessage(me.error)} If you just started it, give it a few seconds.`}
+          title={fa ? "پنل به سرور دسترسی ندارد" : "The panel can't reach the server"}
+          description={`${errorMessage(me.error)} ${fa ? "اگر همین الان روشنش کرده‌اید، چند ثانیه صبر کنید." : "If you just started it, give it a few seconds."}`}
           action={
             <Button variant="secondary" onClick={() => me.refetch()} loading={me.isFetching}>
-              <RefreshCw /> Try again
+              <RefreshCw /> {fa ? "تلاش دوباره" : "Try again"}
             </Button>
           }
         />
@@ -80,10 +82,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <BotScopeProvider>
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh border-r border-border lg:block">
+      <aside className="sticky top-0 hidden h-dvh border-e border-border lg:block">
         <Sidebar />
       </aside>
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen} title="Menu">
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={fa ? "منو" : "Menu"}>
         <Sidebar onNavigate={() => setMenuOpen(false)} />
       </Sheet>
 

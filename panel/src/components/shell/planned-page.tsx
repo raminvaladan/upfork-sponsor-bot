@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Badge } from "@/components/ui/badge";
 import { Corners, IconTile } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
@@ -12,6 +13,7 @@ import { PageHeader, PageSection } from "./page";
 export function PlannedPage() {
   const pathname = usePathname();
   const item = findNavItem(pathname);
+  const lang = useLang();
   if (!item?.planned) return null;
   const Icon = item.icon;
 
@@ -19,13 +21,13 @@ export function PlannedPage() {
     <>
       <PageHeader
         eyebrow={<Badge tone="outline">Arrives in phase {item.planned.phase}</Badge>}
-        title={item.title}
+        title={item.title[lang]}
         description={item.planned.summary}
       />
       <PageSection>
         <div className="relative grid grid-cols-1 border border-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <Corners />
-          <div className="flex flex-col justify-between gap-10 border-b border-border p-8 md:border-r md:border-b-0">
+          <div className="flex flex-col justify-between gap-10 border-b border-border p-8 md:border-e md:border-b-0">
             <IconTile className="size-11 [&_svg]:size-5">
               <Icon />
             </IconTile>

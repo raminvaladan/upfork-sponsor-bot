@@ -4,9 +4,16 @@ import { Command } from "cmdk";
 import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { Popover, Select as S } from "radix-ui";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
+import type { Copy } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useField } from "./field";
 import { fieldControl } from "./input";
+
+const COPY: Copy<{ choose: string; search: string; nothing: string; create: string }> = {
+  en: { choose: "Choose…", search: "Search…", nothing: "Nothing matches.", create: "Create" },
+  fa: { choose: "انتخاب کنید…", search: "جست‌وجو…", nothing: "چیزی پیدا نشد.", create: "ساختن" },
+};
 
 export interface Option {
   value: string;
@@ -20,14 +27,14 @@ const surface =
   "z-50 overflow-hidden rounded-xl border border-border bg-card shadow-lift data-[state=open]:animate-[menu-in_140ms_cubic-bezier(0.16,1,0.3,1)]";
 
 const optionRow =
-  "relative flex h-9 cursor-default items-center gap-2.5 rounded-lg pr-8 pl-2.5 text-[13.5px] outline-none select-none data-[disabled=true]:opacity-50 data-[highlighted]:bg-muted data-[selected=true]:bg-muted [&_svg]:size-4";
+  "relative flex h-9 cursor-default items-center gap-2.5 rounded-lg pe-8 ps-2.5 text-[13.5px] outline-none select-none data-[disabled=true]:opacity-50 data-[highlighted]:bg-muted data-[selected=true]:bg-muted [&_svg]:size-4";
 
 /** A short list of choices in a themed dropdown (never the browser's native select). */
 export function Select({
   value,
   onValueChange,
   options,
-  placeholder = "Choose…",
+  placeholder,
   className,
   disabled,
 }: {
@@ -39,13 +46,14 @@ export function Select({
   disabled?: boolean;
 }) {
   const field = useField();
+  const t = COPY[useLang()];
   return (
     <S.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <S.Trigger
         {...field}
-        className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-left data-[placeholder]:text-subtle", className)}
+        className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-start data-[placeholder]:text-subtle", className)}
       >
-        <S.Value placeholder={placeholder} />
+        <S.Value placeholder={placeholder ?? t.choose} />
         <S.Icon>
           <ChevronsUpDown className="size-4 text-muted-foreground" />
         </S.Icon>
@@ -62,8 +70,8 @@ export function Select({
               <S.Item key={option.value} value={option.value} className={optionRow}>
                 {option.icon}
                 <S.ItemText>{option.label}</S.ItemText>
-                {option.hint && <span className="ml-auto text-xs text-muted-foreground">{option.hint}</span>}
-                <S.ItemIndicator className="absolute right-2.5">
+                {option.hint && <span className="ms-auto text-xs text-muted-foreground">{option.hint}</span>}
+                <S.ItemIndicator className="absolute inset-e-2.5">
                   <Check className="size-4" />
                 </S.ItemIndicator>
               </S.Item>
@@ -80,9 +88,9 @@ export function Combobox({
   value,
   onValueChange,
   options,
-  placeholder = "Choose…",
-  searchPlaceholder = "Search…",
-  emptyText = "Nothing matches.",
+  placeholder,
+  searchPlaceholder,
+  emptyText,
   className,
   disabled,
   onCreate,
@@ -99,6 +107,7 @@ export function Combobox({
   onCreate?: (value: string) => void;
 }) {
   const field = useField();
+  const t = COPY[useLang()];
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -121,11 +130,11 @@ export function Combobox({
           aria-expanded={open}
           aria-controls={listId}
           {...field}
-          className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-left", className)}
+          className={cn(fieldControl, "flex h-10 items-center justify-between gap-2 px-3 text-start", className)}
         >
           <span className={cn("flex min-w-0 items-center gap-2", !selected && "text-subtle")}>
             {selected?.icon}
-            <span className="truncate">{selected?.label ?? placeholder}</span>
+            <span className="truncate">{selected?.label ?? placeholder ?? t.choose}</span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
             {selected?.hint && <span className="font-mono text-xs text-muted-foreground">{selected.hint}</span>}
@@ -160,13 +169,13 @@ export function Combobox({
                 autoFocus
                 value={search}
                 onValueChange={setSearch}
-                placeholder={searchPlaceholder}
+                placeholder={searchPlaceholder ?? t.search}
                 className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-subtle"
               />
             </div>
             <Command.List id={listId} className="max-h-[300px] overflow-y-auto overscroll-contain p-1">
               {!canCreate && (
-                <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyText}</Command.Empty>
+                <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyText ?? t.nothing}</Command.Empty>
               )}
               {canCreate && (
                 <Command.Item
@@ -180,7 +189,7 @@ export function Combobox({
                 >
                   <Plus className="text-muted-foreground" />
                   <span className="truncate">
-                    Create <span className="font-medium">“{typed}”</span>
+                    {t.create} <span className="font-medium">“{typed}”</span>
                   </span>
                 </Command.Item>
               )}
@@ -197,9 +206,9 @@ export function Combobox({
                   {option.icon}
                   <span className="truncate">{option.label}</span>
                   {option.hint && (
-                    <span className="ml-auto shrink-0 font-mono text-[11.5px] text-muted-foreground">{option.hint}</span>
+                    <span className="ms-auto shrink-0 font-mono text-[11.5px] text-muted-foreground">{option.hint}</span>
                   )}
-                  {option.value === value && <Check className="absolute right-2.5 size-4" />}
+                  {option.value === value && <Check className="absolute inset-e-2.5 size-4" />}
                 </Command.Item>
               ))}
             </Command.List>

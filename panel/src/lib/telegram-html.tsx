@@ -230,7 +230,7 @@ function draw(node: Node | string, key: number, values: Record<string, string>):
     case "pre":
       return <pre key={key} className="my-1 overflow-x-auto rounded-md bg-black/[0.06] px-2 py-1.5 font-mono text-[0.9em] dark:bg-white/10">{children}</pre>;
     case "blockquote":
-      return <span key={key} className="my-0.5 block border-l-[3px] border-(--tg-accent) bg-(--tg-accent-soft) py-0.5 pr-2 pl-2 rounded-r-md">{children}</span>;
+      return <span key={key} className="my-0.5 block border-s-[3px] border-(--tg-accent) bg-(--tg-accent-soft) py-0.5 pe-2 ps-2 rounded-e-md">{children}</span>;
     case "a":
       return (
         <span key={key} title={fill(hrefOf(node.attr) ?? "", values)} className="text-(--tg-link) underline-offset-2 hover:underline">

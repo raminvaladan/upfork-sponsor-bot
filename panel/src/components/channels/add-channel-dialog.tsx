@@ -74,7 +74,7 @@ function InspectionCard({ inspection, bots }: { inspection: Inspection; bots: Bo
           </div>
         </div>
         {inspection.memberCount !== null && (
-          <div className="text-right">
+          <div className="text-end">
             <div className="font-display tabular text-[20px] leading-none">{count(inspection.memberCount)}</div>
             <div className="mt-1 text-[11.5px] text-muted-foreground">members</div>
           </div>
@@ -97,14 +97,14 @@ function InspectionCard({ inspection, bots }: { inspection: Inspection; bots: Bo
                 )}
               </div>
               {check.status && (
-                <div className="flex flex-wrap gap-x-3.5 gap-y-1 pl-[34px]">
+                <div className="flex flex-wrap gap-x-3.5 gap-y-1 ps-[34px]">
                   <Right ok={check.status === "administrator" || check.status === "creator"}>Admin</Right>
                   <Right ok={check.canInviteUsers}>Invite users</Right>
                   {inspection.type === "channel" && <Right ok={check.canPostMessages}>Post messages</Right>}
                   <Right ok={check.canDeleteMessages}>Delete messages</Right>
                 </div>
               )}
-              {check.problem && <div className="pl-[34px] font-mono text-[11.5px] text-muted-foreground">Telegram: {check.problem}</div>}
+              {check.problem && <div className="ps-[34px] font-mono text-[11.5px] text-muted-foreground">Telegram: {check.problem}</div>}
             </li>
           );
         })}
@@ -199,7 +199,7 @@ function ForwardSteps({ bot, onFound }: { bot: BotSummary; onFound: (chatId: num
         <button
           type="button"
           onClick={() => copy(claim.link, "Link")}
-          className="focus-ring flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-left font-mono text-[12px] break-all hover:bg-muted"
+          className="focus-ring flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-start font-mono text-[12px] break-all hover:bg-muted"
         >
           <span className="min-w-0 flex-1">{claim.link}</span>
           <Copy className="size-3.5 shrink-0 text-muted-foreground" />
@@ -336,7 +336,7 @@ export function AddChannelDialog({
                       aria-pressed={on}
                       onClick={() => toggleBot(bot.id)}
                       className={cn(
-                        "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pr-3 pl-1 text-[13px] transition-colors",
+                        "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pe-3 ps-1 text-[13px] transition-colors",
                         on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -398,7 +398,7 @@ export function AddChannelDialog({
                           type="button"
                           onClick={() => run({ chatId: chat.chatId })}
                           className={cn(
-                            "focus-ring flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/60",
+                            "focus-ring flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-start transition-colors hover:bg-muted/60",
                             lookup?.chatId === chat.chatId ? "border-foreground" : "border-border",
                           )}
                         >

@@ -162,7 +162,7 @@ function Progress({ detail }: { detail: BroadcastDetail }) {
                   <span className="text-[15px] text-muted-foreground">of {plural(b.audience, "person", "people")} reached</span>
                 </div>
               </div>
-              <div className="text-right text-[13px] text-muted-foreground">
+              <div className="text-end text-[13px] text-muted-foreground">
                 <div className="font-display tabular text-[26px] text-foreground">{pct}%</div>
                 {eta ? `${eta} left, ${b.rate} a second per bot` : b.finishedAt ? `Finished ${dateTime(b.finishedAt, timeZone)}` : b.pausedAt ? `Paused ${dateTime(b.pausedAt, timeZone)}` : ""}
               </div>
@@ -198,7 +198,7 @@ function Progress({ detail }: { detail: BroadcastDetail }) {
                 { label: "Speed", value: `${b.rate}/s`, hint: "Per bot, after its replies", tone: "green" as const },
                 { label: "Bots", value: String(b.bots.length), hint: running === b.bots.length ? "All running" : `${b.bots.length - running} not running`, tone: running === b.bots.length ? ("neutral" as const) : ("rose" as const) },
               ].map((stat, i) => (
-                <Reveal key={stat.label} delay={i * 0.05} className={cn("min-w-0 border-border px-5 py-6 sm:px-7", ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""][i])}>
+                <Reveal key={stat.label} delay={i * 0.05} className={cn("min-w-0 border-border px-5 py-6 sm:px-7", ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""][i])}>
                   <Stat label={stat.label} value={stat.value} hint={stat.hint} tone={stat.tone} />
                 </Reveal>
               ))}

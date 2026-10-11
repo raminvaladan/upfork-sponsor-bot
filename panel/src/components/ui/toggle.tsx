@@ -15,7 +15,7 @@ export function Switch({ className, ...props }: React.ComponentProps<typeof S.Ro
       )}
       {...props}
     >
-      <S.Thumb className="block size-[18px] translate-x-px rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2),0_1px_6px_rgb(0_0_0/0.08)] transition-transform duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] data-[state=checked]:translate-x-[17px]" />
+      <S.Thumb className="block size-[18px] translate-x-px rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2),0_1px_6px_rgb(0_0_0/0.08)] transition-transform duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] data-[state=checked]:translate-x-[17px] rtl:-translate-x-px rtl:data-[state=checked]:-translate-x-[17px]" />
     </S.Root>
   );
 }

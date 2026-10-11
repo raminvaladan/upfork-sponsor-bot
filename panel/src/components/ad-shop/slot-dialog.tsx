@@ -259,7 +259,7 @@ export function SlotDialog({
           {canManage && !past && (slot.removed ? (
             <Button
               variant="secondary"
-              className="mr-auto"
+              className="me-auto"
               loading={update.isPending}
               onClick={() => update.mutate({ restore: true }, { onSuccess: () => toast.success("Slot put back") })}
             >
@@ -268,7 +268,7 @@ export function SlotDialog({
           ) : (
             <Button
               variant="danger-ghost"
-              className="mr-auto"
+              className="me-auto"
               disabled={slot.taken > 0}
               loading={remove.isPending}
               onClick={() =>

@@ -71,15 +71,15 @@ export function ShopRulesDialog({ open, onOpenChange, settings }: { open: boolea
       <DialogContent title="Booking rules" description="How the ad shop sells your calendar. They apply to every rate card; your own reservations ignore the first two.">
         <form id="shop-rules" noValidate onSubmit={submit} className="grid gap-5">
           <Field label="How far ahead" error={fields.horizonDays} hint="Slots further out than this don’t show in the shop yet; the horizon moves forward every day.">
-            <Input value={horizon} onChange={(e) => setHorizon(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">days</span>} />
+            <Input value={horizon} onChange={(e) => setHorizon(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">days</span>} />
             <Presets values={[14, 30, 60, 90, 180]} current={horizon} unit="d" onPick={(v) => setHorizon(String(v))} />
           </Field>
           <Field label="How close to the time" error={fields.leadHours} hint="Bookings close this long before a slot, so there’s time to review the ad and be paid.">
-            <Input value={lead} onChange={(e) => setLead(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">hours</span>} />
+            <Input value={lead} onChange={(e) => setLead(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">hours</span>} />
             <Presets values={[0, 2, 6, 12, 24, 48]} current={lead} unit="h" onPick={(v) => setLead(String(v))} />
           </Field>
           <Field label="Time to review an order" error={fields.reviewHours} hint="An order holds its times this long. Not decided by then, it expires and the times are freed.">
-            <Input value={review} onChange={(e) => setReview(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">hours</span>} />
+            <Input value={review} onChange={(e) => setReview(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">hours</span>} />
             <Presets values={[6, 12, 24, 48, 72]} current={review} unit="h" onPick={(v) => setReview(String(v))} />
           </Field>
           <Field label="Slots in one order" error={fields.maxSlotsPerOrder}>

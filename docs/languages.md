@@ -1,0 +1,114 @@
+# The panel in English and Persian (plan)
+
+Written 2026-10-11. Ramin asked for the panel in Persian as well as English: English left to right, Persian right to
+left, each person choosing theirs. This changes one of the first decisions ([plan.md](plan.md), "English
+everywhere"): the panel becomes bilingual; the code and the docs stay English. The panel is about 23,500 lines over 30
+pages, so the work is split into **9 phases**, one per session, starting with phase 1.
+
+## Where it stands (2026-10-11)
+
+| Phase | What                                                                                   | State           |
+| ----- | -------------------------------------------------------------------------------------- | --------------- |
+| 1     | Foundation: the language choice, right to left, Persian font and calendar, the shell, sign-in pages, Overview | Done 2026-10-11 |
+| 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Next            |
+| 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               |                 |
+| 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar |               |
+| 5     | Ad shop 2 and 3: orders, an order's page, payments                                     |                 |
+| 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts |                |
+| 7     | Team, the audit log, the rest of Settings, the UI kit                                  |                 |
+| 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) |  |
+| 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    |                 |
+
+Each phase: translate its pages, check them in both languages at desktop and phone width (headless Chrome), run
+`tsc`, ESLint and `next build`, commit and push `main`.
+
+## How it works (phase 1)
+
+- **The choice** is a cookie, `sb_lang` (`en` or `fa`, a year), set by the switch in the user menu (Language), in
+  Settings → Appearance, and on the sign-in pages. Until someone picks, the browser's `Accept-Language` decides
+  (Persian for a browser set to Persian). Changing it reloads the page, since `<html lang dir>` is drawn by the server.
+  The panel's addresses don't change: it's an admin panel, nothing for search engines.
+- **In code**: `src/lib/i18n.ts` (shared: `Lang`, `DIR`, `CALENDAR`, `LOCALE`, `Copy<T>`, `inLang`, `digits`,
+  `ltr`, `rtl`, `pageLang`), `src/lib/i18n-server.ts` (`getLang()` for server components and metadata),
+  `components/i18n/lang-provider.tsx` (`useLang()`, `setLang()`, and Radix's direction, so menus, selects and
+  submenus open the right way), `components/i18n/lang-switch.tsx`.
+- **Words** sit next to the markup that shows them: `const COPY: Copy<{…}> = { en: {…}, fa: {…} }`, typed so a missing
+  Persian string fails the build; `t("…", "…")` pairs (`inLang`) for lists. Sentences with numbers are functions
+  (`(n) => …`), since Persian puts the words around a number differently and keeps nouns singular after it.
+- **Numbers and dates** follow the page: `lib/format.ts` and `lib/time.ts` take an optional `lang` (default
+  `pageLang()`, what `<html lang>` says): Persian digits, the Persian (Solar Hijri) calendar (`fa-IR`), "۳ ساعت پیش".
+  Parsing (`partsIn`, `wallClock`) always stays in English. `usdt`, `usdtExact` and `money` too (IRT shows as تومان).
+  `CALENDAR.fa = "gregory"` in lib/i18n.ts would switch Persian to Gregorian dates in Persian digits everywhere.
+- **Month grids**: `lib/calendar-system.ts` gives the date pickers their calendar: Gregorian, Monday first in English;
+  Persian months, Saturday first in Persian, from the browser's own `persian` calendar (checked for every month of
+  1390–1420, leap years included). Days still go in and out as Gregorian dates. Phases 4 and 6 move the ad shop's
+  calendar and the statistics range picker onto it.
+- **Right to left**: every physical side class became a logical one (`ms-/me-`, `ps-/pe-`, `inset-s-/inset-e-`,
+  `text-start/end`, `border-s/e`, `rounded-s/e…`; 262 in 57 files, the same in English). Centring
+  (`left-1/2 -translate-x-1/2`) stays physical. Arrows and chevrons (`lucide-arrow-*`, `chevron-*`, `log-out`…) turn
+  in Persian through one rule at the end of globals.css: don't add `rtl:-scale-x-100` to those icons, it would turn
+  them back. The mobile menu slides in from the right. The switch's thumb and Segmented's arrow keys follow the
+  direction.
+- **What stays left to right**: e-mail, password, URL and number fields (`Input` sets `dir="ltr"` for those types),
+  codes, @usernames (`ltr()` inside a sentence, `dir="ltr"` on an element), addresses, hashes, versions, file names,
+  the time-of-day track and the charts (time runs left to right like a clock's numbers; their Persian labels go
+  through `rtl()` to keep their word order).
+- **Font**: Vazirmatn (`@fontsource-variable/vazirmatn`) after Geist, Geist Mono and Newsreader in every stack: Latin
+  letters keep their faces on Persian pages, and the unicode ranges mean only the Arabic-script file is ever fetched,
+  only for a page with Persian on it. On Persian pages nothing is letter-spaced (it pulls joined letters apart),
+  nothing is italic, and serif titles get a little more line height.
+- **Names**: "Sponsor Bot" stays in Latin letters, as do USDT, TRON, API and the like.
+
+**Until a page's phase**, its words are English inside a right-to-left frame on a Persian page, and English sentences
+there end with their full stop on the wrong side: that's expected, and goes away as each phase translates its pages.
+The API's own messages (validation errors and the like) stay English until phase 8.
+
+## Persian copy: the words to keep using
+
+The same English word gets the same Persian one everywhere. Add to this list when a phase settles a new term.
+
+| English                      | Persian                  | English                    | Persian                 |
+| ---------------------------- | ------------------------ | -------------------------- | ----------------------- |
+| Overview                     | نمای کلی                 | Bot / bot user             | ربات / کاربر ربات       |
+| Content                      | محتوا                    | Uploader                   | آپلودکننده              |
+| Channel                      | کانال                    | The gate (forced join)     | قفل عضویت               |
+| Join (a channel)             | عضویت                    | Delivery                   | تحویل                   |
+| Sponsor                      | اسپانسر                  | Campaign                   | کمپین                   |
+| Ad shop                      | فروشگاه تبلیغات          | Rate card                  | تعرفه                   |
+| Calendar / slot / booking    | تقویم / جایگاه / رزرو     | Order / payment / refund   | سفارش / پرداخت / بازپرداخت |
+| Broadcast                    | ارسال همگانی             | Channel post               | پست کانال               |
+| Users / audience             | کاربران / مخاطبان         | Statistics / insights      | آمار / تحلیل            |
+| Team / audit log             | تیم / گزارش رویدادها      | Workspace                  | فضای کاری               |
+| Owner / admin / operator / viewer | مالک / مدیر / اپراتور / بیننده | Settings / appearance | تنظیمات / ظاهر و زبان |
+| Sign in / sign out           | ورود / خروج               | Two-step sign-in           | ورود دومرحله‌ای          |
+| Recovery code                | کد بازیابی               | Session / backup           | نشست / پشتیبان          |
+| Theme: light, dark, system   | پوسته: روشن، تیره، مطابق سیستم | Worker / database      | ورکر / دیتابیس          |
+| Revenue                      | درآمد                    | Language                   | زبان                    |
+
+- **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
+  addresses, hashes, ports and @usernames keep Western digits.
+- **Tone**: plain and direct, the polite "شما" without stiffness, like the English.
+- **Not translated**: what people type (bot names, workspace names, bot texts, content titles), Telegram's own words.
+
+## Phase 1: done (2026-10-11)
+
+- The language choice, `<html lang dir>`, Radix direction, Persian metadata, the toast corner, Vazirmatn, the Persian
+  typography rules, the arrows rule, the logical-sides sweep.
+- Persian numbers, dates and times in every helper; the Persian calendar in the date-time and day pickers.
+- In both languages: the sidebar and its user menu (with Language), the top bar (bot switcher, system status, theme),
+  the mobile menu, the shell's error state, sign-in (both steps), first-run setup, joining from an invite, not found,
+  the Overview (getting started, the day track, system, banners, numbers, the chart), Settings → Appearance (with the
+  language choice) and the Settings section list, role names and what each can do, the API client's own messages,
+  the shared controls (selects and comboboxes, fields, password meter, date pickers, the Telegram-HTML editor's
+  toolbar, CSV button, QR).
+- Checked in headless Chrome at 1440 px and 390 px in both languages (English unchanged), and the date picker's
+  Persian months against the calendar. `tsc`, ESLint and `next build` pass.
+
+## Questions for Ramin
+
+1. **Dates**: Persian is in the Solar Hijri calendar (مهر ۱۴۰۵) today. Gregorian in Persian digits instead is one line
+   (`CALENDAR` in lib/i18n.ts).
+2. **The bot's own texts** (what visitors and advertisers read in Telegram): today English defaults, each editable per
+   bot. Phase 8 could add Persian defaults (picked per bot when it's connected). Wanted?
+3. **The default language** for someone who hasn't chosen: their browser's (as built), or always English, or always
+   Persian?

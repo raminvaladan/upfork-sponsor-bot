@@ -18,7 +18,7 @@ import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useBots, type BotSummary } from "@/lib/bots";
 import { relativeTime } from "@/lib/format";
-import { roleDescriptions, roleLabels, useMe, type Role } from "@/lib/session";
+import { roleDescription, roleLabel, useMe, type Role } from "@/lib/session";
 import { joinLink, useInvite, useTeam, useTeamAction, type BotRef, type Invite, type Member } from "@/lib/team";
 import { dateTime, fromNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -80,7 +80,7 @@ function AccessFields({
                 aria-checked={on}
                 onClick={() => setRole(r)}
                 className={cn(
-                  "focus-ring flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors",
+                  "focus-ring flex items-start gap-3 rounded-xl border px-3.5 py-3 text-start transition-colors",
                   on ? "border-foreground bg-muted/50" : "border-border hover:border-border-strong",
                 )}
               >
@@ -93,8 +93,8 @@ function AccessFields({
                   {on && <Check className="size-2.5" strokeWidth={3.5} />}
                 </span>
                 <span>
-                  <span className="block text-[13.5px] font-medium">{roleLabels[r]}</span>
-                  <span className="block text-[12.5px] text-muted-foreground">{roleDescriptions[r]}</span>
+                  <span className="block text-[13.5px] font-medium">{roleLabel(r)}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{roleDescription(r)}</span>
                 </span>
               </button>
             );
@@ -124,7 +124,7 @@ function AccessFields({
                   aria-pressed={on}
                   onClick={() => setBots(on ? bots.filter((b) => b !== bot.id) : [...bots, bot.id])}
                   className={cn(
-                    "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pr-3 pl-1 text-[13px] transition-colors",
+                    "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pe-3 ps-1 text-[13px] transition-colors",
                     on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -182,7 +182,7 @@ function InviteDialog({ open, onOpenChange, actor }: { open: boolean; onOpenChan
                   () => toast.error("Couldn’t copy. Select the link and copy it yourself."),
                 )
               }
-              className="focus-ring flex w-full items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-left font-mono text-[12.5px] break-all hover:border-border-strong"
+              className="focus-ring flex w-full items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-start font-mono text-[12.5px] break-all hover:border-border-strong"
             >
               <LinkIcon className="mt-0.5 size-3.5 shrink-0 text-subtle" />
               <span className="flex-1">{made.link}</span>
@@ -249,7 +249,7 @@ function ChangeDialog({ member, onClose, actor }: { member: Member | null; onClo
               { path: `/${member.id}`, method: "PUT", body: { role, bots } },
               {
                 onSuccess: () => {
-                  toast.success(`${member.name} is now ${roleLabels[role].toLowerCase()}`);
+                  toast.success(`${member.name} is now ${roleLabel(role).toLowerCase()}`);
                   onClose();
                 },
               },
@@ -353,7 +353,7 @@ function MemberRow({ member, timeZone, now, onChange, onConfirm }: { member: Mem
             <span className="block truncate text-[12.5px] text-muted-foreground">{member.email}</span>
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
               <Badge tone={roleTones[member.role]} dot>
-                {roleLabels[member.role]}
+                {roleLabel(member.role)}
               </Badge>
               <Bots bots={member.bots} />
             </span>
@@ -363,7 +363,7 @@ function MemberRow({ member, timeZone, now, onChange, onConfirm }: { member: Mem
       <TD className="hidden sm:table-cell">
         <span className="grid gap-1.5">
           <Badge tone={roleTones[member.role]} dot className="justify-self-start">
-            {roleLabels[member.role]}
+            {roleLabel(member.role)}
           </Badge>
           <Bots bots={member.bots} />
         </span>
@@ -429,7 +429,7 @@ function InviteRow({ invite, now, canWithdraw }: { invite: Invite; now: number; 
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
           <Badge tone={roleTones[invite.role]} dot>
-            {roleLabels[invite.role]}
+            {roleLabel(invite.role)}
           </Badge>
           <Bots bots={invite.bots} />
         </span>
@@ -437,7 +437,7 @@ function InviteRow({ invite, now, canWithdraw }: { invite: Invite; now: number; 
       <TD className="hidden sm:table-cell">
         <span className="grid gap-1.5">
           <Badge tone={roleTones[invite.role]} dot className="justify-self-start">
-            {roleLabels[invite.role]}
+            {roleLabel(invite.role)}
           </Badge>
           <Bots bots={invite.bots} />
         </span>

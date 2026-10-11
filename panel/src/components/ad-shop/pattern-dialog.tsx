@@ -166,7 +166,7 @@ export function PatternDialog({
           {editing && (
             <Button
               variant="danger-ghost"
-              className="mr-auto"
+              className="me-auto"
               loading={remove.isPending}
               onClick={() =>
                 remove.mutate(undefined, {

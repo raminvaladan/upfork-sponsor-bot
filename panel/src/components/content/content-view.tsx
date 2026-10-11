@@ -79,7 +79,7 @@ function GettingContentIn({ bots, canManage }: { bots: BotSummary[]; canManage: 
   ];
   return (
     <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="border-b border-border p-8 lg:border-r lg:border-b-0">
+      <div className="border-b border-border p-8 lg:border-e lg:border-b-0">
         <div className="font-mono text-xs tracking-wide text-subtle uppercase">Nothing here yet</div>
         <h2 className="mt-2 font-display text-[30px] leading-tight font-medium">Upload from Telegram, manage here</h2>
         <p className="mt-3 max-w-[48ch] text-[14px] leading-relaxed text-muted-foreground">
@@ -93,7 +93,7 @@ function GettingContentIn({ bots, canManage }: { bots: BotSummary[]; canManage: 
                 key={bot.id}
                 type="button"
                 onClick={() => setInviteFor(bot)}
-                className="focus-ring flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left shadow-[0_1px_1px_rgb(0_0_0/0.03)] transition-colors hover:bg-muted/60"
+                className="focus-ring flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-start shadow-[0_1px_1px_rgb(0_0_0/0.03)] transition-colors hover:bg-muted/60"
               >
                 <BotAvatar bot={bot} size={32} />
                 <span className="min-w-0 flex-1">

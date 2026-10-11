@@ -28,7 +28,7 @@ import { ChannelDialog } from "./channel-dialog";
 import { GatePreview, GateSettingsCard } from "./gate-panel";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 function Cell({ title, aside, children, className }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
@@ -59,7 +59,7 @@ function ChannelLine({
   return (
     <div className={cn("group flex items-center gap-3 px-4 py-3 sm:px-5", !channel.inGate && "opacity-60")}>
       {grip}
-      <button type="button" onClick={onOpen} className="focus-ring flex min-w-0 flex-1 items-center gap-3.5 rounded-lg text-left">
+      <button type="button" onClick={onOpen} className="focus-ring flex min-w-0 flex-1 items-center gap-3.5 rounded-lg text-start">
         <ChannelAvatar channel={channel} size={38} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
@@ -104,7 +104,7 @@ function ChannelLine({
           )}
         </Link>
       )}
-      <div className="hidden w-[84px] text-right md:block">
+      <div className="hidden w-[84px] text-end md:block">
         <div className="font-display tabular text-[19px] leading-none">{count(channel.joinsWeek)}</div>
         <div className="mt-1 text-[11px] text-muted-foreground">joined · 7d</div>
       </div>
@@ -148,7 +148,7 @@ function DraggableChannel({ channel, canManage, onOpen, onDrop }: { channel: Cha
               type="button"
               aria-label={`Drag ${channel.title} to reorder`}
               onPointerDown={(e) => controls.start(e)}
-              className="focus-ring -ml-1 grid h-9 w-5 shrink-0 cursor-grab touch-none place-items-center rounded text-subtle hover:text-foreground active:cursor-grabbing"
+              className="focus-ring -ms-1 grid h-9 w-5 shrink-0 cursor-grab touch-none place-items-center rounded text-subtle hover:text-foreground active:cursor-grabbing"
             >
               <GripVertical className="size-4" />
             </button>
@@ -170,7 +170,7 @@ function Suggestions({ chats, onPick }: { chats: AvailableChat[]; onPick: (chat:
           key={`${chat.botId}:${chat.chatId}`}
           type="button"
           onClick={() => onPick(chat)}
-          className="focus-ring inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card pr-2.5 pl-1 text-[12.5px] transition-colors hover:border-border-strong"
+          className="focus-ring inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card pe-2.5 ps-1 text-[12.5px] transition-colors hover:border-border-strong"
         >
           <ChannelAvatar channel={{ title: chat.title ?? "Chat" }} size={20} />
           <span className="max-w-[160px] truncate">{chat.title ?? chat.chatId}</span>

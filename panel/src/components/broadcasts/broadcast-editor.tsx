@@ -115,7 +115,7 @@ function DaysFilter({ label, value, onChange, fallback }: { label: string; value
           value={value ?? fallback}
           disabled={!on}
           onChange={(e) => onChange(Math.max(1, Math.min(3650, Number(e.target.value) || 1)))}
-          className="h-8 w-20 text-right tabular"
+          className="h-8 w-20 text-end tabular"
           aria-label={`${label}: days`}
         />
         <span className="text-[12.5px] text-muted-foreground">days</span>
@@ -137,7 +137,7 @@ function ChipsInput({ values, onChange, placeholder, suggestions = [], clean }: 
     <div className="grid gap-2">
       <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 focus-within:border-blue focus-within:ring-4 focus-within:ring-(--ring)">
         {values.map((v) => (
-          <span key={v || "none"} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pr-1 pl-2 font-mono text-[12px]">
+          <span key={v || "none"} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pe-1 ps-2 font-mono text-[12px]">
             {v || <span className="font-sans text-muted-foreground">no tag</span>}
             <button type="button" aria-label={`Remove ${v || "no tag"}`} onClick={() => onChange(values.filter((x) => x !== v))} className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground">
               <X className="size-3" />
@@ -409,7 +409,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                         type="button"
                         onClick={() => update({ bots: on ? input.bots.filter((b) => b !== bot.id) : [...input.bots, bot.id] })}
                         className={cn(
-                          "focus-ring flex items-center gap-2.5 rounded-xl border py-1.5 pr-3 pl-1.5 text-left transition-colors",
+                          "focus-ring flex items-center gap-2.5 rounded-xl border py-1.5 pe-3 ps-1.5 text-start transition-colors",
                           on ? "border-foreground bg-card shadow-soft" : "border-border text-muted-foreground hover:border-border-strong",
                         )}
                         aria-pressed={on}
@@ -419,7 +419,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                           <span className="block text-[13px] font-medium text-foreground">@{bot.username}</span>
                           <span className="block text-[11.5px]">{bot.status === "active" ? `${count(bot.users)} people` : "Not running"}</span>
                         </span>
-                        <span className={cn("ml-1 grid size-5 place-items-center rounded-full border", on ? "border-foreground bg-foreground text-background" : "border-border-strong")}>
+                        <span className={cn("ms-1 grid size-5 place-items-center rounded-full border", on ? "border-foreground bg-foreground text-background" : "border-border-strong")}>
                           {on && <Check className="size-3" strokeWidth={3} />}
                         </span>
                       </button>
@@ -478,7 +478,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                     <div className="grid gap-2">
                       <div className="flex flex-wrap gap-1.5">
                         {(input.segment.contentIds ?? []).map((c) => (
-                          <span key={c} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pr-1 pl-2 text-[12.5px]">
+                          <span key={c} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pe-1 ps-2 text-[12.5px]">
                             {contentTitles[c] ?? "A piece of content"}
                             <button type="button" aria-label="Remove" onClick={() => setSegment({ contentIds: (input.segment.contentIds ?? []).filter((x) => x !== c) })} className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground">
                               <X className="size-3" />
@@ -669,7 +669,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                 >
                   <FlaskConical /> Send a test
                 </Button>
-                <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="ms-auto flex flex-wrap items-center gap-2">
                   <div className="w-[230px]">
                     <DateTimePicker value={at} onChange={setAt} timeZone={timeZone} min={new Date()} placeholder="Later: pick a time" clearable />
                   </div>

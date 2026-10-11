@@ -1,4 +1,9 @@
-/** Every time the panel shows is in the workspace's time zone, not the browser's. */
+import { LOCALE, digits, pageLang, type Lang } from "@/lib/i18n";
+
+/**
+ * Every time the panel shows is in the workspace's time zone, not the browser's, and in the page's language
+ * (lib/i18n.ts). What's read back as numbers (partsIn, wallClock) is always parsed in English.
+ */
 
 export function partsIn(timeZone: string, date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -20,20 +25,33 @@ export function partsIn(timeZone: string, date = new Date()) {
   };
 }
 
-export function greeting(timeZone: string, date = new Date()) {
+export function greeting(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
   const { hour } = partsIn(timeZone, date);
-  if (hour < 5) return "Good night";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  const fa = lang === "fa";
+  if (hour < 5) return fa ? "شب بخیر" : "Good night";
+  if (hour < 12) return fa ? "صبح بخیر" : "Good morning";
+  if (hour < 18) return fa ? "عصر بخیر" : "Good afternoon";
+  return fa ? "شب بخیر" : "Good evening";
 }
 
-export function clock(timeZone: string, date = new Date()) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).format(date);
+/** "14:30" (۱۴:۳۰). */
+export function clock(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
+  return new Intl.DateTimeFormat(lang === "fa" ? LOCALE.fa : "en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 }
 
-export function longDate(timeZone: string, date = new Date()) {
-  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", month: "long", day: "numeric" }).format(date);
+/** "Sunday, October 11" (یکشنبه ۱۹ مهر). */
+export function longDate(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
+  return new Intl.DateTimeFormat(LOCALE[lang], { timeZone, weekday: "long", month: "long", day: "numeric" }).format(date);
+}
+
+/** A calendar chip's weekday and day of the month in a zone: "Sun" and "11", or "یکشنبه" and "۱۹" (Persian calendar). */
+export function chipDay(timeZone: string, date = new Date(), lang: Lang = pageLang()) {
+  if (lang === "en") {
+    const { weekday, day } = partsIn(timeZone, date);
+    return { weekday, day };
+  }
+  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(LOCALE[lang], { timeZone, ...options }).format(date);
+  return { weekday: format({ weekday: "short" }), day: format({ day: "numeric" }) };
 }
 
 /** "UTC+03:30" for a zone right now. */
@@ -121,10 +139,10 @@ export function zonedInstant(timeZone: string, wall: WallClock) {
 }
 
 /** "Oct 9, 14:30" in a zone, with the year when it isn't this year. */
-export function dateTime(value: string | Date, timeZone: string) {
+export function dateTime(value: string | Date, timeZone: string, lang: Lang = pageLang()) {
   const date = typeof value === "string" ? new Date(value) : value;
   const sameYear = wallClock(timeZone, date).year === wallClock(timeZone, new Date()).year;
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(LOCALE[lang], {
     timeZone,
     month: "short",
     day: "numeric",
@@ -135,11 +153,15 @@ export function dateTime(value: string | Date, timeZone: string) {
   }).format(date);
 }
 
-/** "in 3 days", "in 5 h", "2 days ago": a moment relative to now, coarse. */
-export function fromNow(value: string | Date, now = Date.now()) {
+/** "in 3 days", "in 5 h", "2 days ago": a moment relative to now, coarse ("۳ روز دیگر", "۲ روز پیش"). */
+export function fromNow(value: string | Date, now = Date.now(), lang: Lang = pageLang()) {
   const at = typeof value === "string" ? new Date(value).getTime() : value.getTime();
   const minutes = Math.round((at - now) / 60_000);
   const abs = Math.abs(minutes);
+  if (lang === "fa") {
+    const span = abs < 60 ? `${abs} دقیقه` : abs < 36 * 60 ? `${Math.round(abs / 60)} ساعت` : `${Math.round(abs / 1440)} روز`;
+    return digits(lang, minutes >= 0 ? `${span} دیگر` : `${span} پیش`);
+  }
   const span = abs < 60 ? `${abs} min` : abs < 36 * 60 ? `${Math.round(abs / 60)} h` : `${Math.round(abs / 1440)} days`;
   return minutes >= 0 ? `in ${span}` : `${span} ago`;
 }

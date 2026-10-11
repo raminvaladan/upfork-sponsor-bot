@@ -61,7 +61,7 @@ import { channelState, useChannels } from "@/lib/channels";
 import { BotAvatar } from "./bot-avatar";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 function copy(text: string, what: string) {
   navigator.clipboard.writeText(text).then(
@@ -87,7 +87,7 @@ function Row({ label, children }: { label: React.ReactNode; children: React.Reac
   return (
     <div className="flex items-center justify-between gap-4 py-2 text-[13.5px]">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right">{children}</span>
+      <span className="min-w-0 text-end">{children}</span>
     </div>
   );
 }
@@ -149,7 +149,7 @@ function ConnectionCell({ detail }: { detail: BotDetail }) {
           {bot.status === "paused" ? (
             <span className="text-muted-foreground">Not asked while paused</span>
           ) : !report ? (
-            <Skeleton className="ml-auto h-3.5 w-24" />
+            <Skeleton className="ms-auto h-3.5 w-24" />
           ) : report.reachable ? (
             <span className="inline-flex items-center gap-2">
               {report.webhook && report.webhook.pendingUpdateCount > 0
@@ -343,7 +343,7 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
                       </span>
                     </span>
                     {user.blocked && (
-                      <Badge tone="rose" dot className="ml-1">
+                      <Badge tone="rose" dot className="ms-1">
                         Blocked
                       </Badge>
                     )}

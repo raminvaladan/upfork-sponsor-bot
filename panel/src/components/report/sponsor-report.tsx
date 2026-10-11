@@ -17,7 +17,7 @@ import { dateTime, fromNow } from "@/lib/time";
 import { cn, initials, tintFor } from "@/lib/utils";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 const tints = {
   blue: "bg-blue-soft text-blue-text",
@@ -122,14 +122,14 @@ export function SponsorReportView({ token }: { token: string }) {
                   <p className="mt-2 text-[14.5px] text-muted-foreground">
                     {data.name}
                     {data.channelUsername && (
-                      <a href={`https://t.me/${data.channelUsername}`} target="_blank" rel="noreferrer" className="focus-ring ml-2 inline-flex items-center gap-1 rounded font-mono text-[13px] text-foreground hover:underline">
+                      <a href={`https://t.me/${data.channelUsername}`} target="_blank" rel="noreferrer" className="focus-ring ms-2 inline-flex items-center gap-1 rounded font-mono text-[13px] text-foreground hover:underline">
                         @{data.channelUsername} <ExternalLink className="size-3" />
                       </a>
                     )}
                   </p>
                 </div>
               </div>
-              <div className="shrink-0 text-[13px] text-muted-foreground md:text-right">
+              <div className="shrink-0 text-[13px] text-muted-foreground md:text-end">
                 <div>
                   {data.startedAt ? `Started ${dateTime(data.startedAt, data.timeZone)}` : `Starts ${dateTime(data.startsAt, data.timeZone)}`}
                 </div>
@@ -139,7 +139,7 @@ export function SponsorReportView({ token }: { token: string }) {
             <HatchDivider />
 
             <section className="relative grid grid-cols-1 border-b border-border lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-              <Reveal className="border-b border-border px-6 py-9 sm:px-10 lg:border-r lg:border-b-0">
+              <Reveal className="border-b border-border px-6 py-9 sm:px-10 lg:border-e lg:border-b-0">
                 <div className="font-mono text-xs tracking-wide text-subtle uppercase">{data.countNet ? "New members who stayed" : "New members"}</div>
                 <div className="mt-3 flex flex-wrap items-baseline gap-x-3">
                   <span className="font-display tabular text-[clamp(64px,9vw,112px)] leading-none font-medium">

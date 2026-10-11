@@ -380,11 +380,11 @@ export function TextsView({ id }: { id: string }) {
                           onClick={() => setActive(key)}
                           aria-current={active === key}
                           className={cn(
-                            "focus-ring relative flex w-full items-center gap-2 px-5 py-2 text-left text-[13.5px] transition-colors",
+                            "focus-ring relative flex w-full items-center gap-2 px-5 py-2 text-start text-[13.5px] transition-colors",
                             active === key ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                           )}
                         >
-                          {active === key && <motion.span layoutId="text-pick" className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground" />}
+                          {active === key && <motion.span layoutId="text-pick" className="absolute inset-y-1 inset-s-0 w-0.5 rounded-full bg-foreground" />}
                           <span className="min-w-0 flex-1 truncate">{t.name}</span>
                           {broken ? <StatusDot tone="rose" /> : dirty ? <StatusDot tone="amber" /> : t.custom ? <Badge tone="blue" className="h-[18px] px-1.5 text-[10.5px]">Yours</Badge> : null}
                         </button>

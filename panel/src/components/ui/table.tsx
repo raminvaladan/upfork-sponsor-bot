@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function Table({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <div className={cn("w-full overflow-x-auto", className)}>
-      <table className="w-full border-collapse text-left text-sm">{children}</table>
+      <table className="w-full border-collapse text-start text-sm">{children}</table>
     </div>
   );
 }
@@ -26,8 +26,8 @@ export function TH({ children, className, align = "left" }: { children?: React.R
     <th
       scope="col"
       className={cn(
-        "h-10 px-4 text-[11.5px] font-medium tracking-[0.06em] whitespace-nowrap text-subtle uppercase first:pl-6 last:pr-6",
-        align === "right" && "text-right",
+        "h-10 px-4 text-[11.5px] font-medium tracking-[0.06em] whitespace-nowrap text-subtle uppercase first:ps-6 last:pe-6",
+        align === "right" && "text-end",
         className,
       )}
     >
@@ -65,6 +65,6 @@ export function TRow({ href, onClick, children, className }: { href?: string; on
 
 export function TD({ children, className, align = "left" }: { children?: React.ReactNode; className?: string; align?: "left" | "right" }) {
   return (
-    <td className={cn("h-14 px-4 align-middle first:pl-6 last:pr-6", align === "right" && "text-right", className)}>{children}</td>
+    <td className={cn("h-14 px-4 align-middle first:ps-6 last:pe-6", align === "right" && "text-end", className)}>{children}</td>
   );
 }

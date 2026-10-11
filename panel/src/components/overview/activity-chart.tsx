@@ -2,6 +2,9 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
+import { count } from "@/lib/format";
+import { LOCALE, rtl, type Lang } from "@/lib/i18n";
 
 const HEIGHT = 220;
 
@@ -11,14 +14,17 @@ export interface DayValue {
   count: number;
 }
 
-function label(day: string) {
+/** A day's label: "Oct 9", or "۱۷ مهر" kept in Persian order on the left-to-right axis. */
+function label(day: string, lang: Lang) {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const text = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(LOCALE[lang], { month: "short", day: "numeric", timeZone: "UTC" });
+  return lang === "fa" ? rtl(text) : text;
 }
 
 /**
  * A blue line with a soft fill that draws itself in, one point per day. Hovering shows the day's number. When every
- * day is zero the line still runs along the bottom: a true picture, with a note on top saying what will fill it.
+ * day is zero the line still runs along the bottom: a true picture, with a note on top saying what will fill it. Time
+ * runs left to right in either language; the labels are the page's.
  */
 export function ActivityChart({
   series,
@@ -31,6 +37,7 @@ export function ActivityChart({
   emptyTitle: string;
   emptyText: string;
 }) {
+  const lang = useLang();
   const ref = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(900);
   const [hover, setHover] = React.useState<number | null>(null);
@@ -77,11 +84,15 @@ export function ActivityChart({
   return (
     <div ref={ref} className="relative w-full">
       <svg
+        direction="ltr"
         width="100%"
         height={HEIGHT}
         viewBox={`0 0 ${width} ${HEIGHT}`}
         role="img"
-        aria-label={`${unit[1]} per day: ${data.filter((d) => d.day).map((d) => `${label(d.day)} ${d.count}`).join(", ")}`}
+        aria-label={`${unit[1]} ${lang === "fa" ? "در روز" : "per day"}: ${data
+          .filter((d) => d.day)
+          .map((d) => `${label(d.day, lang)} ${count(d.count, lang)}`)
+          .join(lang === "fa" ? "، " : ", ")}`}
         onPointerMove={onMove}
         onPointerLeave={() => setHover(null)}
         className="touch-none"
@@ -99,7 +110,7 @@ export function ActivityChart({
               <line x1={0} x2={width} y1={y} y2={y} stroke="var(--border)" strokeDasharray={i === 4 ? undefined : "3 5"} />
               {!empty && i < 4 && (
                 <text x={width - 2} y={y - 4} textAnchor="end" className="fill-subtle font-mono text-[10px]">
-                  {Math.round(niceMax - (niceMax / 4) * i)}
+                  {count(Math.round(niceMax - (niceMax / 4) * i), lang)}
                 </text>
               )}
             </g>
@@ -134,7 +145,7 @@ export function ActivityChart({
               textAnchor={i === 0 ? "start" : i === data.length - 1 ? "end" : "middle"}
               className="fill-subtle font-mono text-[10.5px]"
             >
-              {label(data[i].day)}
+              {label(data[i].day, lang)}
             </text>
           ) : null,
         )}
@@ -156,8 +167,8 @@ export function ActivityChart({
             className="pointer-events-none absolute -top-2 rounded-lg bg-[#0a0a0a] px-2.5 py-1.5 text-xs whitespace-nowrap text-white shadow-lift dark:bg-[#fafafa] dark:text-[#0a0a0a]"
             style={{ left: `${at * 100}%`, translate: at > 0.85 ? "-100% 0" : at < 0.15 ? "0 0" : "-50% 0" }}
           >
-            <span className="font-medium">{hovered.value.count.toLocaleString("en-US")}</span>{" "}
-            {hovered.value.count === 1 ? unit[0] : unit[1]} · {label(hovered.value.day)}
+            <span className="font-medium">{count(hovered.value.count, lang)}</span>{" "}
+            {hovered.value.count === 1 ? unit[0] : unit[1]} · {label(hovered.value.day, lang)}
           </motion.div>
         )}
       </AnimatePresence>

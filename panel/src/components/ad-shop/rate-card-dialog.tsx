@@ -242,7 +242,7 @@ export function RateCardDialog({
                         disabled={locked}
                         onClick={() => setKind(k)}
                         className={cn(
-                          "focus-ring relative grid gap-2.5 rounded-xl border p-3.5 text-left transition-[border-color,box-shadow,opacity]",
+                          "focus-ring relative grid gap-2.5 rounded-xl border p-3.5 text-start transition-[border-color,box-shadow,opacity]",
                           on ? "border-foreground shadow-soft" : "border-border hover:border-border-strong",
                           locked && "opacity-40",
                         )}
@@ -252,7 +252,7 @@ export function RateCardDialog({
                         </span>
                         <span className="text-[13.5px] font-medium">{kindLabels[k]}</span>
                         {on && (
-                          <span className="absolute top-3 right-3 grid size-5 place-items-center rounded-full bg-foreground text-background">
+                          <span className="absolute top-3 inset-e-3 grid size-5 place-items-center rounded-full bg-foreground text-background">
                             <Check className="size-3" strokeWidth={3} />
                           </span>
                         )}
@@ -276,7 +276,7 @@ export function RateCardDialog({
                   />
                 </Field>
                 <Field label="Price" error={fields.price}>
-                  <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pr-2 font-mono text-[11.5px] text-muted-foreground">USDT</span>} />
+                  <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pe-2 font-mono text-[11.5px] text-muted-foreground">USDT</span>} />
                 </Field>
               </div>
               <Field label="Description" error={fields.description} hint="One or two lines advertisers read before they book." aside={<span className="font-mono">{description.trim().length}/400</span>}>
@@ -335,7 +335,7 @@ export function RateCardDialog({
                     </div>
                     {stay === "custom" && (
                       <div className="w-[120px]">
-                        <Input value={stayCustom} onChange={(e) => setStayCustom(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="1–47" trailing={<span className="pr-2 text-[12px] text-muted-foreground">h</span>} />
+                        <Input value={stayCustom} onChange={(e) => setStayCustom(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="1–47" trailing={<span className="pe-2 text-[12px] text-muted-foreground">h</span>} />
                       </div>
                     )}
                   </div>
@@ -352,7 +352,7 @@ export function RateCardDialog({
                     <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
                       for
                       <div className="w-[110px]">
-                        <Input value={pinHours} onChange={(e) => setPinHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px]">h</span>} />
+                        <Input value={pinHours} onChange={(e) => setPinHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px]">h</span>} />
                       </div>
                       {staysHours ? `of its ${staysHours} hours` : "then unpinned"}
                     </div>
@@ -384,7 +384,7 @@ export function RateCardDialog({
                       ]}
                     />
                     <div className="w-[150px]">
-                      <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pr-2 text-[12px] text-muted-foreground">{by}</span>} />
+                      <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">{by}</span>} />
                     </div>
                   </div>
                 </Field>
@@ -487,7 +487,7 @@ export function RateCardDialog({
             {generalError && <p className="text-[13px] text-rose-text">{generalError}</p>}
           </form>
 
-          <aside className="border-t border-border bg-muted/30 px-6 py-6 lg:-my-5 lg:border-t-0 lg:border-l lg:py-6">
+          <aside className="border-t border-border bg-muted/30 px-6 py-6 lg:-my-5 lg:border-t-0 lg:border-s lg:py-6">
             <div className="lg:sticky lg:top-0">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="font-mono text-[11px] tracking-wide text-subtle uppercase">In your bot’s shop</h3>
@@ -529,7 +529,7 @@ export function RateCardDialog({
           {editing && (
             <Button
               variant="danger-ghost"
-              className="mr-auto"
+              className="me-auto"
               loading={remove.isPending}
               onClick={() =>
                 remove.mutate(undefined, {

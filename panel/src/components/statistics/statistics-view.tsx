@@ -55,13 +55,13 @@ const isDay = (value: string | null): value is string => !!value && /^\d{4}-\d{2
 
 /** Hairlines between eight stat cells: 2 across on narrow screens, 4 across on wide ones. */
 const statCell = [
-  "border-r border-b",
-  "border-b xl:border-r",
-  "border-r border-b",
+  "border-e border-b",
+  "border-b xl:border-e",
+  "border-e border-b",
   "border-b",
-  "border-r border-b xl:border-b-0",
-  "border-b xl:border-r xl:border-b-0",
-  "border-r",
+  "border-e border-b xl:border-b-0",
+  "border-b xl:border-e xl:border-b-0",
+  "border-e",
   "",
 ];
 
@@ -387,7 +387,7 @@ function Headline({ data, loading }: { data?: Statistics; loading: boolean }) {
           </Reveal>
         ))}
       </div>
-      {versus && <p className="mt-2.5 text-right font-mono text-[11px] text-subtle">Changes are {versus}</p>}
+      {versus && <p className="mt-2.5 text-end font-mono text-[11px] text-subtle">Changes are {versus}</p>}
     </PageSection>
   );
 }
@@ -661,7 +661,7 @@ function Occupancy({ data }: { data: Statistics }) {
         {parts
           .filter((p) => p.value > 0)
           .map((p) => (
-            <span key={p.label} className={cn("h-full first:rounded-l-full last:rounded-r-full", p.tone)} style={{ flexGrow: p.value }} />
+            <span key={p.label} className={cn("h-full first:rounded-s-full last:rounded-e-full", p.tone)} style={{ flexGrow: p.value }} />
           ))}
       </div>
       <ul className="grid gap-2 text-[13px]">

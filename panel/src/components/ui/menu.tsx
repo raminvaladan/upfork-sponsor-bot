@@ -52,9 +52,9 @@ export function MenuItem({
 
 export function MenuRadioItem({ className, children, ...props }: React.ComponentProps<typeof M.RadioItem>) {
   return (
-    <M.RadioItem className={cn(item, "pr-8", className)} {...props}>
+    <M.RadioItem className={cn(item, "pe-8", className)} {...props}>
       {children}
-      <M.ItemIndicator className="absolute right-2.5">
+      <M.ItemIndicator className="absolute inset-e-2.5">
         <Check className="size-4 text-foreground!" />
       </M.ItemIndicator>
     </M.RadioItem>
@@ -65,7 +65,7 @@ export function MenuSubTrigger({ className, children, ...props }: React.Componen
   return (
     <M.SubTrigger className={cn(item, "data-[state=open]:bg-muted", className)} {...props}>
       {children}
-      <ChevronRight className="ml-auto size-4" />
+      <ChevronRight className="ms-auto size-4" />
     </M.SubTrigger>
   );
 }

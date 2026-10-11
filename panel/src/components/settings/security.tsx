@@ -170,7 +170,7 @@ function TurnOnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (op
                 <button
                   type="button"
                   onClick={() => copy(setup.key, "Key")}
-                  className="focus-ring mt-2 flex w-full items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-left font-mono text-[12.5px] break-all text-foreground hover:border-border-strong"
+                  className="focus-ring mt-2 flex w-full items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-start font-mono text-[12.5px] break-all text-foreground hover:border-border-strong"
                 >
                   <span className="flex-1">{grouped(setup.key)}</span>
                   <Copy className="mt-0.5 size-3.5 shrink-0 text-subtle" />

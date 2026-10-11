@@ -20,7 +20,8 @@ export function LogoMark({ className, size = 28 }: { className?: string; size?: 
 
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    // The mark, then the name, as drawn: on Persian pages too.
+    <span dir="ltr" className={cn("inline-flex items-center gap-2.5", className)}>
       <LogoMark />
       <span className="text-[17px] font-semibold tracking-[-0.02em]">Sponsor Bot</span>
     </span>

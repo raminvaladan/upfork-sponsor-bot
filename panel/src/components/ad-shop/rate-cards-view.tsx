@@ -26,7 +26,7 @@ import { RateCardDialog } from "./rate-card-dialog";
 import { ShopRulesDialog } from "./shop-rules-dialog";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 /** The shop's rules in one sentence, with the way to change them. */
 export function RulesLine({ settings, onEdit, canManage }: { settings: ShopSettings; onEdit: () => void; canManage: boolean }) {
@@ -313,7 +313,7 @@ export function RateCardsView() {
                 value={
                   <>
                     {isLoading ? "–" : stat.value}
-                    {stat.unit && <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />
@@ -361,7 +361,7 @@ export function RateCardsView() {
             {canManage && bots.length > 0 && (
               <div className="grid grid-cols-1 gap-px border-t border-border bg-border md:grid-cols-3">
                 {starts.map((s) => (
-                  <button key={s.kind} type="button" onClick={() => startNew(s.kind)} className="focus-ring group flex items-start gap-4 bg-background px-6 py-6 text-left transition-colors hover:bg-muted/40">
+                  <button key={s.kind} type="button" onClick={() => startNew(s.kind)} className="focus-ring group flex items-start gap-4 bg-background px-6 py-6 text-start transition-colors hover:bg-muted/40">
                     <KindTile kind={s.kind} />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 text-[14.5px] font-medium">

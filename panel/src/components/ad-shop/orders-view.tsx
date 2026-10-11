@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { KindTile } from "./parts";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 function useNow() {
   const [now, setNow] = React.useState(() => Date.now());
@@ -45,7 +45,7 @@ export function OrderThumb({ order, size = 40 }: { order: Pick<OrderRow, "id" | 
         {/* eslint-disable-next-line @next/next/no-img-element -- served by our API with the session cookie */}
         <img src={`/api/ad-shop/orders/${order.id}/media`} alt="" width={size} height={size} onError={() => setFailed(true)} className="size-full object-cover" />
         {order.mediaKind === "video" && (
-          <span className="absolute right-0.5 bottom-0.5 grid size-3.5 place-items-center rounded-full bg-black/60 text-[7px] text-white">▶</span>
+          <span className="absolute inset-e-0.5 bottom-0.5 grid size-3.5 place-items-center rounded-full bg-black/60 text-[7px] text-white">▶</span>
         )}
       </span>
     );
@@ -147,7 +147,7 @@ export function OrdersView() {
                 value={
                   <>
                     {stat.value}
-                    {stat.unit && <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />
@@ -173,7 +173,7 @@ export function OrdersView() {
           <button
             type="button"
             onClick={() => setTab("refunds")}
-            className="focus-ring group mb-5 flex w-full items-center gap-3 rounded-xl border border-rose/20 bg-rose-soft px-4 py-3 text-left text-[13px] text-rose-text"
+            className="focus-ring group mb-5 flex w-full items-center gap-3 rounded-xl border border-rose/20 bg-rose-soft px-4 py-3 text-start text-[13px] text-rose-text"
           >
             <Undo2 className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">
@@ -249,7 +249,7 @@ export function OrdersView() {
                     </TD>
                     <TD className="hidden whitespace-nowrap text-[13px] lg:table-cell">
                       {o.firstSlotAt ? dateTime(o.firstSlotAt, timeZone) : "—"}
-                      {o.slotCount > 1 && <span className="ml-1.5 text-muted-foreground">+{o.slotCount - 1}</span>}
+                      {o.slotCount > 1 && <span className="ms-1.5 text-muted-foreground">+{o.slotCount - 1}</span>}
                     </TD>
                     <TD align="right" className="whitespace-nowrap">
                       <span className="font-display tabular text-[18px]">{usdt(o.total)}</span>

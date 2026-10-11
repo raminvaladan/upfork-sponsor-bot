@@ -59,7 +59,7 @@ import { SlotDialog } from "./slot-dialog";
 import { WeekGrid, type Selection } from "./week-grid";
 
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
-const statCell = ["border-r border-b xl:border-b-0", "border-b xl:border-r xl:border-b-0", "border-r", ""];
+const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
 type View = "month" | "week";
 
@@ -110,7 +110,7 @@ function Patterns({ patterns, cards, canCreate, onOpen, onNew }: { patterns: Pat
         <ul className="grid gap-1">
           {patterns.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => onOpen(p)} className="focus-ring grid w-full grid-cols-[minmax(0,1fr)] gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-muted/60">
+              <button type="button" onClick={() => onOpen(p)} className="focus-ring grid w-full grid-cols-[minmax(0,1fr)] gap-2 rounded-xl px-2.5 py-2.5 text-start transition-colors hover:bg-muted/60">
                 <span className="flex items-center justify-between gap-2">
                   <span className="flex gap-[3px]" aria-label={weekdaysLabel(p.weekdays)}>
                     {weekdayLetters.map((letter, i) => (
@@ -159,7 +159,7 @@ function Blocks({ blocks, timeZone, onOpen }: { blocks: BlockRow[]; timeZone: st
         <ul className="grid gap-1">
           {blocks.slice(0, 6).map((b) => (
             <li key={b.id}>
-              <button type="button" onClick={() => onOpen(b)} className="focus-ring flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted/60">
+              <button type="button" onClick={() => onOpen(b)} className="focus-ring flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-muted/60">
                 <span className="mt-1 h-7 w-[3px] shrink-0 rounded-full bg-rose/70" />
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] font-medium">{b.note ?? "Blocked"}</span>
@@ -195,7 +195,7 @@ function ComingUp({ schedule, cards, timeZone, onOpen }: { schedule: Schedule; c
             const day = dayOf(b.startsAt, timeZone);
             return (
               <li key={b.id}>
-                <button type="button" onClick={() => onOpen(b.slotId, b.startsAt)} className="focus-ring flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted/60">
+                <button type="button" onClick={() => onOpen(b.slotId, b.startsAt)} className="focus-ring flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-muted/60">
                   <CalendarChip weekday={formatDay(day, { weekday: "short" })} day={day.day} tone={stateTones[b.state]} className="w-10" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-medium">{cards.get(b.rateCardId)?.name ?? "Rate card"}</span>
@@ -381,7 +381,7 @@ function CalendarPage() {
                 value={
                   <>
                     {stat.value}
-                    {stat.unit && <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />
@@ -430,7 +430,7 @@ function CalendarPage() {
                     Today
                   </Button>
                 )}
-                <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="ms-auto flex flex-wrap items-center gap-2">
                   {cards.length > 1 && (
                     <div className="w-[200px]">
                       <Select

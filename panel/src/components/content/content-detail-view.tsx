@@ -254,7 +254,7 @@ function LinkCell({ content }: { content: ContentRow }) {
       <button
         type="button"
         onClick={() => copy(content.link, "Link")}
-        className="focus-ring group flex w-full items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-left transition-colors hover:bg-muted"
+        className="focus-ring group flex w-full items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start transition-colors hover:bg-muted"
       >
         <span className="min-w-0 flex-1 font-mono text-[13px] break-all">{content.link}</span>
         <Copy className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
@@ -271,7 +271,7 @@ function LinkCell({ content }: { content: ContentRow }) {
           <button
             type="button"
             onClick={() => copy(tagged, "Tagged link")}
-            className="focus-ring flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-left font-mono text-[12px] break-all hover:bg-muted"
+            className="focus-ring flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-start font-mono text-[12px] break-all hover:bg-muted"
           >
             <span className="min-w-0 flex-1">{tagged}</span>
             <Copy className="size-3.5 shrink-0 text-muted-foreground" />
@@ -301,7 +301,7 @@ function PostCell({ content }: { content: ContentRow }) {
       }
     >
       <div className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-3">
-        <div className="max-w-[320px] overflow-hidden rounded-2xl rounded-bl-md border border-border bg-card shadow-soft">
+        <div className="max-w-[320px] overflow-hidden rounded-2xl rounded-es-md border border-border bg-card shadow-soft">
           <div className="px-3.5 pt-3 pb-2.5">
             <div className="text-[14px] font-semibold">{content.title}</div>
             <div className="mt-1 text-[13px] text-muted-foreground">Tap Watch to get it from @{content.botUsername}.</div>
@@ -366,7 +366,7 @@ function Items({ detail }: { detail: ContentDetail }) {
       <ol className="divide-y divide-border">
         {detail.items.map((item) => (
           <li key={item.position} className="flex items-center gap-4 px-6 py-3.5 sm:px-8">
-            <span className="w-5 text-right font-mono text-[12px] text-subtle">{item.position + 1}</span>
+            <span className="w-5 text-end font-mono text-[12px] text-subtle">{item.position + 1}</span>
             <IconTile tone={kindTones[item.kind] ?? "neutral"} className="size-8 [&_svg]:size-4">
               <KindIcon kind={item.kind} />
             </IconTile>
@@ -377,8 +377,8 @@ function Items({ detail }: { detail: ContentDetail }) {
               {item.fileName && item.text && <div className="truncate text-[12.5px] text-muted-foreground">{item.text.split("\n")[0]}</div>}
             </div>
             {item.inAlbum && <Badge tone="violet">Album</Badge>}
-            <span className="hidden w-16 text-right font-mono text-[12px] text-muted-foreground sm:block">{item.duration ? clockDuration(item.duration) : ""}</span>
-            <span className="w-20 text-right font-mono text-[12px] text-muted-foreground">{item.fileSize ? bytes(item.fileSize) : ""}</span>
+            <span className="hidden w-16 text-end font-mono text-[12px] text-muted-foreground sm:block">{item.duration ? clockDuration(item.duration) : ""}</span>
+            <span className="w-20 text-end font-mono text-[12px] text-muted-foreground">{item.fileSize ? bytes(item.fileSize) : ""}</span>
           </li>
         ))}
       </ol>

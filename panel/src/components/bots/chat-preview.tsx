@@ -78,19 +78,19 @@ export function ChatPreview({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className="ml-auto flex max-w-[80%] items-end gap-1.5 rounded-2xl rounded-br-md bg-blue px-3 py-1.5 text-[13.5px] text-white shadow-soft"
+                  className="ms-auto flex max-w-[80%] items-end gap-1.5 rounded-2xl rounded-ee-md bg-blue px-3 py-1.5 text-[13.5px] text-white shadow-soft"
                 >
                   <span dir="auto" className="min-w-0 break-words">{message.text}</span>
                   <CheckCheck className="mb-0.5 size-3.5 shrink-0 opacity-80" />
                 </motion.div>
               ) : (
                 <motion.div key={message.key} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid max-w-[88%] gap-1">
-                  <div dir="auto" className="overflow-hidden rounded-2xl rounded-bl-md border border-border bg-card text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
+                  <div dir="auto" className="overflow-hidden rounded-2xl rounded-es-md border border-border bg-card text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
                     {message.image && <div className="grid place-items-center border-b border-border bg-white py-3">{message.image}</div>}
                     {message.media && <div className="overflow-hidden [&>*]:block [&>*]:max-h-[300px] [&>*]:w-full [&>*]:object-cover">{message.media}</div>}
                     <div className={cn("px-3.5 py-2.5", message.media && !message.html && !message.text && "py-1")}>
                       {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
-                      <span className="float-right mt-1.5 ml-3 font-mono text-[10px] text-subtle">12:04</span>
+                      <span className="float-right mt-1.5 ms-3 font-mono text-[10px] text-subtle">12:04</span>
                     </div>
                   </div>
                   {message.buttons && message.buttons.length > 0 && (
@@ -107,7 +107,7 @@ export function ChatPreview({
                           >
                             <div className="relative flex h-9 items-center justify-center rounded-lg bg-foreground/[0.07] px-7 text-[13px] font-medium backdrop-blur-sm dark:bg-white/[0.09]">
                               <span dir="auto" className="truncate">{button.text || " "}</span>
-                              {button.url && <ArrowUpRight className="absolute top-1 right-1 size-3 opacity-60" />}
+                              {button.url && <ArrowUpRight className="absolute top-1 inset-e-1 size-3 opacity-60" />}
                             </div>
                           </motion.div>
                         ))}

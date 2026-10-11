@@ -5,13 +5,71 @@ import { AlertCircle, ArrowLeft, ArrowRight, KeyRound, Smartphone } from "lucide
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input, PasswordInput } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/toggle";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import type { Copy } from "@/lib/i18n";
 import { meKey, useMe, useSetupStatus, type Me } from "@/lib/session";
+
+const COPY: Copy<{
+  stepTitle: string;
+  recoveryLead: string;
+  appLead: string;
+  recoveryCode: string;
+  code: string;
+  signIn: string;
+  back: string;
+  useApp: string;
+  useRecovery: string;
+  noCodes: string;
+  welcome: string;
+  lead: string;
+  email: string;
+  password: string;
+  remember: string;
+  forgot: [string, string];
+}> = {
+  en: {
+    stepTitle: "One more step",
+    recoveryLead: "Enter one of the recovery codes you saved when you turned on two-step sign-in. Each works once.",
+    appLead: "Open your authenticator app and enter the 6-digit code it shows for Sponsor Bot.",
+    recoveryCode: "Recovery code",
+    code: "Code",
+    signIn: "Sign in",
+    back: "Back",
+    useApp: "Use the app instead",
+    useRecovery: "Lost your phone? Use a recovery code",
+    noCodes: "No codes left? The owner can turn two-step sign-in off for you on the Team page.",
+    welcome: "Welcome back",
+    lead: "Sign in to run your bots, sponsors and ad shop.",
+    email: "E-mail",
+    password: "Password",
+    remember: "Keep me signed in on this device",
+    forgot: ["Forgot your password? Whoever runs the server can set a new one with the", "command."],
+  },
+  fa: {
+    stepTitle: "یک قدم دیگر",
+    recoveryLead: "یکی از کدهای بازیابی را که هنگام فعال کردن ورود دومرحله‌ای ذخیره کردید وارد کنید. هر کد یک بار کار می‌کند.",
+    appLead: "برنامهٔ احراز هویت خود را باز کنید و کد ۶ رقمی‌ای را که برای Sponsor Bot نشان می‌دهد وارد کنید.",
+    recoveryCode: "کد بازیابی",
+    code: "کد",
+    signIn: "ورود",
+    back: "بازگشت",
+    useApp: "استفاده از برنامه",
+    useRecovery: "گوشی‌تان را گم کرده‌اید؟ از کد بازیابی استفاده کنید",
+    noCodes: "کدی نمانده؟ مالک می‌تواند در صفحهٔ تیم ورود دومرحله‌ای شما را خاموش کند.",
+    welcome: "خوش برگشتید",
+    lead: "وارد شوید تا ربات‌ها، اسپانسرها و فروشگاه تبلیغاتتان را اداره کنید.",
+    email: "ایمیل",
+    password: "رمز عبور",
+    remember: "روی این دستگاه وارد بمانم",
+    forgot: ["رمزتان را فراموش کرده‌اید؟ هر کسی که سرور را اداره می‌کند می‌تواند با فرمان", "رمز تازه‌ای بگذارد."],
+  },
+};
 
 /** Only paths inside the panel, so a crafted link can't send people elsewhere after signing in. */
 function safeNext(value: string | null) {
@@ -50,6 +108,7 @@ function Banner({ message }: { message: string | null }) {
 
 /** The second step: a code from the authenticator app, or one of the recovery codes. */
 function CodeForm({ challenge, onBack, onDone }: { challenge: string; onBack: (message?: string) => void; onDone: (me: Me) => void }) {
+  const t = COPY[useLang()];
   const [recovery, setRecovery] = React.useState(false);
   const [code, setCode] = React.useState("");
   const verify = useMutation({
@@ -71,18 +130,15 @@ function CodeForm({ challenge, onBack, onDone }: { challenge: string; onBack: (m
         verify.mutate();
       }}
     >
-      <h1 className="font-display text-[48px] font-medium">One more step</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
-        {recovery
-          ? "Enter one of the recovery codes you saved when you turned on two-step sign-in. Each works once."
-          : "Open your authenticator app and enter the 6-digit code it shows for Sponsor Bot."}
-      </p>
+      <h1 className="font-display text-[48px] font-medium">{t.stepTitle}</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{recovery ? t.recoveryLead : t.appLead}</p>
 
       <Banner message={banner} />
 
       <div className="mt-8 grid gap-5">
-        <Field label={recovery ? "Recovery code" : "Code"} error={fields.code}>
+        <Field label={recovery ? t.recoveryCode : t.code} error={fields.code}>
           <Input
+            dir="ltr"
             key={recovery ? "recovery" : "app"}
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -98,11 +154,11 @@ function CodeForm({ challenge, onBack, onDone }: { challenge: string; onBack: (m
       </div>
 
       <Button type="submit" size="lg" className="mt-8 w-full" loading={verify.isPending} disabled={!code.trim()}>
-        Sign in <ArrowRight />
+        {t.signIn} <ArrowRight />
       </Button>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[13px]">
         <button type="button" onClick={() => onBack()} className="focus-ring inline-flex items-center gap-1.5 rounded text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-3.5" /> Back
+          <ArrowLeft className="size-3.5" /> {t.back}
         </button>
         <button
           type="button"
@@ -113,12 +169,10 @@ function CodeForm({ challenge, onBack, onDone }: { challenge: string; onBack: (m
           }}
           className="focus-ring rounded text-blue-text hover:underline"
         >
-          {recovery ? "Use the app instead" : "Lost your phone? Use a recovery code"}
+          {recovery ? t.useApp : t.useRecovery}
         </button>
       </div>
-      <p className="mt-6 text-[12.5px] leading-relaxed text-subtle">
-        No codes left? The owner can turn two-step sign-in off for you on the Team page.
-      </p>
+      <p className="mt-6 text-[12.5px] leading-relaxed text-subtle">{t.noCodes}</p>
     </form>
   );
 }
@@ -129,6 +183,7 @@ function SignInForm() {
   const client = useQueryClient();
   const me = useMe();
   const status = useSetupStatus();
+  const t = COPY[useLang()];
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -197,30 +252,29 @@ function SignInForm() {
         signIn.mutate();
       }}
     >
-      <h1 className="font-display text-[48px] font-medium">Welcome back</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">Sign in to run your bots, sponsors and ad shop.</p>
+      <h1 className="font-display text-[48px] font-medium">{t.welcome}</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{t.lead}</p>
 
       <Banner message={banner} />
 
       <div className="mt-8 grid gap-5">
-        <Field label="E-mail" error={fields.email}>
+        <Field label={t.email} error={fields.email}>
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus />
         </Field>
-        <Field label="Password" error={fields.password}>
+        <Field label={t.password} error={fields.password}>
           <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </Field>
         <label className="flex cursor-pointer items-center gap-2.5 text-[13.5px] text-muted-foreground select-none">
           <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
-          Keep me signed in on this device
+          {t.remember}
         </label>
       </div>
 
       <Button type="submit" size="lg" className="mt-8 w-full" loading={signIn.isPending}>
-        Sign in <ArrowRight />
+        {t.signIn} <ArrowRight />
       </Button>
       <p className="mt-6 text-[12.5px] leading-relaxed text-subtle">
-        Forgot your password? Whoever runs the server can set a new one with the{" "}
-        <code className="font-mono text-[11.5px] text-muted-foreground">reset-password</code> command.
+        {t.forgot[0]} <code className="font-mono text-[11.5px] text-muted-foreground">reset-password</code> {t.forgot[1]}
       </p>
     </form>
   );

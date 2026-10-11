@@ -87,7 +87,7 @@ export function UsersView() {
   const label = (text: string, n: number | undefined) => (
     <>
       {text}
-      {n !== undefined && <span className="ml-1.5 font-mono text-[11px] text-subtle">{count(n)}</span>}
+      {n !== undefined && <span className="ms-1.5 font-mono text-[11px] text-subtle">{count(n)}</span>}
     </>
   );
 

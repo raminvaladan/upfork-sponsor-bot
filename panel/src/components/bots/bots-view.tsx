@@ -42,8 +42,8 @@ function BotCard({ bot, index }: { bot: BotSummary; index: number }) {
             { label: "New today", value: bot.newToday },
             { label: "Blocked", value: bot.blocked },
           ].map((stat) => (
-            <div key={stat.label} className="relative pl-3">
-              <span aria-hidden className="absolute top-0.5 bottom-0.5 left-0 w-px bg-border-strong" />
+            <div key={stat.label} className="relative ps-3">
+              <span aria-hidden className="absolute top-0.5 bottom-0.5 inset-s-0 w-px bg-border-strong" />
               <div className="text-[12px] text-muted-foreground">{stat.label}</div>
               <div className="font-display tabular mt-1 text-[28px] font-medium">{count(stat.value)}</div>
             </div>
@@ -57,7 +57,7 @@ function BotCard({ bot, index }: { bot: BotSummary; index: number }) {
           </span>
           <span className="text-border-strong">·</span>
           <span>Last update {relativeTime(bot.lastUpdateAt)}</span>
-          <ArrowUpRight className="ml-auto size-4 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+          <ArrowUpRight className="ms-auto size-4 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
         </div>
       </Link>
     </Reveal>

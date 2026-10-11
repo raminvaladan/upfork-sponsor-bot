@@ -193,7 +193,7 @@ export function CampaignDialog({
                         if (!name.trim()) setName(c.title);
                       }}
                       className={cn(
-                        "focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border pr-3 pl-1 text-[12.5px] transition-colors",
+                        "focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border pe-3 ps-1 text-[12.5px] transition-colors",
                         chatId === c.chatId ? "border-foreground bg-foreground text-background" : "border-border bg-card hover:border-border-strong",
                       )}
                     >
@@ -215,7 +215,7 @@ export function CampaignDialog({
                           aria-pressed={on}
                           onClick={() => setBotIds((s) => (on ? (s.length > 1 ? s.filter((x) => x !== bot.id) : s) : [...s, bot.id]))}
                           className={cn(
-                            "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pr-3 pl-1 text-[13px] transition-colors",
+                            "focus-ring inline-flex h-9 items-center gap-2 rounded-full border pe-3 ps-1 text-[13px] transition-colors",
                             on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
                           )}
                         >
@@ -240,7 +240,7 @@ export function CampaignDialog({
           <Section title="Goal" hint="A join target, an end date, or both: it ends at whichever comes first.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Join target" error={fields.target}>
-                <Input value={target} onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder="None" trailing={<span className="pr-2 text-[12px] text-muted-foreground">joins</span>} />
+                <Input value={target} onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder="None" trailing={<span className="pe-2 text-[12px] text-muted-foreground">joins</span>} />
               </Field>
               <Field label="Ends" error={fields.endsAt}>
                 <DateTimePicker value={endsAt} onChange={setEndsAt} timeZone={timeZone} min={startsAt ?? new Date()} placeholder="No end date" clearable />

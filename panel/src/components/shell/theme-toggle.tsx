@@ -3,6 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTheme } from "next-themes";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useMounted } from "@/lib/hooks";
 
@@ -11,14 +12,15 @@ export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useMounted();
   const dark = mounted && resolvedTheme === "dark";
+  const fa = useLang() === "fa";
 
   return (
-    <Tooltip content={dark ? "Switch to light" : "Switch to dark"} side="bottom">
+    <Tooltip content={dark ? (fa ? "حالت روشن" : "Switch to light") : fa ? "حالت تیره" : "Switch to dark"} side="bottom">
       <button
         type="button"
         onClick={() => setTheme(dark ? "light" : "dark")}
         className="focus-ring relative grid size-9 place-items-center overflow-hidden rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+        aria-label={dark ? (fa ? "رفتن به حالت روشن" : "Switch to light theme") : fa ? "رفتن به حالت تیره" : "Switch to dark theme"}
       >
         <AnimatePresence initial={false} mode="wait">
           <motion.span

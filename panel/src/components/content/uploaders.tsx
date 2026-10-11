@@ -105,7 +105,7 @@ export function InviteDialog({ botId, botUsername, open, onOpenChange }: { botId
                 <button
                   type="button"
                   onClick={() => copy(invite.link, "Invite link")}
-                  className="focus-ring flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-left font-mono text-[12px] break-all hover:bg-muted"
+                  className="focus-ring flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-start font-mono text-[12px] break-all hover:bg-muted"
                 >
                   <span className="min-w-0 flex-1">{invite.link}</span>
                   <Copy className="size-3.5 shrink-0 text-muted-foreground" />
@@ -118,7 +118,7 @@ export function InviteDialog({ botId, botUsername, open, onOpenChange }: { botId
           ) : (
             <motion.div key="start" className="grid gap-3 rounded-xl border border-dashed border-border px-5 py-6 text-[13.5px] text-muted-foreground">
               <p>Send the link to yourself or to whoever posts in your channels. Once they open it and tap Start:</p>
-              <ul className="grid gap-1.5 pl-1">
+              <ul className="grid gap-1.5 ps-1">
                 <li>· every file, photo, video or album they send the bot gets a link;</li>
                 <li>· /pack bundles several files (or text) under one link.</li>
               </ul>

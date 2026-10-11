@@ -43,7 +43,7 @@ export function ProgressBar({ row, className }: { row: Pick<BroadcastRow, "audie
           ) : null,
         )}
       </div>
-      {row.status === "sending" && <span className="absolute inset-y-0 right-0 w-1/3 animate-pulse bg-gradient-to-l from-blue/20 to-transparent" />}
+      {row.status === "sending" && <span className="absolute inset-y-0 inset-e-0 w-1/3 animate-pulse bg-gradient-to-l from-blue/20 to-transparent" />}
     </div>
   );
 }

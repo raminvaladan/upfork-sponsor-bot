@@ -135,7 +135,7 @@ export function PostDialog({
           }}
         >
           {/* Scrolls as a block: a height-capped grid would squash its rows (the editor) to nothing. */}
-          <div className="max-h-[62vh] overflow-y-auto pr-1">
+          <div className="max-h-[62vh] overflow-y-auto pe-1">
           <div className="grid gap-4">
             {bots.length > 1 && !post && (
               <Field label="Bot">

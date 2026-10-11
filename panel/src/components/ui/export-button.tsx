@@ -1,4 +1,7 @@
+"use client";
+
 import { Download } from "lucide-react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
 
@@ -9,7 +12,7 @@ import { buttonVariants } from "./button";
 export function ExportButton({
   href,
   label = "CSV",
-  title = "Download as a CSV file",
+  title,
   variant = "ghost",
   className,
 }: {
@@ -19,8 +22,9 @@ export function ExportButton({
   variant?: "ghost" | "secondary";
   className?: string;
 }) {
+  const fa = useLang() === "fa";
   return (
-    <a href={href} download title={title} className={cn(buttonVariants({ variant, size: "sm" }), "gap-1.5", className)}>
+    <a href={href} download title={title ?? (fa ? "دانلود به صورت فایل CSV" : "Download as a CSV file")} className={cn(buttonVariants({ variant, size: "sm" }), "gap-1.5", className)}>
       <Download className="size-3.5" />
       {label}
     </a>

@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adShopKey } from "./ad-shop";
 import { api } from "./api";
+import { LOCALE, pageLang, type Lang } from "./i18n";
 
 export type Network = "mainnet" | "nile";
 export type PaymentState = "unassigned" | "checking" | "credited" | "rejected";
@@ -95,9 +96,9 @@ export function usePaymentsMutation<V, T = unknown>(fn: (vars: V) => Promise<T>)
 }
 
 /** An amount to the last unit that counts: "45 USDT", "12.50 USDT", "0.123456 USDT". */
-export function usdtExact(amount: number) {
+export function usdtExact(amount: number, lang: Lang = pageLang()) {
   const whole = amount % 1 === 0;
-  return `${amount.toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 6 })} USDT`;
+  return `${amount.toLocaleString(LOCALE[lang], { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 6 })} USDT`;
 }
 
 /** "7c1f0e…0d1e": enough of a hash or an address to tell it apart. */

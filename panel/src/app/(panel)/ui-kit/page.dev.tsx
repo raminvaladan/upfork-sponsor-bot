@@ -166,10 +166,10 @@ export default function UiKitPage() {
       <Block title="Numbers" description="Serif figures with an accent rule; progress as dashes; dates as chips.">
         <div className="relative grid grid-cols-1 border border-border md:grid-cols-3">
           <Corners />
-          <div className="border-b border-border p-7 md:border-r md:border-b-0">
+          <div className="border-b border-border p-7 md:border-e md:border-b-0">
             <Stat label="Sponsor joins, 7 days" value={<CountUp to={12840} />} tone="green" delta={{ value: "18%", direction: "up" }} hint="Credited through campaign invite links" />
           </div>
-          <div className="border-b border-border p-7 md:border-r md:border-b-0">
+          <div className="border-b border-border p-7 md:border-e md:border-b-0">
             <Stat label="Ad revenue, 30 days" value={<CountUp to={1385} />} tone="violet" delta={{ value: "4%", direction: "down" }} hint="USDT, paid orders" />
           </div>
           <div className="grid content-between gap-6 p-7">

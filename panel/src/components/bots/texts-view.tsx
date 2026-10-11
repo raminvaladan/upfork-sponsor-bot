@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,30 +17,33 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { useBot } from "@/lib/bots";
 import { useTexts, type TextRow } from "@/lib/channels";
+import { count } from "@/lib/format";
+import { inLang, ltr, pageLang, type Copy, type Lang } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { checkTemplate, renderPlain, samples, visibleLength } from "@/lib/telegram-html";
+import { textInfo, variableHint } from "@/lib/text-catalog";
 import { Qr } from "@/components/ui/qr";
 import { cn } from "@/lib/utils";
 import { ChatPreview, type PreviewMessage } from "./chat-preview";
 
-const groups: { title: string; keys: string[] }[] = [
-  { title: "The gate", keys: ["gate", "join_button", "joined_button", "not_joined"] },
-  { title: "Getting content", keys: ["welcome", "not_available", "timed_note"] },
-  { title: "Leaving a channel", keys: ["regate", "regate_removed"] },
-  { title: "Banned people", keys: ["banned"] },
+const groups: { title: Copy<string>; keys: string[] }[] = [
+  { title: { en: "The gate", fa: "قفل عضویت" }, keys: ["gate", "join_button", "joined_button", "not_joined"] },
+  { title: { en: "Getting content", fa: "گرفتن محتوا" }, keys: ["welcome", "not_available", "timed_note"] },
+  { title: { en: "Leaving a channel", fa: "ترک کانال" }, keys: ["regate", "regate_removed"] },
+  { title: { en: "Banned people", fa: "افراد مسدود" }, keys: ["banned"] },
   {
-    title: "Ad shop: ordering",
+    title: { en: "Ad shop: ordering", fa: "فروشگاه تبلیغات: سفارش" },
     keys: [
       "ads_intro", "ads_empty", "ads_card", "ads_ask_channel", "ads_ask_text", "ads_ask_media", "ads_ask_link",
       "ads_ask_question", "ads_ask_slots", "ads_no_slots", "ads_preview", "ads_sent", "ads_cancelled",
     ],
   },
   {
-    title: "Ad shop: mistakes",
+    title: { en: "Ad shop: mistakes", fa: "فروشگاه تبلیغات: اشتباه‌ها" },
     keys: ["ads_too_long", "ads_need_text", "ads_need_media", "ads_bad_link", "ads_bad_channel", "ads_slots_taken", "ads_too_many"],
   },
   {
-    title: "Ad shop: decisions",
+    title: { en: "Ad shop: decisions", fa: "فروشگاه تبلیغات: تصمیم‌ها" },
     keys: [
       "ads_approved", "ads_rejected", "ads_expired", "ads_withdrawn", "ads_orders", "ads_no_orders", "ads_status_review",
       "ads_status_payment", "ads_status_partial", "ads_status_paid", "ads_status_done", "ads_status_rejected",
@@ -47,22 +51,22 @@ const groups: { title: string; keys: string[] }[] = [
     ],
   },
   {
-    title: "Ad shop: paying",
+    title: { en: "Ad shop: paying", fa: "فروشگاه تبلیغات: پرداخت" },
     keys: [
       "ads_payment", "ads_pay_checking", "ads_pay_partial", "ads_pay_paid", "ads_pay_reminder", "ads_pay_expired", "ads_pay_hint",
       "ads_pay_which", "ads_refund_due", "ads_refunded",
     ],
   },
   {
-    title: "Ad shop: payments turned down",
+    title: { en: "Ad shop: payments turned down", fa: "فروشگاه تبلیغات: پرداخت‌های ردشده" },
     keys: ["ads_pay_not_found", "ads_pay_failed", "ads_pay_no_usdt", "ads_pay_wrong_address", "ads_pay_too_early", "ads_pay_used"],
   },
   {
-    title: "Ad shop: running",
+    title: { en: "Ad shop: running", fa: "فروشگاه تبلیغات: اجرا" },
     keys: ["ads_run_post", "ads_run_sponsor", "ads_run_sponsor_done", "ads_run_broadcast_done", "ads_run_failed", "ads_done"],
   },
   {
-    title: "Ad shop: buttons and menu",
+    title: { en: "Ad shop: buttons and menu", fa: "فروشگاه تبلیغات: دکمه‌ها و منو" },
     keys: [
       "ads_book_button", "ads_skip_button", "ads_back_button", "ads_cancel_button", "ads_done_button", "ads_days_button",
       "ads_send_button", "ads_again_button", "ads_orders_button", "ads_withdraw_button", "ads_pay_button",
@@ -118,7 +122,7 @@ function adScene(key: string, text: (key: string) => string, values: Record<stri
     return {
       messages: [
         { key: "approved", from: "bot", html: text("ads_approved"), values },
-        { key: "pay", from: "bot", html: text(key), values, image: <Qr value={values.address ?? "T"} size={132} label="The address as a QR code" /> },
+        { key: "pay", from: "bot", html: text(key), values, image: <Qr value={values.address ?? "T"} size={132} label={pageLang() === "fa" ? "نشانی به صورت کد QR" : "The address as a QR code"} /> },
       ],
     };
   if (key === "ads_pay_which")
@@ -163,16 +167,99 @@ function adScene(key: string, text: (key: string) => string, values: Record<stri
   return { messages: [ask, { key: "text", from: "bot", html: text(key), values }] };
 }
 
-const tools: { label: string; icon: React.ReactNode; open: string; close: string }[] = [
-  { label: "Bold", icon: <Bold />, open: "<b>", close: "</b>" },
-  { label: "Italic", icon: <Italic />, open: "<i>", close: "</i>" },
-  { label: "Underline", icon: <Underline />, open: "<u>", close: "</u>" },
-  { label: "Strikethrough", icon: <Strikethrough />, open: "<s>", close: "</s>" },
-  { label: "Monospace", icon: <Code />, open: "<code>", close: "</code>" },
-  { label: "Spoiler", icon: <EyeOff />, open: "<tg-spoiler>", close: "</tg-spoiler>" },
-  { label: "Quote", icon: <Quote />, open: "<blockquote>", close: "</blockquote>" },
-  { label: "Link", icon: <Link2 />, open: '<a href="https://">', close: "</a>" },
-];
+function toolsIn(lang: Lang): { label: string; icon: React.ReactNode; open: string; close: string }[] {
+  const t = inLang(lang);
+  return [
+    { label: t("Bold", "پررنگ"), icon: <Bold />, open: "<b>", close: "</b>" },
+    { label: t("Italic", "ایتالیک"), icon: <Italic />, open: "<i>", close: "</i>" },
+    { label: t("Underline", "زیرخط"), icon: <Underline />, open: "<u>", close: "</u>" },
+    { label: t("Strikethrough", "خط‌خورده"), icon: <Strikethrough />, open: "<s>", close: "</s>" },
+    { label: t("Monospace", "تک‌فاصله"), icon: <Code />, open: "<code>", close: "</code>" },
+    { label: t("Spoiler", "اسپویلر"), icon: <EyeOff />, open: "<tg-spoiler>", close: "</tg-spoiler>" },
+    { label: t("Quote", "نقل‌قول"), icon: <Quote />, open: "<blockquote>", close: "</blockquote>" },
+    { label: t("Link", "لینک"), icon: <Link2 />, open: '<a href="https://">', close: "</a>" },
+  ];
+}
+
+/** The page's own words. The bot's texts and the sample chat are the bot's, in whatever language it speaks. */
+const COPY: Copy<{
+  title: (username: string | null) => string;
+  fixFirst: (name: string) => string;
+  saved: (n: number) => string;
+  savedText: (username: string) => string;
+  bot: string;
+  unsaved: (n: number) => string;
+  heading: string;
+  description: (username: string | null) => string;
+  discard: string;
+  save: string;
+  texts: string;
+  yours: string;
+  formatted: string;
+  button: string;
+  popup: string;
+  formattingHint: string;
+  plainHint: string;
+  variables: string;
+  example: (hint: string, sample: string) => string;
+  toDefault: string;
+  undo: string;
+  preview: string;
+  previewNote: string;
+}> = {
+  en: {
+    title: (username) => `Messages · @${username} · Sponsor Bot`,
+    fixFirst: (name) => `Fix “${name}” first`,
+    saved: (n) => `${n === 1 ? "Text" : `${n} texts`} saved`,
+    savedText: (username) => `@${username} uses them from the next message.`,
+    bot: "Bot",
+    unsaved: (n) => `${n} unsaved`,
+    heading: "Messages",
+    description: (username) =>
+      `What ${username ? `@${username}` : "the bot"} says to visitors, in any language. Saved texts are used from the next message on.`,
+    discard: "Discard",
+    save: "Save changes",
+    texts: "Texts",
+    yours: "Yours",
+    formatted: "Formatted message",
+    button: "Button text",
+    popup: "Plain pop-up",
+    formattingHint: "Telegram’s formatting works here; the buttons above add it.",
+    plainHint: "Plain text, shown as it is.",
+    variables: "Variables",
+    example: (hint, sample) => `${hint} · e.g. ${sample}`,
+    toDefault: "Back to the default",
+    undo: "Undo changes",
+    preview: "Preview",
+    previewNote: "With sample names; the bot fills in the real ones. Right-to-left text lines up on its own.",
+  },
+  fa: {
+    title: (username) => `پیام‌ها · @${username} · Sponsor Bot`,
+    fixFirst: (name) => `اول «${name}» را درست کنید`,
+    saved: (n) => (n === 1 ? "متن ذخیره شد" : `${count(n, "fa")} متن ذخیره شد`),
+    savedText: (username) => `${ltr(`@${username}`)} از پیام بعدی از آن‌ها استفاده می‌کند.`,
+    bot: "ربات",
+    unsaved: (n) => `${count(n, "fa")} ذخیره‌نشده`,
+    heading: "پیام‌ها",
+    description: (username) =>
+      `آنچه ${username ? ltr(`@${username}`) : "ربات"} به بازدیدکننده‌ها می‌گوید، به هر زبانی. متن‌های ذخیره‌شده از پیام بعدی به کار می‌روند.`,
+    discard: "دور ریختن",
+    save: "ذخیرهٔ تغییرات",
+    texts: "متن‌ها",
+    yours: "شما",
+    formatted: "پیام قالب‌دار",
+    button: "متن دکمه",
+    popup: "پاپ‌آپ ساده",
+    formattingHint: "قالب‌بندی تلگرام اینجا کار می‌کند؛ دکمه‌های بالا آن را اضافه می‌کنند.",
+    plainHint: "متن ساده، همان‌طور که هست نمایش داده می‌شود.",
+    variables: "متغیرها",
+    example: (hint, sample) => `${hint} · مثلاً ${sample}`,
+    toDefault: "بازگشت به پیش‌فرض",
+    undo: "برگرداندن تغییرات",
+    preview: "پیش‌نمایش",
+    previewNote: "با نام‌های نمونه؛ ربات نام‌های واقعی را می‌گذارد. متن راست‌به‌چپ خودش درست چیده می‌شود.",
+  },
+};
 
 /** The conversation a text appears in, drawn with the drafts so every keystroke shows. */
 function sceneFor(key: string, text: (key: string) => string, bot: string): { messages: PreviewMessage[]; popup?: string } {
@@ -232,6 +319,10 @@ export function TextsView({ id }: { id: string }) {
   const [serverErrors, setServerErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const area = React.useRef<HTMLTextAreaElement>(null);
+  const lang = useLang();
+  const t = COPY[lang];
+  const tools = toolsIn(lang);
+  const nameOf = (text: TextRow) => textInfo(text, lang).name;
 
   const byKey = new Map((texts ?? []).map((t) => [t.key, t]));
   const value = (key: string) => drafts[key] ?? byKey.get(key)?.value ?? "";
@@ -248,8 +339,8 @@ export function TextsView({ id }: { id: string }) {
   }, [dirtyKeys.length]);
 
   React.useEffect(() => {
-    if (detail) document.title = `Messages · @${detail.bot.username} · Sponsor Bot`;
-  }, [detail]);
+    if (detail) document.title = t.title(detail.bot.username);
+  }, [detail, t]);
 
   const setDraft = (key: string, next: string) => {
     setDrafts((d) => ({ ...d, [key]: next }));
@@ -290,7 +381,7 @@ export function TextsView({ id }: { id: string }) {
     const invalid = texts.filter((t) => dirtyKeys.includes(t.key) && checkTemplate(t, value(t.key)));
     if (invalid.length > 0) {
       setActive(invalid[0].key);
-      toast.error(`Fix “${invalid[0].name}” first`);
+      toast.error(t.fixFirst(nameOf(invalid[0])));
       return;
     }
     setSaving(true);
@@ -300,8 +391,8 @@ export function TextsView({ id }: { id: string }) {
       client.setQueryData(["bots", id, "texts"], saved);
       setDrafts({});
       setServerErrors({});
-      toast.success(`${dirtyKeys.length === 1 ? "Text" : `${dirtyKeys.length} texts`} saved`, {
-        description: detail ? `@${detail.bot.username} uses them from the next message.` : undefined,
+      toast.success(t.saved(dirtyKeys.length), {
+        description: detail ? t.savedText(detail.bot.username) : undefined,
       });
     } catch (e) {
       if (e instanceof ApiError && Object.keys(e.fields).length > 0) {
@@ -324,30 +415,37 @@ export function TextsView({ id }: { id: string }) {
         eyebrow={
           <>
             <Link href={`/bots/${id}`} className="focus-ring inline-flex items-center gap-1.5 rounded hover:text-foreground">
-              <ArrowLeft className="size-3.5" /> {bot ? `@${bot.username}` : "Bot"}
+              <ArrowLeft className="size-3.5" />{" "}
+              {bot ? (
+                <span dir="ltr" className="font-mono">
+                  @{bot.username}
+                </span>
+              ) : (
+                t.bot
+              )}
             </Link>
             {dirtyKeys.length > 0 && (
               <>
                 <span className="text-border-strong">/</span>
                 <Badge tone="amber" dot>
-                  {dirtyKeys.length} unsaved
+                  {t.unsaved(dirtyKeys.length)}
                 </Badge>
               </>
             )}
           </>
         }
-        title="Messages"
-        description={`What ${bot ? `@${bot.username}` : "the bot"} says to visitors, in any language. Saved texts are used from the next message on.`}
+        title={t.heading}
+        description={t.description(bot?.username ?? null)}
         actions={
           canManage && (
             <>
               {dirtyKeys.length > 0 && (
                 <Button variant="ghost" onClick={() => { setDrafts({}); setServerErrors({}); }}>
-                  <Undo2 /> Discard
+                  <Undo2 /> {t.discard}
                 </Button>
               )}
               <Button onClick={save} disabled={dirtyKeys.length === 0} loading={saving}>
-                Save changes
+                {t.save}
               </Button>
             </>
           )
@@ -364,15 +462,15 @@ export function TextsView({ id }: { id: string }) {
           <div className="relative">
             <Corners />
             <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_360px]">
-              <nav aria-label="Texts" className="bg-background py-3">
+              <nav aria-label={t.texts} className="bg-background py-3">
                 {groups.map((group) => (
-                  <div key={group.title} className="py-2">
-                    <div className="px-5 pb-1.5 font-mono text-[11px] tracking-wide text-subtle uppercase">{group.title}</div>
+                  <div key={group.title.en} className="py-2">
+                    <div className="px-5 pb-1.5 font-mono text-[11px] tracking-wide text-subtle uppercase">{group.title[lang]}</div>
                     {group.keys.map((key) => {
-                      const t = byKey.get(key);
-                      if (!t) return null;
+                      const text = byKey.get(key);
+                      if (!text) return null;
                       const dirty = dirtyKeys.includes(key);
-                      const broken = !!errorOf(t);
+                      const broken = !!errorOf(text);
                       return (
                         <button
                           key={key}
@@ -385,8 +483,16 @@ export function TextsView({ id }: { id: string }) {
                           )}
                         >
                           {active === key && <motion.span layoutId="text-pick" className="absolute inset-y-1 inset-s-0 w-0.5 rounded-full bg-foreground" />}
-                          <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                          {broken ? <StatusDot tone="rose" /> : dirty ? <StatusDot tone="amber" /> : t.custom ? <Badge tone="blue" className="h-[18px] px-1.5 text-[10.5px]">Yours</Badge> : null}
+                          <span className="min-w-0 flex-1 truncate">{nameOf(text)}</span>
+                          {broken ? (
+                            <StatusDot tone="rose" />
+                          ) : dirty ? (
+                            <StatusDot tone="amber" />
+                          ) : text.custom ? (
+                            <Badge tone="blue" className="h-[18px] px-1.5 text-[10.5px]">
+                              {t.yours}
+                            </Badge>
+                          ) : null}
                         </button>
                       );
                     })}
@@ -399,10 +505,10 @@ export function TextsView({ id }: { id: string }) {
                   <motion.div key={active} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="grid gap-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h2 className="font-display text-[26px] font-medium">{current.name}</h2>
-                        <p className="mt-1 text-[13.5px] text-muted-foreground">{current.hint}</p>
+                        <h2 className="font-display text-[26px] font-medium">{nameOf(current)}</h2>
+                        <p className="mt-1 text-[13.5px] text-muted-foreground">{textInfo(current, lang).hint}</p>
                       </div>
-                      <Badge tone="outline">{current.format === "html" ? "Formatted message" : current.limit <= 64 ? "Button text" : "Plain pop-up"}</Badge>
+                      <Badge tone="outline">{current.format === "html" ? t.formatted : current.limit <= 64 ? t.button : t.popup}</Badge>
                     </div>
 
                     <div className="overflow-hidden rounded-xl border border-border-strong bg-card focus-within:border-blue focus-within:ring-4 focus-within:ring-(--ring)">
@@ -432,24 +538,24 @@ export function TextsView({ id }: { id: string }) {
                         aria-invalid={!!currentError || undefined}
                         rows={current.format === "html" ? 7 : 2}
                         className="rounded-none border-0 shadow-none focus-visible:ring-0"
-                        aria-label={current.name}
+                        aria-label={nameOf(current)}
                       />
                       <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 text-[12px]">
                         <span className={cn("min-w-0", currentError ? "text-rose-text" : "text-muted-foreground")}>
-                          {currentError ?? (current.format === "html" ? "Telegram’s formatting works here; the buttons above add it." : "Plain text, shown as it is.")}
+                          {currentError ?? (current.format === "html" ? t.formattingHint : t.plainHint)}
                         </span>
                         <span className={cn("shrink-0 font-mono tabular", length > current.limit ? "text-rose-text" : "text-subtle")}>
-                          {length} / {current.limit}
+                          {count(length, lang)} / {count(current.limit, lang)}
                         </span>
                       </div>
                     </div>
 
                     {current.variables.length > 0 && (
                       <div className="grid gap-2">
-                        <div className="text-[13px] font-medium">Variables</div>
+                        <div className="text-[13px] font-medium">{t.variables}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {current.variables.map((v) => (
-                            <Tooltip key={v.name} content={`${v.hint} · e.g. ${samples[v.name] ?? ""}`}>
+                            <Tooltip key={v.name} content={t.example(variableHint(v, lang), samples[v.name] ?? "")}>
                               <button
                                 type="button"
                                 disabled={!canManage}
@@ -468,12 +574,12 @@ export function TextsView({ id }: { id: string }) {
                       <div className="flex flex-wrap gap-2">
                         {value(active) !== current.default && (
                           <Button variant="secondary" size="sm" onClick={() => setDraft(active, current.default)}>
-                            <RotateCcw /> Back to the default
+                            <RotateCcw /> {t.toDefault}
                           </Button>
                         )}
                         {drafts[active] !== undefined && drafts[active] !== current.value && (
                           <Button variant="ghost" size="sm" onClick={() => setDraft(active, current.value)}>
-                            <Undo2 /> Undo changes
+                            <Undo2 /> {t.undo}
                           </Button>
                         )}
                       </div>
@@ -484,11 +590,9 @@ export function TextsView({ id }: { id: string }) {
 
               <div className="bg-background px-6 py-6 sm:px-7 lg:col-span-2 xl:col-span-1">
                 <div className="xl:sticky xl:top-6">
-                  <h2 className="mb-4 font-mono text-xs tracking-wide text-subtle uppercase">Preview</h2>
+                  <h2 className="mb-4 font-mono text-xs tracking-wide text-subtle uppercase">{t.preview}</h2>
                   {scene && <ChatPreview bot={bot} messages={scene.messages} popup={scene.popup} className="mx-auto max-w-[400px]" />}
-                  <p className="mx-auto mt-3 max-w-[400px] text-[12px] text-muted-foreground">
-                    With sample names; the bot fills in the real ones. Right-to-left text lines up on its own.
-                  </p>
+                  <p className="mx-auto mt-3 max-w-[400px] text-[12px] text-muted-foreground">{t.previewNote}</p>
                 </div>
               </div>
             </div>

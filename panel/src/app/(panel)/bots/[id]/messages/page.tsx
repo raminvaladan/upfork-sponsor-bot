@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { TextsView } from "@/components/bots/texts-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Messages" };
+export const generateMetadata = () => pageTitle("Messages", "پیام‌ها");
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

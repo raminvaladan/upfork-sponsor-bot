@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { BotsView } from "@/components/bots/bots-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Bots" };
+export const generateMetadata = () => pageTitle("Bots", "ربات‌ها");
 
 export default function Page() {
   return <BotsView />;

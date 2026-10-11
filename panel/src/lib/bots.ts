@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { pageLang, type Copy, type Lang } from "./i18n";
 
 export type BotMode = "webhook" | "polling";
 export type BotStatus = "active" | "paused" | "tokenInvalid";
@@ -118,13 +119,25 @@ export function useBotAction<T = BotSummary, V = void>(fn: (vars: V) => Promise<
   });
 }
 
-export const modeLabels: Record<BotMode, string> = { webhook: "Webhook", polling: "Long polling" };
-
-export const statusLabels: Record<BotStatus, string> = {
-  active: "Running",
-  paused: "Paused",
-  tokenInvalid: "Token refused",
+const MODE_LABELS: Copy<Record<BotMode, string>> = {
+  en: { webhook: "Webhook", polling: "Long polling" },
+  fa: { webhook: "وب‌هوک", polling: "لانگ‌پولینگ" },
 };
+
+const STATUS_LABELS: Copy<Record<BotStatus, string>> = {
+  en: { active: "Running", paused: "Paused", tokenInvalid: "Token refused" },
+  fa: { active: "در حال اجرا", paused: "متوقف", tokenInvalid: "توکن رد شد" },
+};
+
+/** How Telegram reaches a bot: "Webhook", "Long polling". */
+export function modeLabel(mode: BotMode, lang: Lang = pageLang()) {
+  return MODE_LABELS[lang][mode];
+}
+
+/** A bot's state: "Running", "Paused", "Token refused". */
+export function statusLabel(status: BotStatus, lang: Lang = pageLang()) {
+  return STATUS_LABELS[lang][status];
+}
 
 export const statusTones: Record<BotStatus, "green" | "amber" | "rose"> = {
   active: "green",

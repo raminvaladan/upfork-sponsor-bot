@@ -23,6 +23,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,8 +40,8 @@ import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
-  modeLabels,
-  statusLabels,
+  modeLabel,
+  statusLabel,
   statusTones,
   useBot,
   useBotAction,
@@ -50,7 +51,9 @@ import {
   type BotMode,
   type BotSummary,
 } from "@/lib/bots";
+import { copyText } from "@/lib/clipboard";
 import { count, relativeTime, shortDate } from "@/lib/format";
+import { digits, ltr, type Copy as Words } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { listExportUrl } from "@/lib/statistics";
 import { cn } from "@/lib/utils";
@@ -63,12 +66,287 @@ import { BotAvatar } from "./bot-avatar";
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
 const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
-function copy(text: string, what: string) {
-  navigator.clipboard.writeText(text).then(
-    () => toast.success(`${what} copied`),
-    () => toast.error("Couldn't copy; select it and copy by hand."),
-  );
-}
+/** Everything the bot page says, in both languages. */
+const COPY: Words<{
+  copied: { webhook: string; link: string };
+  connection: string;
+  askAgain: string;
+  checkAgain: string;
+  mode: string;
+  webhook: string;
+  notAsked: string;
+  waiting: (n: string) => string;
+  reachable: string;
+  unreachable: string;
+  lastError: (when: string, message: string) => string;
+  elsewhere: string;
+  stillSet: string;
+  sending: string;
+  starting: string;
+  stopped: string;
+  polling: string;
+  checked: (when: string) => string;
+  queues: string;
+  updatesWaiting: string;
+  updatesFailed: string;
+  retried: (n: number) => string;
+  retry: string;
+  messagesWaiting: string;
+  messagesFailed: string;
+  gate: string;
+  arrange: string;
+  noChannels: string;
+  joinedWeek: (n: string) => string;
+  messages: string;
+  messagesText: (username: string) => string;
+  newest: string;
+  everyoneCsv: string;
+  everyoneTitle: (username: string) => string;
+  live: string;
+  nobody: string;
+  nobodyText: (username: string) => string;
+  copyLink: string;
+  openTelegram: string;
+  person: string;
+  cameFrom: string;
+  firstSeen: string;
+  visits: string;
+  blocked: string;
+  direct: string;
+  once: string;
+  back: (when: string) => string;
+  replaceTitle: string;
+  replaceText: (username: string) => string;
+  replaced: string;
+  replacedText: (username: string) => string;
+  newToken: string;
+  pasteNew: string;
+  cancel: string;
+  replace: string;
+  removeTitle: (username: string) => string;
+  removeText: string;
+  removePeople: (n: string) => string;
+  removeWebhook: string;
+  keep: string;
+  removed: (username: string) => string;
+  remove: string;
+  notConnected: string;
+  notConnectedText: string;
+  allBots: string;
+  bots: string;
+  connectedOn: (date: string) => string;
+  token: string;
+  resumed: (username: string) => string;
+  paused: (username: string) => string;
+  resume: string;
+  pause: string;
+  more: string;
+  editMessages: string;
+  reread: string;
+  rereadDone: string;
+  switchTo: (mode: string) => string;
+  switched: (mode: string) => string;
+  refused: string;
+  refusedText: string;
+  pausedTitle: string;
+  pausedText: string;
+  stats: { people: string; peopleHint: string; newToday: string; newHint: string; blocked: string; blockedHint: string; sent: string; sentHint: string };
+}> = {
+  en: {
+    copied: { webhook: "Webhook address", link: "Link" },
+    connection: "Connection",
+    askAgain: "Ask Telegram again",
+    checkAgain: "Check the connection again",
+    mode: "Mode",
+    webhook: "Webhook",
+    notAsked: "Not asked while paused",
+    waiting: (n) => `${n} waiting at Telegram`,
+    reachable: "Reachable",
+    unreachable: "Unreachable",
+    lastError: (when, message) => `Telegram’s last delivery error (${when}): ${message}`,
+    elsewhere: "Telegram is set to deliver somewhere else. Switching modes twice puts it back.",
+    stillSet: "A webhook is still set at Telegram; the poller removes it.",
+    sending: "Sending",
+    starting: "Starting…",
+    stopped: "Stopped",
+    polling: "Polling",
+    checked: (when) => `Checked ${when}`,
+    queues: "Queues",
+    updatesWaiting: "Updates waiting",
+    updatesFailed: "Updates that failed",
+    retried: (n) => `${n} updates queued again`,
+    retry: "Retry",
+    messagesWaiting: "Messages waiting",
+    messagesFailed: "Messages that failed",
+    gate: "Gate",
+    arrange: "Arrange",
+    noChannels: "No channels yet, so links hand out content straight away. Add your channel and your sponsors’ to make visitors join first.",
+    joinedWeek: (n) => `${n} joined in 7 days`,
+    messages: "Messages",
+    messagesText: (username) => `What @${username} says, in any language`,
+    newest: "Newest people",
+    everyoneCsv: "Everyone as CSV",
+    everyoneTitle: (username) => `Everyone who started @${username}, as CSV`,
+    live: "Updates live",
+    nobody: "Nobody yet",
+    nobodyText: (username) => `Nobody has started @${username} yet. Open it in Telegram and send /start to see yourself appear here.`,
+    copyLink: "Copy t.me link",
+    openTelegram: "Open in Telegram",
+    person: "Person",
+    cameFrom: "Came from",
+    firstSeen: "First seen",
+    visits: "Visits",
+    blocked: "Blocked",
+    direct: "Direct",
+    once: "Once",
+    back: (when) => `Back ${when}`,
+    replaceTitle: "Replace the token",
+    replaceText: (username) => `After /revoke in @BotFather, paste @${username}'s new token. A token of another bot is refused.`,
+    replaced: "Token replaced",
+    replacedText: (username) => `@${username} is running with the new token.`,
+    newToken: "New token",
+    pasteNew: "Paste the new token",
+    cancel: "Cancel",
+    replace: "Replace token",
+    removeTitle: (username) => `Remove @${username}?`,
+    removeText:
+      "The panel stops running it and forgets its people and queues. The bot itself stays yours in Telegram, and you can connect it again later.",
+    removePeople: (n) => `· ${n} people and their history are deleted.`,
+    removeWebhook: "· The webhook is removed, so Telegram stops delivering here.",
+    keep: "Keep it",
+    removed: (username) => `@${username} was removed`,
+    remove: "Remove bot",
+    notConnected: "This bot isn't connected",
+    notConnectedText: "It may have been removed. Bots that are connected are all on the Bots page.",
+    allBots: "All bots",
+    bots: "Bots",
+    connectedOn: (date) => `connected ${date}`,
+    token: "token",
+    resumed: (username) => `@${username} is running again`,
+    paused: (username) => `@${username} is paused`,
+    resume: "Resume",
+    pause: "Pause",
+    more: "More actions",
+    editMessages: "Edit messages",
+    reread: "Read name and photo again",
+    rereadDone: "Name and photo read again from Telegram",
+    switchTo: (mode) => `Switch to ${mode.toLowerCase()}`,
+    switched: (mode) => `Switched to ${mode.toLowerCase()}`,
+    refused: "Telegram refused this bot's token",
+    refusedText: "It was probably revoked in @BotFather. Nothing is received or sent until the new token is in.",
+    pausedTitle: "Paused",
+    pausedText:
+      "The bot doesn’t answer anyone right now. Telegram keeps what people send for up to 24 hours, and it’s handled when you resume.",
+    stats: {
+      people: "People",
+      peopleHint: "Everyone who started it",
+      newToday: "New today",
+      newHint: "In your workspace's time zone",
+      blocked: "Blocked",
+      blockedHint: "People who blocked the bot",
+      sent: "Messages sent today",
+      sentHint: "Everything the bot said",
+    },
+  },
+  fa: {
+    copied: { webhook: "نشانی وب‌هوک", link: "لینک" },
+    connection: "اتصال",
+    askAgain: "دوباره از تلگرام بپرس",
+    checkAgain: "بررسی دوبارهٔ اتصال",
+    mode: "حالت",
+    webhook: "وب‌هوک",
+    notAsked: "در حالت توقف پرسیده نمی‌شود",
+    waiting: (n) => `${n} مورد در تلگرام منتظر است`,
+    reachable: "در دسترس",
+    unreachable: "در دسترس نیست",
+    lastError: (when, message) => `آخرین خطای تحویل تلگرام (${when}): ${message}`,
+    elsewhere: "تلگرام برای تحویل به جای دیگری تنظیم شده است. دو بار عوض کردن حالت آن را برمی‌گرداند.",
+    stillSet: "هنوز وب‌هوکی در تلگرام تنظیم است؛ پولر آن را برمی‌دارد.",
+    sending: "ارسال",
+    starting: "در حال شروع…",
+    stopped: "متوقف",
+    polling: "پولینگ",
+    checked: (when) => `بررسی‌شده ${when}`,
+    queues: "صف‌ها",
+    updatesWaiting: "به‌روزرسانی‌های منتظر",
+    updatesFailed: "به‌روزرسانی‌های ناموفق",
+    retried: (n) => `${digits("fa", n)} به‌روزرسانی دوباره در صف رفت`,
+    retry: "تلاش دوباره",
+    messagesWaiting: "پیام‌های منتظر",
+    messagesFailed: "پیام‌های ناموفق",
+    gate: "قفل عضویت",
+    arrange: "چیدمان",
+    noChannels:
+      "هنوز کانالی نیست، پس لینک‌ها محتوا را فوراً تحویل می‌دهند. کانال خودتان و کانال اسپانسرها را اضافه کنید تا بازدیدکننده‌ها اول عضو شوند.",
+    joinedWeek: (n) => `${n} عضو در ۷ روز`,
+    messages: "پیام‌ها",
+    messagesText: (username) => `آنچه ${ltr(`@${username}`)} می‌گوید، به هر زبانی`,
+    newest: "تازه‌ترین افراد",
+    everyoneCsv: "همه به صورت CSV",
+    everyoneTitle: (username) => `همهٔ کسانی که ${ltr(`@${username}`)} را استارت کرده‌اند، به صورت CSV`,
+    live: "به‌روزرسانی زنده",
+    nobody: "هنوز کسی نیست",
+    nobodyText: (username) =>
+      `هنوز کسی ${ltr(`@${username}`)} را استارت نکرده است. آن را در تلگرام باز کنید و /start بفرستید تا خودتان را اینجا ببینید.`,
+    copyLink: "کپی لینک t.me",
+    openTelegram: "باز کردن در تلگرام",
+    person: "شخص",
+    cameFrom: "از کجا آمده",
+    firstSeen: "اولین بازدید",
+    visits: "بازدیدها",
+    blocked: "مسدود",
+    direct: "مستقیم",
+    once: "یک بار",
+    back: (when) => `برگشت ${when}`,
+    replaceTitle: "تعویض توکن",
+    replaceText: (username) =>
+      `بعد از /revoke در ${ltr("@BotFather")}، توکن تازهٔ ${ltr(`@${username}`)} را بچسبانید. توکن ربات دیگر پذیرفته نمی‌شود.`,
+    replaced: "توکن عوض شد",
+    replacedText: (username) => `${ltr(`@${username}`)} با توکن تازه در حال اجراست.`,
+    newToken: "توکن تازه",
+    pasteNew: "توکن تازه را بچسبانید",
+    cancel: "انصراف",
+    replace: "تعویض توکن",
+    removeTitle: (username) => `${ltr(`@${username}`)} حذف شود؟`,
+    removeText:
+      "پنل دیگر آن را اجرا نمی‌کند و افراد و صف‌هایش را فراموش می‌کند. خود ربات در تلگرام مال شما می‌ماند و بعداً می‌توانید دوباره وصلش کنید.",
+    removePeople: (n) => `· ${n} نفر و سابقه‌شان پاک می‌شوند.`,
+    removeWebhook: "· وب‌هوک برداشته می‌شود، پس تلگرام دیگر اینجا تحویل نمی‌دهد.",
+    keep: "نگه دار",
+    removed: (username) => `${ltr(`@${username}`)} حذف شد`,
+    remove: "حذف ربات",
+    notConnected: "این ربات وصل نیست",
+    notConnectedText: "شاید حذف شده باشد. ربات‌های وصل همه در صفحهٔ ربات‌ها هستند.",
+    allBots: "همهٔ ربات‌ها",
+    bots: "ربات‌ها",
+    connectedOn: (date) => `وصل‌شده ${date}`,
+    token: "توکن",
+    resumed: (username) => `${ltr(`@${username}`)} دوباره در حال اجراست`,
+    paused: (username) => `${ltr(`@${username}`)} متوقف شد`,
+    resume: "ادامه",
+    pause: "توقف",
+    more: "کارهای بیشتر",
+    editMessages: "ویرایش پیام‌ها",
+    reread: "خواندن دوبارهٔ نام و عکس",
+    rereadDone: "نام و عکس دوباره از تلگرام خوانده شد",
+    switchTo: (mode) => `رفتن به ${mode}`,
+    switched: (mode) => `به ${mode} رفت`,
+    refused: "تلگرام توکن این ربات را رد کرد",
+    refusedText: `احتمالاً در ${ltr("@BotFather")} باطل شده است. تا توکن تازه وارد نشود، چیزی دریافت یا ارسال نمی‌شود.`,
+    pausedTitle: "متوقف",
+    pausedText: "ربات فعلاً به کسی جواب نمی‌دهد. تلگرام آنچه افراد می‌فرستند را تا ۲۴ ساعت نگه می‌دارد و با ادامه دادن رسیدگی می‌شود.",
+    stats: {
+      people: "افراد",
+      peopleHint: "همهٔ کسانی که استارتش کرده‌اند",
+      newToday: "جدید امروز",
+      newHint: "به وقت فضای کاری شما",
+      blocked: "مسدود",
+      blockedHint: "کسانی که ربات را مسدود کرده‌اند",
+      sent: "پیام‌های ارسالی امروز",
+      sentHint: "هر چه ربات گفته است",
+    },
+  },
+};
 
 /** A titled cell in the page's bento grid. */
 function Cell({ title, aside, children, className }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -114,30 +392,33 @@ function ConnectionCell({ detail }: { detail: BotDetail }) {
   const bot = detail.bot;
   const health = useBotHealth(bot.id, bot.status !== "paused");
   const report = health.data;
+  const lang = useLang();
+  const t = COPY[lang];
 
   return (
     <Cell
-      title="Connection"
+      title={t.connection}
       aside={
-        <Tooltip content="Ask Telegram again">
-          <Button variant="ghost" size="icon-sm" aria-label="Check the connection again" onClick={() => health.refetch()} disabled={health.isFetching}>
+        <Tooltip content={t.askAgain}>
+          <Button variant="ghost" size="icon-sm" aria-label={t.checkAgain} onClick={() => health.refetch()} disabled={health.isFetching}>
             <RefreshCw className={cn(health.isFetching && "animate-spin")} />
           </Button>
         </Tooltip>
       }
     >
       <div className="divide-y divide-border">
-        <Row label="Mode">
+        <Row label={t.mode}>
           <span className="inline-flex items-center gap-1.5">
             {bot.mode === "webhook" ? <Webhook className="size-3.5" /> : <Radio className="size-3.5" />}
-            {modeLabels[bot.mode]}
+            {modeLabel(bot.mode, lang)}
           </span>
         </Row>
         {detail.webhookUrl && (
-          <Row label="Webhook">
+          <Row label={t.webhook}>
             <button
               type="button"
-              onClick={() => copy(detail.webhookUrl!, "Webhook address")}
+              dir="ltr"
+              onClick={() => copyText(detail.webhookUrl!, t.copied.webhook)}
               className="focus-ring inline-flex max-w-[220px] items-center gap-1.5 rounded font-mono text-[12px] text-muted-foreground hover:text-foreground"
             >
               <span className="truncate">{detail.webhookUrl.replace(/^https:\/\//, "")}</span>
@@ -145,59 +426,55 @@ function ConnectionCell({ detail }: { detail: BotDetail }) {
             </button>
           </Row>
         )}
-        <Row label="Telegram">
+        <Row label={lang === "fa" ? "تلگرام" : "Telegram"}>
           {bot.status === "paused" ? (
-            <span className="text-muted-foreground">Not asked while paused</span>
+            <span className="text-muted-foreground">{t.notAsked}</span>
           ) : !report ? (
             <Skeleton className="ms-auto h-3.5 w-24" />
           ) : report.reachable ? (
             <span className="inline-flex items-center gap-2">
-              {report.webhook && report.webhook.pendingUpdateCount > 0
-                ? `${count(report.webhook.pendingUpdateCount)} waiting at Telegram`
-                : "Reachable"}
+              {report.webhook && report.webhook.pendingUpdateCount > 0 ? t.waiting(count(report.webhook.pendingUpdateCount, lang)) : t.reachable}
               <StatusDot tone={report.webhook?.matches === false ? "amber" : "green"} />
             </span>
           ) : (
             <span className="inline-flex items-center gap-2 text-rose-text">
-              Unreachable <StatusDot tone="rose" />
+              {t.unreachable} <StatusDot tone="rose" />
             </span>
           )}
         </Row>
         {report?.webhook?.lastErrorMessage && (
           <div className="py-2 text-[12.5px] text-rose-text">
-            Telegram’s last delivery error ({relativeTime(report.webhook.lastErrorAt)}): {report.webhook.lastErrorMessage}
+            {t.lastError(relativeTime(report.webhook.lastErrorAt, undefined, lang), report.webhook.lastErrorMessage)}
           </div>
         )}
         {report?.webhook && !report.webhook.matches && bot.status === "active" && (
           <div className="py-2 text-[12.5px] text-amber-text">
-            {bot.mode === "webhook"
-              ? "Telegram is set to deliver somewhere else. Switching modes twice puts it back."
-              : "A webhook is still set at Telegram; the poller removes it."}
+            {bot.mode === "webhook" ? t.elsewhere : t.stillSet}
           </div>
         )}
         {!report?.reachable && report?.error && <div className="py-2 text-[12.5px] text-rose-text">{report.error}</div>}
-        <Row label="Sending">
+        <Row label={t.sending}>
           {report?.sender ? (
             <span className="inline-flex items-center gap-2 font-mono text-[12px]">
               {report.sender.worker} <StatusDot tone={report.sender.alive ? "green" : "amber"} pulse={report.sender.alive} />
             </span>
           ) : (
-            <span className="text-muted-foreground">{bot.status === "active" ? "Starting…" : "Stopped"}</span>
+            <span className="text-muted-foreground">{bot.status === "active" ? t.starting : t.stopped}</span>
           )}
         </Row>
         {bot.mode === "polling" && (
-          <Row label="Polling">
+          <Row label={t.polling}>
             {report?.poller ? (
               <span className="inline-flex items-center gap-2 font-mono text-[12px]">
                 {report.poller.worker} <StatusDot tone={report.poller.alive ? "green" : "amber"} pulse={report.poller.alive} />
               </span>
             ) : (
-              <span className="text-muted-foreground">{bot.status === "active" ? "Starting…" : "Stopped"}</span>
+              <span className="text-muted-foreground">{bot.status === "active" ? t.starting : t.stopped}</span>
             )}
           </Row>
         )}
       </div>
-      {report && <div className="mt-3 text-[11.5px] text-subtle">Checked {relativeTime(report.checkedAt)}</div>}
+      {report && <div className="mt-3 text-[11.5px] text-subtle">{t.checked(relativeTime(report.checkedAt, undefined, lang))}</div>}
     </Cell>
   );
 }
@@ -205,29 +482,31 @@ function ConnectionCell({ detail }: { detail: BotDetail }) {
 function QueueCell({ detail, canManage }: { detail: BotDetail; canManage: boolean }) {
   const q = detail.queue;
   const retry = useBotAction<{ retried: number }>(() => api(`/bots/${detail.bot.id}/retry-failed`, { method: "POST" }));
+  const lang = useLang();
+  const t = COPY[lang];
   return (
-    <Cell title="Queues">
+    <Cell title={t.queues}>
       <div className="divide-y divide-border">
-        <Row label="Updates waiting">{count(q.inboxPending)}</Row>
-        <Row label="Updates that failed">
+        <Row label={t.updatesWaiting}>{count(q.inboxPending, lang)}</Row>
+        <Row label={t.updatesFailed}>
           <span className="inline-flex items-center gap-2">
-            <span className={cn(q.inboxDead > 0 && "text-rose-text")}>{count(q.inboxDead)}</span>
+            <span className={cn(q.inboxDead > 0 && "text-rose-text")}>{count(q.inboxDead, lang)}</span>
             {q.inboxDead > 0 && canManage && (
               <Button
                 size="sm"
                 variant="secondary"
                 className="h-7 px-2.5 text-xs"
                 loading={retry.isPending}
-                onClick={() => retry.mutate(undefined, { onSuccess: (r) => toast.success(`${r.retried} updates queued again`) })}
+                onClick={() => retry.mutate(undefined, { onSuccess: (r) => toast.success(t.retried(r.retried)) })}
               >
-                <RotateCcw /> Retry
+                <RotateCcw /> {t.retry}
               </Button>
             )}
           </span>
         </Row>
-        <Row label="Messages waiting">{count(q.outboxPending)}</Row>
-        <Row label="Messages that failed">
-          <span className={cn(q.outboxFailed > 0 && "text-rose-text")}>{count(q.outboxFailed)}</span>
+        <Row label={t.messagesWaiting}>{count(q.outboxPending, lang)}</Row>
+        <Row label={t.messagesFailed}>
+          <span className={cn(q.outboxFailed > 0 && "text-rose-text")}>{count(q.outboxFailed, lang)}</span>
         </Row>
       </div>
     </Cell>
@@ -239,26 +518,25 @@ function GateCell({ bot }: { bot: BotSummary }) {
   const { setBotId } = useBotScope();
   const router = useRouter();
   const channels = data?.channels ?? [];
+  const lang = useLang();
+  const t = COPY[lang];
   const arrange = () => {
     setBotId(bot.id);
     router.push("/channels");
   };
   return (
     <Cell
-      title="Gate"
+      title={t.gate}
       aside={
         <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={arrange}>
-          <RadioTower /> Arrange
+          <RadioTower /> {t.arrange}
         </Button>
       }
     >
       {!data ? (
         <Skeleton className="h-12" />
       ) : channels.length === 0 ? (
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          No channels yet, so links hand out content straight away. Add your channel and your sponsors’ to make visitors join
-          first.
-        </p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{t.noChannels}</p>
       ) : (
         <ul className="divide-y divide-border">
           {channels.map((channel) => (
@@ -267,7 +545,7 @@ function GateCell({ bot }: { bot: BotSummary }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13.5px] font-medium">{channel.title}</div>
                 <div className="truncate text-[11.5px] text-muted-foreground">
-                  {channelState(channel).label} · {count(channel.joinsWeek)} joined in 7 days
+                  {channelState(channel, lang).label} · {t.joinedWeek(count(channel.joinsWeek, lang))}
                 </div>
               </div>
               <StatusDot tone={channelState(channel).tone} />
@@ -281,8 +559,8 @@ function GateCell({ bot }: { bot: BotSummary }) {
       >
         <MessageSquareText className="size-4 text-muted-foreground" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px] font-medium">Messages</span>
-          <span className="block text-[12px] text-muted-foreground">What @{bot.username} says, in any language</span>
+          <span className="block text-[13.5px] font-medium">{t.messages}</span>
+          <span className="block text-[12px] text-muted-foreground">{t.messagesText(bot.username)}</span>
         </span>
         <ArrowRight className="size-4 text-subtle" />
       </Link>
@@ -293,30 +571,32 @@ function GateCell({ bot }: { bot: BotSummary }) {
 function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boolean }) {
   const { bot, recentUsers } = detail;
   const link = `https://t.me/${bot.username}`;
+  const lang = useLang();
+  const t = COPY[lang];
   return (
     <section className="bg-background">
       <div className="flex items-center justify-between gap-3 px-6 pt-6 pb-4 sm:px-7">
-        <h2 className="font-mono text-xs tracking-wide text-subtle uppercase">Newest people</h2>
+        <h2 className="font-mono text-xs tracking-wide text-subtle uppercase">{t.newest}</h2>
         {canManage && recentUsers.length > 0 ? (
-          <ExportButton href={listExportUrl("users", bot.id)} label="Everyone as CSV" title={`Everyone who started @${bot.username}, as CSV`} />
+          <ExportButton href={listExportUrl("users", bot.id)} label={t.everyoneCsv} title={t.everyoneTitle(bot.username)} />
         ) : (
-          <span className="text-[12px] text-muted-foreground">Updates live</span>
+          <span className="text-[12px] text-muted-foreground">{t.live}</span>
         )}
       </div>
       {recentUsers.length === 0 ? (
         <EmptyState
           className="py-10"
           icon={<UsersIcon />}
-          title="Nobody yet"
-          description={`Nobody has started @${bot.username} yet. Open it in Telegram and send /start to see yourself appear here.`}
+          title={t.nobody}
+          description={t.nobodyText(bot.username)}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => copy(link, "Link")}>
-                <Copy /> Copy t.me link
+              <Button variant="secondary" size="sm" onClick={() => copyText(link, t.copied.link)}>
+                <Copy /> {t.copyLink}
               </Button>
               <Button asChild size="sm">
                 <a href={link} target="_blank" rel="noreferrer">
-                  <ExternalLink /> Open in Telegram
+                  <ExternalLink /> {t.openTelegram}
                 </a>
               </Button>
             </div>
@@ -325,10 +605,10 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
       ) : (
         <Table>
           <THead>
-            <TH>Person</TH>
-            <TH>Came from</TH>
-            <TH className="hidden md:table-cell">First seen</TH>
-            <TH align="right" className="hidden lg:table-cell">Visits</TH>
+            <TH>{t.person}</TH>
+            <TH>{t.cameFrom}</TH>
+            <TH className="hidden md:table-cell">{t.firstSeen}</TH>
+            <TH align="right" className="hidden lg:table-cell">{t.visits}</TH>
           </THead>
           <tbody>
             {recentUsers.map((user) => (
@@ -338,13 +618,13 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
                     <Avatar name={user.name} size={30} />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{user.name}</span>
-                      <span className="block truncate font-mono text-[11.5px] text-muted-foreground">
+                      <span dir="ltr" className="block truncate text-start font-mono text-[11.5px] text-muted-foreground rtl:text-end">
                         {user.username ? `@${user.username}` : `id ${user.userId}`}
                       </span>
                     </span>
                     {user.blocked && (
                       <Badge tone="rose" dot className="ms-1">
-                        Blocked
+                        {t.blocked}
                       </Badge>
                     )}
                   </span>
@@ -353,12 +633,12 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
                   {user.firstSource ? (
                     <span className="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[11.5px] whitespace-nowrap">{user.firstSource}</span>
                   ) : (
-                    <span className="text-subtle">Direct</span>
+                    <span className="text-subtle">{t.direct}</span>
                   )}
                 </TD>
-                <TD className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{relativeTime(user.firstSeenAt)}</TD>
+                <TD className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{relativeTime(user.firstSeenAt, undefined, lang)}</TD>
                 <TD align="right" className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
-                  {relativeTime(user.lastSeenAt) === relativeTime(user.firstSeenAt) ? "Once" : `Back ${relativeTime(user.lastSeenAt)}`}
+                  {relativeTime(user.lastSeenAt) === relativeTime(user.firstSeenAt) ? t.once : t.back(relativeTime(user.lastSeenAt, undefined, lang))}
                 </TD>
               </TRow>
             ))}
@@ -371,6 +651,7 @@ function PeopleCell({ detail, canManage }: { detail: BotDetail; canManage: boole
 
 function TokenDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [token, setToken] = React.useState("");
+  const t = COPY[useLang()];
   const replace = useBotAction(() => api<BotSummary>(`/bots/${bot.id}/token`, { method: "PUT", body: { token } }));
   const error = replace.error instanceof ApiError ? (replace.error.fields.token ?? replace.error.message) : replace.error ? errorMessage(replace.error) : undefined;
   return (
@@ -385,8 +666,8 @@ function TokenDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: boole
       }}
     >
       <DialogContent
-        title="Replace the token"
-        description={`After /revoke in @BotFather, paste @${bot.username}'s new token. A token of another bot is refused.`}
+        title={t.replaceTitle}
+        description={t.replaceText(bot.username)}
       >
         <form
           noValidate
@@ -394,22 +675,22 @@ function TokenDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: boole
             e.preventDefault();
             replace.mutate(undefined, {
               onSuccess: () => {
-                toast.success("Token replaced", { description: `@${bot.username} is running with the new token.` });
+                toast.success(t.replaced, { description: t.replacedText(bot.username) });
                 onOpenChange(false);
                 setToken("");
               },
             });
           }}
         >
-          <Field label="New token" error={error}>
-            <PasswordInput value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste the new token" leading={<KeyRound />} autoFocus autoComplete="off" />
+          <Field label={t.newToken} error={error}>
+            <PasswordInput value={token} onChange={(e) => setToken(e.target.value)} placeholder={t.pasteNew} leading={<KeyRound />} autoFocus autoComplete="off" />
           </Field>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="ghost">{t.cancel}</Button>
             </DialogClose>
             <Button type="submit" disabled={!token.trim()} loading={replace.isPending}>
-              Replace token
+              {t.replace}
             </Button>
           </DialogFooter>
         </form>
@@ -421,19 +702,18 @@ function TokenDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: boole
 function RemoveDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
   const remove = useBotAction(() => api<void>(`/bots/${bot.id}`, { method: "DELETE" }));
+  const lang = useLang();
+  const t = COPY[lang];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title={`Remove @${bot.username}?`}
-        description="The panel stops running it and forgets its people and queues. The bot itself stays yours in Telegram, and you can connect it again later."
-      >
+      <DialogContent title={t.removeTitle(bot.username)} description={t.removeText}>
         <ul className="grid gap-2 text-[13.5px] text-muted-foreground">
-          <li>· {count(bot.users)} people and their history are deleted.</li>
-          <li>· The webhook is removed, so Telegram stops delivering here.</li>
+          <li>{t.removePeople(count(bot.users, lang))}</li>
+          <li>{t.removeWebhook}</li>
         </ul>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost">Keep it</Button>
+            <Button variant="ghost">{t.keep}</Button>
           </DialogClose>
           <Button
             variant="danger"
@@ -441,14 +721,14 @@ function RemoveDialog({ bot, open, onOpenChange }: { bot: BotSummary; open: bool
             onClick={() =>
               remove.mutate(undefined, {
                 onSuccess: () => {
-                  toast.success(`@${bot.username} was removed`);
+                  toast.success(t.removed(bot.username));
                   router.replace("/bots");
                 },
                 onError: (e) => toast.error(errorMessage(e)),
               })
             }
           >
-            <Trash2 /> Remove bot
+            <Trash2 /> {t.remove}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -465,6 +745,8 @@ export function BotDetailView({ id }: { id: string }) {
   const canUpload = !!me?.user.can.operate;
   const [tokenOpen, setTokenOpen] = React.useState(false);
   const [removeOpen, setRemoveOpen] = React.useState(false);
+  const lang = useLang();
+  const t = COPY[lang];
 
   const action = useBotAction<BotSummary, { path: string; body?: unknown; method?: "POST" | "PUT"; done: string }>(({ path, body, method }) =>
     api<BotSummary>(`/bots/${id}/${path}`, { method: method ?? "POST", body }),
@@ -481,12 +763,12 @@ export function BotDetailView({ id }: { id: string }) {
       <PageSection className="py-24">
         <EmptyState
           icon={<AlertTriangle />}
-          title="This bot isn't connected"
-          description="It may have been removed. Bots that are connected are all on the Bots page."
+          title={t.notConnected}
+          description={t.notConnectedText}
           action={
             <Button asChild variant="secondary">
               <Link href="/bots">
-                <ArrowLeft /> All bots
+                <ArrowLeft /> {t.allBots}
               </Link>
             </Button>
           }
@@ -518,11 +800,11 @@ export function BotDetailView({ id }: { id: string }) {
         eyebrow={
           <>
             <Link href="/bots" className="focus-ring inline-flex items-center gap-1.5 rounded hover:text-foreground">
-              <ArrowLeft className="size-3.5" /> Bots
+              <ArrowLeft className="size-3.5" /> {t.bots}
             </Link>
             <span className="text-border-strong">/</span>
             <Badge tone={statusTones[bot.status]} pulse={bot.status === "active"} dot={bot.status !== "active"}>
-              {statusLabels[bot.status]}
+              {statusLabel(bot.status, lang)}
             </Badge>
           </>
         }
@@ -534,59 +816,66 @@ export function BotDetailView({ id }: { id: string }) {
         }
         description={
           <>
-            <span className="font-mono text-[14px] text-foreground">@{bot.username}</span>
-            <span className="mx-2 text-border-strong">·</span>connected {me ? shortDate(bot.createdAt, me.workspace.timeZone) : ""}
-            <span className="mx-2 text-border-strong">·</span>token <span className="font-mono text-[13px]">••••{bot.tokenHint}</span>
+            <span dir="ltr" className="font-mono text-[14px] text-foreground">
+              @{bot.username}
+            </span>
+            <span className="mx-2 text-border-strong">·</span>
+            {t.connectedOn(me ? shortDate(bot.createdAt, me.workspace.timeZone, lang) : "")}
+            <span className="mx-2 text-border-strong">·</span>
+            {t.token}{" "}
+            <span dir="ltr" className="font-mono text-[13px]">
+              ••••{bot.tokenHint}
+            </span>
           </>
         }
         actions={
           <>
             <Button asChild variant="secondary">
               <a href={`https://t.me/${bot.username}`} target="_blank" rel="noreferrer">
-                <ExternalLink /> Open in Telegram
+                <ExternalLink /> {t.openTelegram}
               </a>
             </Button>
             {canManage && bot.status !== "tokenInvalid" && (
               bot.status === "paused" ? (
-                <Button onClick={() => run("resume", `@${bot.username} is running again`)} loading={action.isPending && action.variables?.path === "resume"}>
-                  <Play /> Resume
+                <Button onClick={() => run("resume", t.resumed(bot.username))} loading={action.isPending && action.variables?.path === "resume"}>
+                  <Play /> {t.resume}
                 </Button>
               ) : (
-                <Button variant="secondary" onClick={() => run("pause", `@${bot.username} is paused`)} loading={action.isPending && action.variables?.path === "pause"}>
-                  <Pause /> Pause
+                <Button variant="secondary" onClick={() => run("pause", t.paused(bot.username))} loading={action.isPending && action.variables?.path === "pause"}>
+                  <Pause /> {t.pause}
                 </Button>
               )
             )}
             {canManage && (
               <Menu>
                 <MenuTrigger asChild>
-                  <Button variant="secondary" size="icon" aria-label="More actions">
+                  <Button variant="secondary" size="icon" aria-label={t.more}>
                     <MoreHorizontal />
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end" className="w-[248px]">
                   <MenuItem asChild>
                     <Link href={`/bots/${bot.id}/messages`}>
-                      <MessageSquareText /> Edit messages
+                      <MessageSquareText /> {t.editMessages}
                     </Link>
                   </MenuItem>
-                  <MenuItem onSelect={() => run("refresh", "Name and photo read again from Telegram")}>
-                    <RefreshCw /> Read name and photo again
+                  <MenuItem onSelect={() => run("refresh", t.rereadDone)}>
+                    <RefreshCw /> {t.reread}
                   </MenuItem>
                   <MenuItem
                     disabled={!canSwitch}
-                    onSelect={() => run("mode", `Switched to ${modeLabels[otherMode].toLowerCase()}`, { mode: otherMode }, "PUT")}
+                    onSelect={() => run("mode", t.switched(modeLabel(otherMode, lang)), { mode: otherMode }, "PUT")}
                   >
-                    {otherMode === "webhook" ? <Webhook /> : <Radio />} Switch to {modeLabels[otherMode].toLowerCase()}
+                    {otherMode === "webhook" ? <Webhook /> : <Radio />} {t.switchTo(modeLabel(otherMode, lang))}
                   </MenuItem>
                   <MenuItem onSelect={() => setTokenOpen(true)}>
-                    <KeyRound /> Replace the token
+                    <KeyRound /> {t.replaceTitle}
                   </MenuItem>
                   {canRemove && (
                     <>
                       <MenuSeparator />
                       <MenuItem tone="danger" onSelect={() => setRemoveOpen(true)}>
-                        <Trash2 /> Remove bot
+                        <Trash2 /> {t.remove}
                       </MenuItem>
                     </>
                   )}
@@ -603,21 +892,20 @@ export function BotDetailView({ id }: { id: string }) {
             <Callout
               tone="rose"
               icon={<KeyRound />}
-              title="Telegram refused this bot's token"
+              title={t.refused}
               action={
                 canManage && (
                   <Button variant="danger" size="sm" onClick={() => setTokenOpen(true)}>
-                    Replace the token
+                    {t.replaceTitle}
                   </Button>
                 )
               }
             >
-              It was probably revoked in @BotFather. Nothing is received or sent until the new token is in. {bot.statusDetail && <span className="font-mono text-[12px]">({bot.statusDetail})</span>}
+              {t.refusedText} {bot.statusDetail && <span className="font-mono text-[12px]">({bot.statusDetail})</span>}
             </Callout>
           ) : (
-            <Callout tone="amber" icon={<Pause />} title="Paused">
-              The bot doesn’t answer anyone right now. Telegram keeps what people send for up to 24 hours, and it’s handled
-              when you resume.
+            <Callout tone="amber" icon={<Pause />} title={t.pausedTitle}>
+              {t.pausedText}
             </Callout>
           )}
         </PageSection>
@@ -627,17 +915,17 @@ export function BotDetailView({ id }: { id: string }) {
         <div className="relative grid grid-cols-2 border border-border xl:grid-cols-4">
           <Corners />
           {[
-            { label: "People", value: bot.users, hint: "Everyone who started it", tone: "neutral" as const },
-            { label: "New today", value: bot.newToday, hint: "In your workspace's time zone", tone: "blue" as const },
-            { label: "Blocked", value: bot.blocked, hint: "People who blocked the bot", tone: "rose" as const },
-            { label: "Messages sent today", value: detail.queue.sentToday, hint: "Everything the bot said", tone: "green" as const },
+            { label: t.stats.people, value: bot.users, hint: t.stats.peopleHint, tone: "neutral" as const },
+            { label: t.stats.newToday, value: bot.newToday, hint: t.stats.newHint, tone: "blue" as const },
+            { label: t.stats.blocked, value: bot.blocked, hint: t.stats.blockedHint, tone: "rose" as const },
+            { label: t.stats.sent, value: detail.queue.sentToday, hint: t.stats.sentHint, tone: "green" as const },
           ].map((stat, i) => (
             <Reveal
-              key={stat.label}
+              key={i}
               delay={i * 0.05}
               className={cn("border-border px-5 py-6 sm:px-8", statCell[i])}
             >
-              <Stat label={stat.label} value={count(stat.value)} hint={stat.hint} tone={stat.tone} />
+              <Stat label={stat.label} value={count(stat.value, lang)} hint={stat.hint} tone={stat.tone} />
             </Reveal>
           ))}
         </div>

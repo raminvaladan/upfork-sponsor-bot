@@ -298,7 +298,9 @@ html:lang(fa) .font-display {
   line-height: 1.25;
 }
 
-/* Arrows and chevrons that point onward (next, continue, open, back, sign out) point the other way right to left. */
+/* Arrows and chevrons that point onward (next, continue, open, back, sign out) point the other way right to left, but
+   not inside a part kept left to right (a chat preview). Attributes, not :dir(rtl): the CSS build turns :dir() into a
+   list of right-to-left languages, which can't see a dir="ltr" part. */
 [dir="rtl"]
   :is(
     .lucide-arrow-right,
@@ -310,6 +312,6 @@ html:lang(fa) .font-display {
     .lucide-arrow-up-right,
     .lucide-log-out,
     .lucide-log-in
-  ) {
+  ):not([dir="ltr"] *) {
   transform: scaleX(-1);
 }

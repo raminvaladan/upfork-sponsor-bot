@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { ContentView } from "@/components/content/content-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Content" };
+export const generateMetadata = () => pageTitle("Content", "محتوا");
 
 export default function Page() {
   return <ContentView />;

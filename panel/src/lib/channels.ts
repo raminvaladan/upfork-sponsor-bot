@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { pageLang, type Lang } from "./i18n";
 
 export type ChannelHealth = "ready" | "notAdmin" | "noJoinLink" | "gone";
 export type GateOrder = "inOrder" | "spread" | "random";
@@ -160,6 +161,18 @@ export const healthLabels: Record<ChannelHealth, string> = {
   gone: "Can’t be reached",
 };
 
+const HEALTH_LABELS_FA: Record<ChannelHealth, string> = {
+  ready: "در قفل عضویت",
+  notAdmin: "ربات ادمین نیست",
+  noJoinLink: "لینک عضویت ندارد",
+  gone: "در دسترس نیست",
+};
+
+/** A channel's health in the page's language. */
+export function healthLabel(health: ChannelHealth, lang: Lang = pageLang()) {
+  return lang === "fa" ? HEALTH_LABELS_FA[health] : healthLabels[health];
+}
+
 export const healthTones: Record<ChannelHealth, "green" | "amber" | "rose"> = {
   ready: "green",
   notAdmin: "rose",
@@ -188,18 +201,22 @@ export function inGateNow(c: Pick<ChannelRow, "inGate" | "health" | "campaign">)
 }
 
 /** The channel's state in a few words, for badges. */
-export function channelState(c: Pick<ChannelRow, "inGate" | "health" | "campaign">): { label: string; tone: "green" | "amber" | "rose" | "blue" | "neutral" } {
-  if (!c.inGate) return { label: "Switched off", tone: "neutral" };
-  if (c.health !== "ready") return { label: healthLabels[c.health], tone: healthTones[c.health] };
+export function channelState(
+  c: Pick<ChannelRow, "inGate" | "health" | "campaign">,
+  lang: Lang = pageLang(),
+): { label: string; tone: "green" | "amber" | "rose" | "blue" | "neutral" } {
+  const fa = lang === "fa";
+  if (!c.inGate) return { label: fa ? "خاموش" : "Switched off", tone: "neutral" };
+  if (c.health !== "ready") return { label: healthLabel(c.health, lang), tone: healthTones[c.health] };
   switch (c.campaign?.status) {
     case "scheduled":
-      return { label: "Campaign not started", tone: "blue" };
+      return { label: fa ? "کمپین شروع نشده" : "Campaign not started", tone: "blue" };
     case "paused":
-      return { label: "Campaign paused", tone: "amber" };
+      return { label: fa ? "کمپین متوقف است" : "Campaign paused", tone: "amber" };
     case "finished":
-      return { label: "Campaign over", tone: "neutral" };
+      return { label: fa ? "کمپین تمام شده" : "Campaign over", tone: "neutral" };
     default:
-      return { label: healthLabels.ready, tone: "green" };
+      return { label: healthLabel("ready", lang), tone: "green" };
   }
 }
 

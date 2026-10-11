@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,10 +21,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import {
   bytes,
   clockDuration,
   itemsLabel,
+  kindName,
   maxViewSeconds,
   shortDuration,
   useContentDetail,
@@ -34,27 +37,233 @@ import {
   type ViewMode,
 } from "@/lib/content";
 import { count, relativeTime, shortDate } from "@/lib/format";
+import { LOCALE, digits, type Copy as Words } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { StateBadge } from "./content-view";
 import { KindIcon, kindTones } from "./kind-icon";
-
-function copy(text: string, what: string) {
-  navigator.clipboard.writeText(text).then(
-    () => toast.success(`${what} copied`),
-    () => toast.error("Couldn't copy; select it and copy by hand."),
-  );
-}
 
 const presets = [5 * 60, 15 * 60, 30 * 60, 3600, 6 * 3600, 24 * 3600];
 
-const expiryChoices = [
-  { value: "keep", label: "" },
-  { value: "never", label: "Never" },
-  { value: "1", label: "In 1 day" },
-  { value: "3", label: "In 3 days" },
-  { value: "7", label: "In a week" },
-  { value: "30", label: "In 30 days" },
-];
+const COPY: Words<{
+  copied: { link: string; tagged: string; post: string };
+  never: string;
+  expiry: { never: string; day1: string; day3: string; week: string; days30: string };
+  keep: (date: string) => string;
+  settingsTitle: string;
+  settingsText: string;
+  title: string;
+  titleHint: string;
+  category: string;
+  categoryHint: string;
+  noCategory: string;
+  typeCategory: string;
+  createCategory: string;
+  viewing: string;
+  viewingHint: string;
+  stays: string;
+  disappears: string;
+  other: string;
+  hours: string;
+  minutes: string;
+  h: string;
+  min: string;
+  protection: string;
+  protectionHint: string;
+  protectionLabel: string;
+  gate: string;
+  gateHint: string;
+  gateLabel: string;
+  link: string;
+  linkHint: string;
+  linkLabel: string;
+  ends: string;
+  endsHint: string;
+  unsaved: string;
+  saved: string;
+  savedToast: string;
+  save: string;
+  perChannel: string;
+  channelName: string;
+  perChannelText: string;
+  post: string;
+  copyText: string;
+  postIt: string;
+  postNote: string;
+  delivered: string;
+  inAll: (today: string) => string;
+  perDay: string;
+  onDay: (n: string, day: string) => string;
+  timedOpen: (n: number) => string;
+  noTag: string;
+  inside: string;
+  insideText: string;
+  album: string;
+  gone: string;
+  goneText: string;
+  allContent: string;
+  content: string;
+  protected: string;
+  noGate: string;
+  uploaded: (by: string | null, when: string) => string;
+  copyLink: string;
+  tryIt: string;
+  tryItHint: string;
+  more: string;
+  deleteContent: string;
+  deleteTitle: string;
+  deleteText: string;
+  keepIt: string;
+  deleted: string;
+  delete: string;
+}> = {
+  en: {
+    copied: { link: "Link", tagged: "Tagged link", post: "Post text" },
+    never: "Never",
+    expiry: { never: "Never", day1: "In 1 day", day3: "In 3 days", week: "In a week", days30: "In 30 days" },
+    keep: (date) => `Keep: ${date}`,
+    settingsTitle: "How it’s handed out",
+    settingsText: "Changes apply to everyone who opens the link from now on.",
+    title: "Title",
+    titleHint: "Shown in the panel and on the post the bot makes for your channel.",
+    category: "Category",
+    categoryHint: "Group content to filter the library, and later the statistics.",
+    noCategory: "No category",
+    typeCategory: "Type a category…",
+    createCategory: "Type a name to create one.",
+    viewing: "Viewing",
+    viewingHint: "Timed views are deleted from the visitor's chat when the time is up. Telegram allows this for up to 48 hours.",
+    stays: "Stays",
+    disappears: "Disappears",
+    other: "Other…",
+    hours: "Hours",
+    minutes: "Minutes",
+    h: "h",
+    min: "min",
+    protection: "Protection",
+    protectionHint: "Telegram hides Forward and Save for these files. Screenshots are up to the phone.",
+    protectionLabel: "Stop forwarding and saving",
+    gate: "Gate",
+    gateHint: "Off for teasers and free samples: anyone who opens the link gets it, without joining.",
+    gateLabel: "Visitors join the channels first",
+    link: "Link",
+    linkHint: "Switched off, the link answers that it isn't active any more.",
+    linkLabel: "The link is live",
+    ends: "Ends",
+    endsHint: "After this the link stops working by itself.",
+    unsaved: "You have unsaved changes.",
+    saved: "Everything is saved.",
+    savedToast: "Saved",
+    save: "Save changes",
+    perChannel: "A link per channel",
+    channelName: "The channel's name",
+    perChannelText: "Add a tag and use that link in one channel: the numbers below then show which channel brings people.",
+    post: "Post for your channel",
+    copyText: "Copy text",
+    postIt: "Post it",
+    postNote: "The bot sent this post to the uploader right after the upload: forwarding it keeps the Watch button.",
+    delivered: "Delivered",
+    inAll: (today) => `in all · ${today} today`,
+    perDay: "Deliveries per day, last 14 days",
+    onDay: (n, day) => `${n} on ${day}`,
+    timedOpen: (n) => `${count(n, "en")} timed ${n === 1 ? "view is" : "views are"} still open`,
+    noTag: "No tag",
+    inside: "What’s inside",
+    insideText: "Sent in this order. Albums go out as albums.",
+    album: "Album",
+    gone: "This content is gone",
+    goneText: "It was deleted. Its link answers that it isn't active any more.",
+    allContent: "All content",
+    content: "Content",
+    protected: "Protected",
+    noGate: "No gate",
+    uploaded: (by, when) => `uploaded ${by ? `by ${by} ` : ""}${when}`,
+    copyLink: "Copy link",
+    tryIt: "Try it",
+    tryItHint: "Opens the bot with this link, as a visitor would",
+    more: "More actions",
+    deleteContent: "Delete content",
+    deleteTitle: "Delete this content?",
+    deleteText:
+      "Its link stops working at once and answers that it isn't active any more. Files already delivered stay in people's chats, unless their timed view ends them.",
+    keepIt: "Keep it",
+    deleted: "Deleted",
+    delete: "Delete",
+  },
+  fa: {
+    copied: { link: "لینک", tagged: "لینک برچسب‌دار", post: "متن پست" },
+    never: "هرگز",
+    expiry: { never: "هرگز", day1: "یک روز دیگر", day3: "سه روز دیگر", week: "یک هفتهٔ دیگر", days30: "۳۰ روز دیگر" },
+    keep: (date) => `بدون تغییر: ${date}`,
+    settingsTitle: "چطور تحویل داده می‌شود",
+    settingsText: "تغییرات از این به بعد برای همهٔ کسانی که لینک را باز می‌کنند اعمال می‌شود.",
+    title: "عنوان",
+    titleHint: "در پنل و روی پستی که ربات برای کانال شما می‌سازد نمایش داده می‌شود.",
+    category: "دسته",
+    categoryHint: "محتوا را دسته‌بندی کنید تا کتابخانه، و بعداً آمار، فیلتر شود.",
+    noCategory: "بدون دسته",
+    typeCategory: "نام دسته را بنویسید…",
+    createCategory: "یک نام بنویسید تا ساخته شود.",
+    viewing: "مشاهده",
+    viewingHint: "مشاهده‌های زمان‌دار با تمام شدن وقت از چت بازدیدکننده پاک می‌شوند. تلگرام این کار را تا ۴۸ ساعت اجازه می‌دهد.",
+    stays: "می‌ماند",
+    disappears: "پاک می‌شود",
+    other: "دیگر…",
+    hours: "ساعت",
+    minutes: "دقیقه",
+    h: "ساعت",
+    min: "دقیقه",
+    protection: "محافظت",
+    protectionHint: "تلگرام دکمه‌های فوروارد و ذخیره را برای این فایل‌ها پنهان می‌کند. اسکرین‌شات دست گوشی است.",
+    protectionLabel: "جلوگیری از فوروارد و ذخیره",
+    gate: "قفل عضویت",
+    gateHint: "برای تیزرها و نمونه‌های رایگان خاموشش کنید: هر کس لینک را باز کند بدون عضویت آن را می‌گیرد.",
+    gateLabel: "بازدیدکننده‌ها اول در کانال‌ها عضو می‌شوند",
+    link: "لینک",
+    linkHint: "وقتی خاموش باشد، لینک جواب می‌دهد که دیگر فعال نیست.",
+    linkLabel: "لینک فعال است",
+    ends: "پایان",
+    endsHint: "بعد از این، لینک خودش از کار می‌افتد.",
+    unsaved: "تغییرات ذخیره‌نشده دارید.",
+    saved: "همه‌چیز ذخیره شده است.",
+    savedToast: "ذخیره شد",
+    save: "ذخیرهٔ تغییرات",
+    perChannel: "یک لینک برای هر کانال",
+    channelName: "نام کانال",
+    perChannelText: "یک برچسب اضافه کنید و آن لینک را در یک کانال به کار ببرید: آمار پایین نشان می‌دهد کدام کانال آدم می‌آورد.",
+    post: "پست برای کانال شما",
+    copyText: "کپی متن",
+    postIt: "انتشار",
+    postNote: "ربات این پست را درست بعد از آپلود برای آپلودکننده فرستاده است: فوروارد کردنش دکمهٔ Watch را نگه می‌دارد.",
+    delivered: "تحویل‌شده",
+    inAll: (today) => `در کل · ${today} امروز`,
+    perDay: "تحویل در هر روز، ۱۴ روز اخیر",
+    onDay: (n, day) => `${n} در ${day}`,
+    timedOpen: (n) => `${count(n, "fa")} مشاهدهٔ زمان‌دار هنوز باز است`,
+    noTag: "بدون برچسب",
+    inside: "داخلش چیست",
+    insideText: "به همین ترتیب فرستاده می‌شود. آلبوم‌ها به صورت آلبوم می‌روند.",
+    album: "آلبوم",
+    gone: "این محتوا دیگر نیست",
+    goneText: "حذف شده است. لینکش جواب می‌دهد که دیگر فعال نیست.",
+    allContent: "همهٔ محتوا",
+    content: "محتوا",
+    protected: "محافظت‌شده",
+    noGate: "بدون قفل",
+    uploaded: (by, when) => `آپلودشده ${by ? `توسط ${by} ` : ""}${when}`,
+    copyLink: "کپی لینک",
+    tryIt: "امتحان",
+    tryItHint: "ربات را با این لینک باز می‌کند، همان‌طور که بازدیدکننده می‌بیند",
+    more: "کارهای بیشتر",
+    deleteContent: "حذف محتوا",
+    deleteTitle: "این محتوا حذف شود؟",
+    deleteText:
+      "لینکش فوراً از کار می‌افتد و جواب می‌دهد که دیگر فعال نیست. فایل‌هایی که قبلاً تحویل شده در چت افراد می‌مانند، مگر مشاهدهٔ زمان‌دارشان تمام شود.",
+    keepIt: "نگه دار",
+    deleted: "حذف شد",
+    delete: "حذف",
+  },
+};
 
 function Cell({ title, aside, children, className }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
@@ -78,6 +287,8 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
   const [gated, setGated] = React.useState(content.gated);
   const [active, setActive] = React.useState(content.active);
   const [expiry, setExpiry] = React.useState("keep");
+  const lang = useLang();
+  const t = COPY[lang];
   const { data: page } = useContentPage({ bot: content.botId, q: "", category: null, state: "all", page: 1 });
 
   const save = useContentMutation<void>(() => {
@@ -99,7 +310,15 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
     expiry !== "keep";
 
   const categoryOptions = [...new Set([...(page?.categories ?? []), ...(category ? [category] : [])])].map((c) => ({ value: c, label: c }));
-  const keepLabel = content.expiresAt ? `Keep: ${shortDate(content.expiresAt, timeZone)}` : "Never";
+  const keepLabel = content.expiresAt ? t.keep(shortDate(content.expiresAt, timeZone, lang)) : t.never;
+  const expiryChoices = [
+    { value: "keep", label: keepLabel },
+    { value: "never", label: t.expiry.never },
+    { value: "1", label: t.expiry.day1 },
+    { value: "3", label: t.expiry.day3 },
+    { value: "7", label: t.expiry.week },
+    { value: "30", label: t.expiry.days30 },
+  ];
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.round((seconds % 3600) / 60);
 
@@ -107,37 +326,37 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
     <section className="relative border border-border">
       <Corners />
       <div className="border-b border-border px-6 py-5 sm:px-8">
-        <h2 className="font-display text-[24px] font-medium">How it&rsquo;s handed out</h2>
-        <p className="mt-1 text-[13.5px] text-muted-foreground">Changes apply to everyone who opens the link from now on.</p>
+        <h2 className="font-display text-[24px] font-medium">{t.settingsTitle}</h2>
+        <p className="mt-1 text-[13.5px] text-muted-foreground">{t.settingsText}</p>
       </div>
       <fieldset disabled={!canManage} className="divide-y divide-border">
-        <FieldRow label="Title" description="Shown in the panel and on the post the bot makes for your channel." error={errors.title}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+        <FieldRow label={t.title} description={t.titleHint} error={errors.title}>
+          <Input dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </FieldRow>
-        <FieldRow label="Category" description="Group content to filter the library, and later the statistics." error={errors.category}>
+        <FieldRow label={t.category} description={t.categoryHint} error={errors.category}>
           <Combobox
             value={category || undefined}
             onValueChange={setCategory}
             onCreate={setCategory}
             options={categoryOptions}
-            placeholder="No category"
-            searchPlaceholder="Type a category…"
-            emptyText="Type a name to create one."
+            placeholder={t.noCategory}
+            searchPlaceholder={t.typeCategory}
+            emptyText={t.createCategory}
             disabled={!canManage}
           />
         </FieldRow>
         <FieldRow
-          label="Viewing"
-          description="Timed views are deleted from the visitor's chat when the time is up. Telegram allows this for up to 48 hours."
+          label={t.viewing}
+          description={t.viewingHint}
           error={errors.viewSeconds}
         >
           <Segmented<ViewMode>
-            label="Viewing"
+            label={t.viewing}
             value={mode}
             onChange={setMode}
             options={[
-              { value: "stays", label: "Stays" },
-              { value: "timed", label: "Disappears", icon: <Timer /> },
+              { value: "stays", label: t.stays },
+              { value: "timed", label: t.disappears, icon: <Timer /> },
             ]}
           />
           {mode === "timed" && (
@@ -156,7 +375,7 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
                       !custom && seconds === p ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted",
                     )}
                   >
-                    {shortDuration(p)}
+                    {shortDuration(p, lang)}
                   </button>
                 ))}
                 <button
@@ -167,7 +386,7 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
                     custom || !presets.includes(seconds) ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted",
                   )}
                 >
-                  Other…
+                  {t.other}
                 </button>
               </div>
               {(custom || !presets.includes(seconds)) && (
@@ -179,9 +398,9 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
                     value={hours}
                     onChange={(e) => setSeconds(Math.min(maxViewSeconds, Math.max(0, Number(e.target.value)) * 3600 + minutes * 60))}
                     className="w-20"
-                    aria-label="Hours"
+                    aria-label={t.hours}
                   />
-                  h
+                  {t.h}
                   <Input
                     type="number"
                     min={0}
@@ -189,40 +408,36 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
                     value={minutes}
                     onChange={(e) => setSeconds(Math.min(maxViewSeconds, hours * 3600 + Math.min(59, Math.max(0, Number(e.target.value))) * 60))}
                     className="w-20"
-                    aria-label="Minutes"
+                    aria-label={t.minutes}
                   />
-                  min
+                  {t.min}
                 </div>
               )}
             </div>
           )}
         </FieldRow>
-        <FieldRow label="Protection" description="Telegram hides Forward and Save for these files. Screenshots are up to the phone.">
+        <FieldRow label={t.protection} description={t.protectionHint}>
           <label className="flex items-center gap-3 text-[13.5px]">
-            <Switch checked={protect} onCheckedChange={setProtect} /> Stop forwarding and saving
+            <Switch checked={protect} onCheckedChange={setProtect} /> {t.protectionLabel}
           </label>
         </FieldRow>
-        <FieldRow label="Gate" description="Off for teasers and free samples: anyone who opens the link gets it, without joining.">
+        <FieldRow label={t.gate} description={t.gateHint}>
           <label className="flex items-center gap-3 text-[13.5px]">
-            <Switch checked={gated} onCheckedChange={setGated} /> Visitors join the channels first
+            <Switch checked={gated} onCheckedChange={setGated} /> {t.gateLabel}
           </label>
         </FieldRow>
-        <FieldRow label="Link" description="Switched off, the link answers that it isn't active any more.">
+        <FieldRow label={t.link} description={t.linkHint}>
           <label className="flex items-center gap-3 text-[13.5px]">
-            <Switch checked={active} onCheckedChange={setActive} /> The link is live
+            <Switch checked={active} onCheckedChange={setActive} /> {t.linkLabel}
           </label>
         </FieldRow>
-        <FieldRow label="Ends" description="After this the link stops working by itself.">
-          <Select
-            value={expiry}
-            onValueChange={setExpiry}
-            options={expiryChoices.map((c) => (c.value === "keep" ? { ...c, label: keepLabel } : c))}
-          />
+        <FieldRow label={t.ends} description={t.endsHint}>
+          <Select value={expiry} onValueChange={setExpiry} options={expiryChoices} />
         </FieldRow>
       </fieldset>
       {canManage && (
         <div className="flex items-center justify-between gap-4 border-t border-border bg-muted/40 px-6 py-3.5 sm:px-8">
-          <span className="text-[12.5px] text-muted-foreground">{dirty ? "You have unsaved changes." : "Everything is saved."}</span>
+          <span className="text-[12.5px] text-muted-foreground">{dirty ? t.unsaved : t.saved}</span>
           <Button
             size="sm"
             disabled={!dirty}
@@ -231,13 +446,13 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
               save.mutate(undefined, {
                 onSuccess: () => {
                   setExpiry("keep");
-                  toast.success("Saved");
+                  toast.success(t.savedToast);
                 },
                 onError: (e) => !(e instanceof ApiError && e.code === "invalid") && toast.error(errorMessage(e)),
               })
             }
           >
-            Save changes
+            {t.save}
           </Button>
         </div>
       )}
@@ -249,11 +464,13 @@ function LinkCell({ content }: { content: ContentRow }) {
   const [tag, setTag] = React.useState("");
   const clean = tag.replace(/[^A-Za-z0-9_]/g, "").slice(0, 32);
   const tagged = clean ? `${content.link}-${clean}` : null;
+  const t = COPY[useLang()];
   return (
-    <Cell title="Link">
+    <Cell title={t.link}>
       <button
         type="button"
-        onClick={() => copy(content.link, "Link")}
+        dir="ltr"
+        onClick={() => copyText(content.link, t.copied.link)}
         className="focus-ring group flex w-full items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start transition-colors hover:bg-muted"
       >
         <span className="min-w-0 flex-1 font-mono text-[13px] break-all">{content.link}</span>
@@ -261,16 +478,15 @@ function LinkCell({ content }: { content: ContentRow }) {
       </button>
       <div className="mt-5 grid gap-2">
         <label htmlFor="source-tag" className="flex items-center gap-2 text-[13px] font-medium">
-          <Tag className="size-3.5 text-muted-foreground" /> A link per channel
+          <Tag className="size-3.5 text-muted-foreground" /> {t.perChannel}
         </label>
-        <Input id="source-tag" value={tag} onChange={(e) => setTag(e.target.value)} placeholder="The channel's name" />
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-          Add a tag and use that link in one channel: the numbers below then show which channel brings people.
-        </p>
+        <Input id="source-tag" dir="ltr" value={tag} onChange={(e) => setTag(e.target.value)} placeholder={t.channelName} />
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">{t.perChannelText}</p>
         {tagged && (
           <button
             type="button"
-            onClick={() => copy(tagged, "Tagged link")}
+            dir="ltr"
+            onClick={() => copyText(tagged, t.copied.tagged)}
             className="focus-ring flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-start font-mono text-[12px] break-all hover:bg-muted"
           >
             <span className="min-w-0 flex-1">{tagged}</span>
@@ -284,50 +500,61 @@ function LinkCell({ content }: { content: ContentRow }) {
 
 function PostCell({ content }: { content: ContentRow }) {
   const text = `${content.title}\n\n▶️ Watch: ${content.link}`;
+  const t = COPY[useLang()];
   return (
     <Cell
-      title="Post for your channel"
+      title={t.post}
       aside={
         <span className="flex gap-1.5">
-          <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => copy(text, "Post text")}>
-            <Copy /> Copy text
+          <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => copyText(text, t.copied.post)}>
+            <Copy /> {t.copyText}
           </Button>
           <Button asChild size="sm" className="h-7 px-2.5 text-xs">
             <Link href={`/channel-posts?new=1&content=${content.id}&bot=${content.botId}`}>
-              <Megaphone /> Post it
+              <Megaphone /> {t.postIt}
             </Link>
           </Button>
         </span>
       }
     >
-      <div className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-3">
+      {/* The post as the bot made it: its words are the bot's, so it reads left to right. */}
+      <div dir="ltr" className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-3">
         <div className="max-w-[320px] overflow-hidden rounded-2xl rounded-es-md border border-border bg-card shadow-soft">
           <div className="px-3.5 pt-3 pb-2.5">
-            <div className="text-[14px] font-semibold">{content.title}</div>
+            <div dir="auto" className="text-[14px] font-semibold">
+              {content.title}
+            </div>
             <div className="mt-1 text-[13px] text-muted-foreground">Tap Watch to get it from @{content.botUsername}.</div>
           </div>
           <div className="border-t border-border px-3 py-2 text-center text-[13px] font-medium text-blue-text">▶️ Watch</div>
         </div>
       </div>
-      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
-        The bot sent this post to the uploader right after the upload: forwarding it keeps the Watch button.
-      </p>
+      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">{t.postNote}</p>
     </Cell>
   );
 }
 
 function NumbersCell({ detail }: { detail: ContentDetail }) {
   const max = Math.max(1, ...detail.deliveriesByDay.map((d) => d.count));
+  const lang = useLang();
+  const t = COPY[lang];
   return (
-    <Cell title="Delivered">
+    <Cell title={t.delivered}>
       <div className="flex items-end gap-6">
         <div>
-          <div className="font-display tabular text-[44px] leading-none font-medium">{count(detail.content.deliveries)}</div>
-          <div className="mt-1.5 text-[12.5px] text-muted-foreground">in all · {count(detail.deliveriesToday)} today</div>
+          <div className="font-display tabular text-[44px] leading-none font-medium">{count(detail.content.deliveries, lang)}</div>
+          <div className="mt-1.5 text-[12.5px] text-muted-foreground">{t.inAll(count(detail.deliveriesToday, lang))}</div>
         </div>
-        <div className="flex h-12 flex-1 items-end gap-[3px]" aria-label="Deliveries per day, last 14 days">
+        {/* Days run left to right, like the panel's other charts. */}
+        <div dir="ltr" className="flex h-12 flex-1 items-end gap-[3px]" aria-label={t.perDay}>
           {detail.deliveriesByDay.map((d) => (
-            <Tooltip key={d.day} content={`${d.count} on ${new Date(`${d.day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`}>
+            <Tooltip
+              key={d.day}
+              content={t.onDay(
+                count(d.count, lang),
+                new Date(`${d.day}T00:00:00Z`).toLocaleDateString(LOCALE[lang], { month: "short", day: "numeric", timeZone: "UTC" }),
+              )}
+            >
               <span
                 className={cn("flex-1 rounded-sm", d.count ? "bg-blue" : "bg-border")}
                 style={{ height: `${Math.max(8, (d.count / max) * 100)}%` }}
@@ -338,15 +565,15 @@ function NumbersCell({ detail }: { detail: ContentDetail }) {
       </div>
       {detail.timedPending > 0 && (
         <p className="mt-4 flex items-center gap-2 text-[12.5px] text-amber-text">
-          <Timer className="size-3.5" /> {count(detail.timedPending)} timed {detail.timedPending === 1 ? "view is" : "views are"} still open
+          <Timer className="size-3.5" /> {t.timedOpen(detail.timedPending)}
         </p>
       )}
       {detail.sources.length > 0 && (
         <ul className="mt-5 divide-y divide-border border-t border-border">
           {detail.sources.map((s) => (
             <li key={s.source} className="flex items-center justify-between py-2 text-[13px]">
-              <span className={cn("font-mono text-[12px]", !s.source && "font-sans text-muted-foreground")}>{s.source || "No tag"}</span>
-              <span className="tabular">{count(s.count)}</span>
+              <span className={cn("font-mono text-[12px]", !s.source && "font-sans text-muted-foreground")}>{s.source || t.noTag}</span>
+              <span className="tabular">{count(s.count, lang)}</span>
             </li>
           ))}
         </ul>
@@ -356,29 +583,37 @@ function NumbersCell({ detail }: { detail: ContentDetail }) {
 }
 
 function Items({ detail }: { detail: ContentDetail }) {
+  const lang = useLang();
+  const t = COPY[lang];
   return (
     <section className="relative border border-border">
       <Corners />
       <div className="border-b border-border px-6 py-5 sm:px-8">
-        <h2 className="font-display text-[24px] font-medium">What&rsquo;s inside</h2>
-        <p className="mt-1 text-[13.5px] text-muted-foreground">Sent in this order. Albums go out as albums.</p>
+        <h2 className="font-display text-[24px] font-medium">{t.inside}</h2>
+        <p className="mt-1 text-[13.5px] text-muted-foreground">{t.insideText}</p>
       </div>
       <ol className="divide-y divide-border">
         {detail.items.map((item) => (
           <li key={item.position} className="flex items-center gap-4 px-6 py-3.5 sm:px-8">
-            <span className="w-5 text-end font-mono text-[12px] text-subtle">{item.position + 1}</span>
+            <span className="w-5 text-end font-mono text-[12px] text-subtle">{digits(lang, item.position + 1)}</span>
             <IconTile tone={kindTones[item.kind] ?? "neutral"} className="size-8 [&_svg]:size-4">
               <KindIcon kind={item.kind} />
             </IconTile>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px]">
-                {item.fileName ?? (item.text ? item.text.split("\n")[0] : itemsLabel(item.kind, 1).replace(/^1 /, "").replace(/^./, (c) => c.toUpperCase()))}
+              <div dir="auto" className="truncate text-start text-[14px]">
+                {item.fileName ?? (item.text ? item.text.split("\n")[0] : kindName(item.kind, lang))}
               </div>
-              {item.fileName && item.text && <div className="truncate text-[12.5px] text-muted-foreground">{item.text.split("\n")[0]}</div>}
+              {item.fileName && item.text && (
+                <div dir="auto" className="truncate text-start text-[12.5px] text-muted-foreground">
+                  {item.text.split("\n")[0]}
+                </div>
+              )}
             </div>
-            {item.inAlbum && <Badge tone="violet">Album</Badge>}
-            <span className="hidden w-16 text-end font-mono text-[12px] text-muted-foreground sm:block">{item.duration ? clockDuration(item.duration) : ""}</span>
-            <span className="w-20 text-end font-mono text-[12px] text-muted-foreground">{item.fileSize ? bytes(item.fileSize) : ""}</span>
+            {item.inAlbum && <Badge tone="violet">{t.album}</Badge>}
+            <span className="hidden w-16 text-end font-mono text-[12px] text-muted-foreground sm:block">
+              {item.duration ? clockDuration(item.duration, lang) : ""}
+            </span>
+            <span className="w-20 text-end font-mono text-[12px] text-muted-foreground">{item.fileSize ? bytes(item.fileSize, lang) : ""}</span>
           </li>
         ))}
       </ol>
@@ -393,6 +628,8 @@ export function ContentDetailView({ id }: { id: string }) {
   const canManage = !!me?.user.can.operate;
   const [removing, setRemoving] = React.useState(false);
   const remove = useContentMutation<void, void>(() => api<void>(`/content/${id}`, { method: "DELETE" }));
+  const lang = useLang();
+  const t = COPY[lang];
 
   React.useEffect(() => {
     if (detail) document.title = `${detail.content.title} · Sponsor Bot`;
@@ -403,12 +640,12 @@ export function ContentDetailView({ id }: { id: string }) {
       <PageSection className="py-24">
         <EmptyState
           icon={<Trash2 />}
-          title="This content is gone"
-          description="It was deleted. Its link answers that it isn't active any more."
+          title={t.gone}
+          description={t.goneText}
           action={
             <Button asChild variant="secondary">
               <Link href="/content">
-                <ArrowLeft /> All content
+                <ArrowLeft /> {t.allContent}
               </Link>
             </Button>
           }
@@ -426,7 +663,6 @@ export function ContentDetailView({ id }: { id: string }) {
     );
 
   const c = detail.content;
-  const state = !c.active ? <Badge tone="neutral" dot>Off</Badge> : !c.available ? <Badge tone="rose" dot>Expired</Badge> : <Badge tone="green" dot>Live</Badge>;
 
   return (
     <>
@@ -434,21 +670,21 @@ export function ContentDetailView({ id }: { id: string }) {
         eyebrow={
           <>
             <Link href="/content" className="focus-ring inline-flex items-center gap-1.5 rounded hover:text-foreground">
-              <ArrowLeft className="size-3.5" /> Content
+              <ArrowLeft className="size-3.5" /> {t.content}
             </Link>
             <span className="text-border-strong">/</span>
-            {state}
+            <StateBadge row={c} lang={lang} />
             {c.viewMode === "timed" && c.viewSeconds ? (
               <Badge tone="amber">
-                <Timer /> {shortDuration(c.viewSeconds)}
+                <Timer /> {shortDuration(c.viewSeconds, lang)}
               </Badge>
             ) : null}
             {c.protect && (
               <Badge tone="outline">
-                <Lock /> Protected
+                <Lock /> {t.protected}
               </Badge>
             )}
-            {!c.gated && <Badge tone="violet">No gate</Badge>}
+            {!c.gated && <Badge tone="violet">{t.noGate}</Badge>}
           </>
         }
         title={
@@ -461,37 +697,38 @@ export function ContentDetailView({ id }: { id: string }) {
         }
         description={
           <>
-            <span className="font-mono text-[14px] text-foreground">@{c.botUsername}</span>
+            <span dir="ltr" className="font-mono text-[14px] text-foreground">
+              @{c.botUsername}
+            </span>
             <span className="mx-2 text-border-strong">·</span>
-            {itemsLabel(c.kind, c.itemCount)}
-            {c.totalBytes > 0 && `, ${bytes(c.totalBytes)}`}
+            {itemsLabel(c.kind, c.itemCount, lang)}
+            {c.totalBytes > 0 && `${lang === "fa" ? "، " : ", "}${bytes(c.totalBytes, lang)}`}
             <span className="mx-2 text-border-strong">·</span>
-            uploaded {detail.uploadedByName ? `by ${detail.uploadedByName} ` : ""}
-            {relativeTime(c.createdAt)}
+            {t.uploaded(detail.uploadedByName, relativeTime(c.createdAt, undefined, lang))}
           </>
         }
         actions={
           <>
-            <Button variant="secondary" onClick={() => copy(c.link, "Link")}>
-              <Copy /> Copy link
+            <Button variant="secondary" onClick={() => copyText(c.link, t.copied.link)}>
+              <Copy /> {t.copyLink}
             </Button>
-            <Tooltip content="Opens the bot with this link, as a visitor would">
+            <Tooltip content={t.tryItHint}>
               <Button asChild variant="secondary">
                 <a href={c.link} target="_blank" rel="noreferrer">
-                  <ExternalLink /> Try it
+                  <ExternalLink /> {t.tryIt}
                 </a>
               </Button>
             </Tooltip>
             {canManage && (
               <Menu>
                 <MenuTrigger asChild>
-                  <Button variant="secondary" size="icon" aria-label="More actions">
+                  <Button variant="secondary" size="icon" aria-label={t.more}>
                     <MoreHorizontal />
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end">
                   <MenuItem tone="danger" onSelect={() => setRemoving(true)}>
-                    <Trash2 /> Delete content
+                    <Trash2 /> {t.deleteContent}
                   </MenuItem>
                 </MenuContent>
               </Menu>
@@ -519,12 +756,12 @@ export function ContentDetailView({ id }: { id: string }) {
 
       <Dialog open={removing} onOpenChange={setRemoving}>
         <DialogContent
-          title="Delete this content?"
-          description="Its link stops working at once and answers that it isn't active any more. Files already delivered stay in people's chats, unless their timed view ends them."
+          title={t.deleteTitle}
+          description={t.deleteText}
         >
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="ghost">Keep it</Button>
+              <Button variant="ghost">{t.keepIt}</Button>
             </DialogClose>
             <Button
               variant="danger"
@@ -532,14 +769,14 @@ export function ContentDetailView({ id }: { id: string }) {
               onClick={() =>
                 remove.mutate(undefined, {
                   onSuccess: () => {
-                    toast.success("Deleted");
+                    toast.success(t.deleted);
                     router.replace("/content");
                   },
                   onError: (e) => toast.error(errorMessage(e)),
                 })
               }
             >
-              <Trash2 /> Delete
+              <Trash2 /> {t.delete}
             </Button>
           </DialogFooter>
         </DialogContent>

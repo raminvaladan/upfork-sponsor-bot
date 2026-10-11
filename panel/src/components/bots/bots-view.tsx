@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { ConnectBotDialog } from "@/components/bots/connect-dialog";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,12 +14,63 @@ import { EmptyState } from "@/components/ui/data";
 import { Corners } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { modeLabels, statusLabels, statusTones, useBots, type BotSummary } from "@/lib/bots";
+import { modeLabel, statusLabel, statusTones, useBots, type BotSummary } from "@/lib/bots";
 import { count, plural, relativeTime } from "@/lib/format";
+import { ltr, type Copy } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
+const COPY: Copy<{
+  people: string;
+  newToday: string;
+  blocked: string;
+  lastUpdate: (when: string) => string;
+  summary: (bots: number, people: number) => string;
+  title: string;
+  description: string;
+  connect: string;
+  noBots: string;
+  noBotsText: string;
+  connectFirst: string;
+  another: string;
+  anotherText: string;
+}> = {
+  en: {
+    people: "People",
+    newToday: "New today",
+    blocked: "Blocked",
+    lastUpdate: (when) => `Last update ${when}`,
+    summary: (bots, people) => `${plural(bots, "bot", undefined, "en")} · ${plural(people, "person", "people", "en")}`,
+    title: "Bots",
+    description: "Every bot this panel runs. Each keeps its own people, content and sponsors, and all of them report here.",
+    connect: "Connect a bot",
+    noBots: "No bots yet",
+    noBotsText:
+      "Create a bot with @BotFather in Telegram, then paste its token here. It takes about a minute, and you can connect as many bots as you like.",
+    connectFirst: "Connect your first bot",
+    another: "Connect another bot",
+    anotherText: "Run a films bot, a music bot and more from one panel.",
+  },
+  fa: {
+    people: "افراد",
+    newToday: "جدید امروز",
+    blocked: "مسدود",
+    lastUpdate: (when) => `آخرین به‌روزرسانی ${when}`,
+    summary: (bots, people) => `${count(bots, "fa")} ربات · ${count(people, "fa")} نفر`,
+    title: "ربات‌ها",
+    description: "همهٔ ربات‌هایی که این پنل اداره می‌کند. هر کدام افراد، محتوا و اسپانسرهای خودش را دارد و همه اینجا گزارش می‌دهند.",
+    connect: "اتصال ربات",
+    noBots: "هنوز رباتی نیست",
+    noBotsText: `در تلگرام با ${ltr("@BotFather")} یک ربات بسازید و توکنش را اینجا بچسبانید. حدود یک دقیقه طول می‌کشد و هر چند ربات که بخواهید می‌توانید وصل کنید.`,
+    connectFirst: "اتصال اولین ربات",
+    another: "اتصال رباتی دیگر",
+    anotherText: "ربات فیلم، ربات موسیقی و بیشتر را از یک پنل اداره کنید.",
+  },
+};
+
 function BotCard({ bot, index }: { bot: BotSummary; index: number }) {
+  const lang = useLang();
+  const t = COPY[lang];
   return (
     <Reveal delay={index * 0.05} className="h-full">
       <Link
@@ -29,23 +81,25 @@ function BotCard({ bot, index }: { bot: BotSummary; index: number }) {
           <BotAvatar bot={bot} size={48} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[16px] font-medium">{bot.name}</div>
-            <div className="truncate font-mono text-[12.5px] text-muted-foreground">@{bot.username}</div>
+            <div dir="ltr" className="truncate text-start font-mono text-[12.5px] text-muted-foreground rtl:text-end">
+              @{bot.username}
+            </div>
           </div>
           <Badge tone={statusTones[bot.status]} pulse={bot.status === "active"} dot={bot.status !== "active"}>
-            {statusLabels[bot.status]}
+            {statusLabel(bot.status, lang)}
           </Badge>
         </div>
 
         <div className="mt-7 grid grid-cols-3 gap-4">
           {[
-            { label: "People", value: bot.users },
-            { label: "New today", value: bot.newToday },
-            { label: "Blocked", value: bot.blocked },
+            { key: "people", label: t.people, value: bot.users },
+            { key: "new", label: t.newToday, value: bot.newToday },
+            { key: "blocked", label: t.blocked, value: bot.blocked },
           ].map((stat) => (
-            <div key={stat.label} className="relative ps-3">
+            <div key={stat.key} className="relative ps-3">
               <span aria-hidden className="absolute top-0.5 bottom-0.5 inset-s-0 w-px bg-border-strong" />
               <div className="text-[12px] text-muted-foreground">{stat.label}</div>
-              <div className="font-display tabular mt-1 text-[28px] font-medium">{count(stat.value)}</div>
+              <div className="font-display tabular mt-1 text-[28px] font-medium">{count(stat.value, lang)}</div>
             </div>
           ))}
         </div>
@@ -53,11 +107,11 @@ function BotCard({ bot, index }: { bot: BotSummary; index: number }) {
         <div className="mt-auto flex items-center gap-3 border-t border-border pt-4 text-[12.5px] text-muted-foreground [margin-top:max(1.75rem,auto)]">
           <span className="flex items-center gap-1.5">
             {bot.mode === "webhook" ? <Webhook className="size-3.5" /> : <Radio className="size-3.5" />}
-            {modeLabels[bot.mode]}
+            {modeLabel(bot.mode, lang)}
           </span>
           <span className="text-border-strong">·</span>
-          <span>Last update {relativeTime(bot.lastUpdateAt)}</span>
-          <ArrowUpRight className="ms-auto size-4 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+          <span>{t.lastUpdate(relativeTime(bot.lastUpdateAt, undefined, lang))}</span>
+          <ArrowUpRight className="ms-auto size-4 text-subtle transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground rtl:group-hover:-translate-x-0.5" />
         </div>
       </Link>
     </Reveal>
@@ -78,6 +132,7 @@ function BotsPageInner() {
   const params = useSearchParams();
   const { data, isLoading } = useBots();
   const { data: me } = useMe();
+  const t = COPY[useLang()];
   const canManage = !!me?.user.can.everything;
   const [open, setOpen] = React.useState(false);
 
@@ -99,13 +154,13 @@ function BotsPageInner() {
   return (
     <>
       <PageHeader
-        eyebrow={bots.length > 0 ? <Badge tone="outline">{plural(bots.length, "bot")} · {plural(totals, "person", "people")}</Badge> : undefined}
-        title="Bots"
-        description="Every bot this panel runs. Each keeps its own people, content and sponsors, and all of them report here."
+        eyebrow={bots.length > 0 ? <Badge tone="outline">{t.summary(bots.length, totals)}</Badge> : undefined}
+        title={t.title}
+        description={t.description}
         actions={
           canManage && (
             <Button onClick={() => setOpen(true)}>
-              <Plus /> Connect a bot
+              <Plus /> {t.connect}
             </Button>
           )
         }
@@ -131,12 +186,12 @@ function BotsPageInner() {
             <Corners />
             <EmptyState
               icon={<BotIcon />}
-              title="No bots yet"
-              description="Create a bot with @BotFather in Telegram, then paste its token here. It takes about a minute, and you can connect as many bots as you like."
+              title={t.noBots}
+              description={t.noBotsText}
               action={
                 canManage && (
                   <Button onClick={() => setOpen(true)}>
-                    <Plus /> Connect your first bot
+                    <Plus /> {t.connectFirst}
                   </Button>
                 )
               }
@@ -168,8 +223,8 @@ function BotsPageInner() {
                     <span className="grid size-11 place-items-center rounded-xl border border-dashed border-border-strong text-muted-foreground transition-colors group-hover:border-foreground group-hover:text-foreground">
                       <Plus className="size-5" />
                     </span>
-                    <span className="text-[14px] font-medium">Connect another bot</span>
-                    <span className="max-w-[28ch] text-[12.5px] text-muted-foreground">Run a films bot, a music bot and more from one panel.</span>
+                    <span className="text-[14px] font-medium">{t.another}</span>
+                    <span className="max-w-[28ch] text-[12.5px] text-muted-foreground">{t.anotherText}</span>
                   </span>
                 </button>
               )}

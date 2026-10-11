@@ -3,6 +3,7 @@
 import { ArrowUpRight, Check, CheckCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { TelegramText } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
@@ -45,7 +46,7 @@ export function ChatPreview({
   popup,
   className,
   footer,
-  subtitle = "bot",
+  subtitle,
 }: {
   bot: { id: string; name: string; username: string; hasPhoto: boolean };
   /** Under the name: "bot", or a channel's members. */
@@ -56,18 +57,23 @@ export function ChatPreview({
   className?: string;
   footer?: React.ReactNode;
 }) {
+  const fa = useLang() === "fa";
   return (
     <div style={tgVars} className={cn("overflow-hidden rounded-2xl border border-border bg-card shadow-lift", className)}>
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
         <BotAvatar bot={bot} size={34} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-semibold">{bot.name}</div>
-          <div className="text-[12px] text-muted-foreground">{subtitle}</div>
+          <div className="text-[12px] text-muted-foreground">{subtitle ?? (fa ? "ربات" : "bot")}</div>
         </div>
-        <span className="font-mono text-[11px] text-subtle">@{bot.username}</span>
+        <span dir="ltr" className="font-mono text-[11px] text-subtle">
+          @{bot.username}
+        </span>
       </div>
 
-      <div className="relative min-h-[260px] bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] px-3.5 py-4">
+      {/* Like Telegram in any language: the visitor's messages on the right, the bot's on the left; each bubble's text
+          runs in its own direction. */}
+      <div dir="ltr" className="relative min-h-[260px] bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] px-3.5 py-4">
         <div className="grid gap-2.5">
           <AnimatePresence initial={false}>
             {messages.map((message) =>
@@ -90,7 +96,7 @@ export function ChatPreview({
                     {message.media && <div className="overflow-hidden [&>*]:block [&>*]:max-h-[300px] [&>*]:w-full [&>*]:object-cover">{message.media}</div>}
                     <div className={cn("px-3.5 py-2.5", message.media && !message.html && !message.text && "py-1")}>
                       {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
-                      <span className="float-right mt-1.5 ms-3 font-mono text-[10px] text-subtle">12:04</span>
+                      <span className="float-end mt-1.5 ms-3 font-mono text-[10px] text-subtle">12:04</span>
                     </div>
                   </div>
                   {message.buttons && message.buttons.length > 0 && (
@@ -137,7 +143,7 @@ export function ChatPreview({
                 <p dir="auto" className="px-4 py-3.5 text-[13.5px] leading-relaxed [overflow-wrap:anywhere]">{popup}</p>
                 <div className="flex justify-end border-t border-border px-3 py-2 text-[13px] font-medium text-blue-text">
                   <span className="inline-flex items-center gap-1">
-                    <Check className="size-3.5" /> OK
+                    <Check className="size-3.5" /> {fa ? "باشه" : "OK"}
                   </span>
                 </div>
               </motion.div>

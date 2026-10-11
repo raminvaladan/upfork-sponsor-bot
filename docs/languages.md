@@ -10,8 +10,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | Phase | What                                                                                   | State           |
 | ----- | -------------------------------------------------------------------------------------- | --------------- |
 | 1     | Foundation: the language choice, right to left, Persian font and calendar, the shell, sign-in pages, Overview | Done 2026-10-11 |
-| 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Next            |
-| 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               |                 |
+| 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Done 2026-10-11 |
+| 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Next            |
 | 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar |               |
 | 5     | Ad shop 2 and 3: orders, an order's page, payments                                     |                 |
 | 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts |                |
@@ -84,6 +84,10 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Recovery code                | کد بازیابی               | Session / backup           | نشست / پشتیبان          |
 | Theme: light, dark, system   | پوسته: روشن، تیره، مطابق سیستم | Worker / database      | ورکر / دیتابیس          |
 | Revenue                      | درآمد                    | Language                   | زبان                    |
+| Token / webhook / long polling | توکن / وب‌هوک / لانگ‌پولینگ | Queue                    | صف                      |
+| Running / paused             | در حال اجرا / متوقف       | Live / off / expired       | فعال / خاموش / منقضی     |
+| Timed view                   | مشاهدهٔ زمان‌دار           | Protected                  | محافظت‌شده              |
+| Category / tag               | دسته / برچسب              | Messages (the bot's texts) | پیام‌ها                 |
 
 - **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
   addresses, hashes, ports and @usernames keep Western digits.
@@ -103,6 +107,28 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   toolbar, CSV button, QR).
 - Checked in headless Chrome at 1440 px and 390 px in both languages (English unchanged), and the date picker's
   Persian months against the calendar. `tsc`, ESLint and `next build` pass.
+
+## Phase 2: done (2026-10-11)
+
+- The Bots list, a bot's page (connection, queues, uploaders, gate, newest people, replacing the token, removing), the
+  connect dialog, the Messages editor, the content library and an item's page, in both languages; the five pages'
+  titles (`pageTitle()` in lib/i18n-server.ts).
+- **The bot texts' names and hints** come from the server in English; `lib/text-catalog.ts` holds their Persian (all
+  81 texts and 42 variables) and falls back to the server's English for a text added there and not here. Keep it in
+  step with `MessageTexts.cs`.
+- **What the bot says stays the bot's**: its texts, the sample conversation in the previews, the channel post with its
+  Watch button. They're in the language the owner writes (English defaults until phase 8's decision). The previews'
+  conversation is laid out like Telegram in any language (the visitor on the right), each bubble in its own text's
+  direction.
+- Shared on the way: `copyText()` (lib/clipboard.ts) for every "… copied" toast, the template checker's messages
+  (lib/telegram-html.tsx) in Persian with tags and variables kept left to right, bot status and mode labels
+  (`statusLabel`, `modeLabel`), item kinds, sizes and durations (`itemsLabel`, `kindName`, `bytes`, `shortDuration`,
+  `clockDuration`), channel states (`channelState`, `healthLabel`; phase 3 moves the channel pages' own
+  `healthLabels` uses onto `healthLabel`).
+- The lucide `Copy` icon and the `Copy<T>` type share a name: files with the icon import the type as
+  `type Copy as Words`.
+- The arrows rule now skips anything inside a `dir="ltr"` part (`:not([dir="ltr"] *)`); `:dir(rtl)` can't be used, as
+  the CSS build rewrites it into a list of right-to-left languages.
 
 ## Questions for Ramin
 

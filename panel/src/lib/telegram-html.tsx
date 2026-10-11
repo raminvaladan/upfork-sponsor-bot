@@ -1,4 +1,5 @@
 import * as React from "react";
+import { digits, ltr, pageLang, type Copy } from "./i18n";
 
 /**
  * The bot texts' format in the browser: Telegram's HTML subset with {variables}, rendered for previews and checked
@@ -117,55 +118,110 @@ function fill(text: string, values: Record<string, string>) {
   return text.replace(/\{([a-z_]{2,24})\}/g, (raw, name: string) => values[name] ?? raw);
 }
 
-/** What's wrong with a template, in the same words as the server, or null. */
+/** The template checker's words: the server's, in English; the same meaning in Persian, with code kept left to right. */
+const PROBLEMS: Copy<{
+  empty: string;
+  noVariables: (name: string) => string;
+  unknownVariable: (name: string, names: string) => string;
+  oneLine: string;
+  tag: (name: string) => string;
+  strayClose: (name: string) => string;
+  closeFirst: (open: string, name: string) => string;
+  linkAddress: string;
+  linkScheme: string;
+  spoiler: string;
+  blockquote: string;
+  codeClass: string;
+  noAttributes: (name: string) => string;
+  unclosed: (name: string) => string;
+  tooLong: (limit: number) => string;
+}> = {
+  en: {
+    empty: "Write something, or reset it to the default.",
+    noVariables: (name) => `This text takes no variables, so {${name}} would show as it is.`,
+    unknownVariable: (name, names) => `There's no {${name}} here. You can use ${names}.`,
+    oneLine: "Buttons fit on one line.",
+    tag: (name) => `Telegram can't show <${name}>. Use <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote> or <tg-spoiler>.`,
+    strayClose: (name) => `</${name}> closes something that was never opened.`,
+    closeFirst: (open, name) => `Close <${open}> before </${name}>.`,
+    linkAddress: 'Links need an address: <a href="https://…">text</a>.',
+    linkScheme: "Link addresses start with https://, http:// or tg://.",
+    spoiler: 'Telegram only takes <span class="tg-spoiler">.',
+    blockquote: "<blockquote> takes nothing but “expandable”.",
+    codeClass: "<code> takes nothing but a language class.",
+    noAttributes: (name) => `<${name}> doesn't take anything after its name.`,
+    unclosed: (name) => `<${name}> is never closed. Add </${name}>.`,
+    tooLong: (limit) => `Too long: Telegram takes up to ${limit} characters here.`,
+  },
+  fa: {
+    empty: "چیزی بنویسید، یا آن را به متن پیش‌فرض برگردانید.",
+    noVariables: (name) => `این متن متغیری نمی‌پذیرد، پس ${ltr(`{${name}}`)} همان‌طور که هست نمایش داده می‌شود.`,
+    unknownVariable: (name, names) => `${ltr(`{${name}}`)} اینجا وجود ندارد. می‌توانید از ${names} استفاده کنید.`,
+    oneLine: "دکمه‌ها در یک خط جا می‌شوند.",
+    tag: (name) => `تلگرام ${ltr(`<${name}>`)} را نشان نمی‌دهد. از ${ltr("<b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote>, <tg-spoiler>")} استفاده کنید.`,
+    strayClose: (name) => `${ltr(`</${name}>`)} چیزی را می‌بندد که هیچ‌وقت باز نشده است.`,
+    closeFirst: (open, name) => `${ltr(`<${open}>`)} را پیش از ${ltr(`</${name}>`)} ببندید.`,
+    linkAddress: `لینک‌ها نشانی لازم دارند: ${ltr('<a href="https://…">text</a>')}.`,
+    linkScheme: `نشانی لینک با ${ltr("https://")}، ${ltr("http://")} یا ${ltr("tg://")} شروع می‌شود.`,
+    spoiler: `تلگرام فقط ${ltr('<span class="tg-spoiler">')} را می‌پذیرد.`,
+    blockquote: `${ltr("<blockquote>")} جز «expandable» چیزی نمی‌پذیرد.`,
+    codeClass: `${ltr("<code>")} جز کلاس زبان چیزی نمی‌پذیرد.`,
+    noAttributes: (name) => `${ltr(`<${name}>`)} بعد از نامش چیزی نمی‌پذیرد.`,
+    unclosed: (name) => `${ltr(`<${name}>`)} هیچ‌وقت بسته نشده است. ${ltr(`</${name}>`)} را اضافه کنید.`,
+    tooLong: (limit) => `خیلی طولانی است: تلگرام اینجا حداکثر ${digits("fa", limit)} نویسه می‌پذیرد.`,
+  },
+};
+
+/** What's wrong with a template, in the same words as the server (or their Persian), or null. */
 export function checkTemplate(
   spec: { format: "html" | "plain"; limit: number; variables: { name: string }[] },
   template: string,
 ): string | null {
-  if (!template.trim()) return "Write something, or reset it to the default.";
+  const lang = pageLang();
+  const say = PROBLEMS[lang];
+  if (!template.trim()) return say.empty;
   const names = spec.variables.map((v) => v.name);
   const tokens = scan(template, spec.format === "html");
   for (const token of tokens) {
     if (token.kind !== "var" || names.includes(token.name)) continue;
     return names.length === 0
-      ? `This text takes no variables, so {${token.name}} would show as it is.`
-      : `There's no {${token.name}} here. You can use ${names.map((n) => `{${n}}`).join(", ")}.`;
+      ? say.noVariables(token.name)
+      : say.unknownVariable(token.name, names.map((n) => (lang === "fa" ? ltr(`{${n}}`) : `{${n}}`)).join(lang === "fa" ? "، " : ", "));
   }
 
   if (spec.format === "plain") {
-    if (spec.limit <= 64 && template.includes("\n")) return "Buttons fit on one line.";
+    if (spec.limit <= 64 && template.includes("\n")) return say.oneLine;
   } else {
     const open: string[] = [];
     for (const token of tokens) {
       if (token.kind !== "open" && token.kind !== "close") continue;
-      if (!allowed.has(token.name))
-        return `Telegram can't show <${token.name}>. Use <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote> or <tg-spoiler>.`;
+      if (!allowed.has(token.name)) return say.tag(token.name);
       if (token.kind === "close") {
-        if (open.length === 0) return `</${token.name}> closes something that was never opened.`;
-        if (open[open.length - 1] !== token.name) return `Close <${open[open.length - 1]}> before </${token.name}>.`;
+        if (open.length === 0) return say.strayClose(token.name);
+        if (open[open.length - 1] !== token.name) return say.closeFirst(open[open.length - 1], token.name);
         open.pop();
         continue;
       }
       const attr = token.attr;
       if (token.name === "a") {
         const href = hrefOf(attr);
-        if (href === null) return 'Links need an address: <a href="https://…">text</a>.';
-        if (!/^(https?|tg):\/\//i.test(fill(href, samples))) return "Link addresses start with https://, http:// or tg://.";
+        if (href === null) return say.linkAddress;
+        if (!/^(https?|tg):\/\//i.test(fill(href, samples))) return say.linkScheme;
       } else if (token.name === "span") {
-        if (!/^\s*class\s*=\s*(["'])tg-spoiler\1\s*$/i.test(attr)) return 'Telegram only takes <span class="tg-spoiler">.';
+        if (!/^\s*class\s*=\s*(["'])tg-spoiler\1\s*$/i.test(attr)) return say.spoiler;
       } else if (token.name === "blockquote") {
-        if (attr && attr.toLowerCase() !== "expandable") return "<blockquote> takes nothing but “expandable”.";
+        if (attr && attr.toLowerCase() !== "expandable") return say.blockquote;
       } else if (token.name === "code") {
-        if (attr && !/^\s*class\s*=\s*(["'])language-[A-Za-z0-9_+#-]{1,24}\1\s*$/i.test(attr)) return "<code> takes nothing but a language class.";
+        if (attr && !/^\s*class\s*=\s*(["'])language-[A-Za-z0-9_+#-]{1,24}\1\s*$/i.test(attr)) return say.codeClass;
       } else if (attr) {
-        return `<${token.name}> doesn't take anything after its name.`;
+        return say.noAttributes(token.name);
       }
       open.push(token.name);
     }
-    if (open.length > 0) return `<${open[open.length - 1]}> is never closed. Add </${open[open.length - 1]}>.`;
+    if (open.length > 0) return say.unclosed(open[open.length - 1]);
   }
 
-  if (visibleLength(spec.format, template, samples) > spec.limit) return `Too long: Telegram takes up to ${spec.limit} characters here.`;
+  if (visibleLength(spec.format, template, samples) > spec.limit) return say.tooLong(spec.limit);
   return null;
 }
 

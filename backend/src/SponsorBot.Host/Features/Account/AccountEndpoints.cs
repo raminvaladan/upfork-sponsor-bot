@@ -57,7 +57,8 @@ public static class AccountEndpoints
             var now = clock.GetUtcNow();
             var ended = await db.PanelSessions.Where(s => s.Id == id && s.UserId == http.User.UserId() && s.RevokedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
-            if (ended == 0) return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That session has ended already.");
+            if (ended == 0) return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That session has ended already.",
+                "این نشست قبلاً تمام شده است."));
             Audit.Add(db, http, clock, "account.session-ended", target: id.ToString());
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -86,7 +87,8 @@ public static class AccountEndpoints
         {
             if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
             if (user.TotpEnabledAt is not null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", "Two-step sign-in is already on.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", Words.T("Two-step sign-in is already on.",
+                    "ورود دومرحله‌ای از قبل روشن است."));
             var key = Totp.NewKey();
             user.TotpSecret = twoStep.Protect(key);
             user.TotpLastStep = null;
@@ -100,14 +102,17 @@ public static class AccountEndpoints
         {
             var user = await db.PanelUsers.SingleAsync(u => u.Id == http.User.UserId(), ct);
             if (user.TotpEnabledAt is not null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", "Two-step sign-in is already on.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_on", Words.T("Two-step sign-in is already on.",
+                    "ورود دومرحله‌ای از قبل روشن است."));
             if (user.TotpSecret is null || twoStep.Unprotect(user.TotpSecret) is not { } key)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "no_key", "Start again: enter your password for a new key.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "no_key", Words.T("Start again: enter your password for a new key.",
+                    "از اول شروع کنید: برای کلید تازه رمز عبورتان را وارد کنید."));
             var now = clock.GetUtcNow();
             if (Totp.Match(key, request.Code, now, null) is not { } step)
                 return ApiResults.Invalid(new Dictionary<string, string>
                 {
-                    ["code"] = "That code isn't right. Enter the 6-digit code the app shows now for Sponsor Bot.",
+                    ["code"] = Words.T("That code isn't right. Enter the 6-digit code the app shows now for Sponsor Bot.",
+                        "این کد درست نیست. کد 6 رقمی‌ای را که برنامه همین الان برای Sponsor Bot نشان می‌دهد وارد کنید."),
                 });
 
             user.TotpEnabledAt = now;
@@ -125,7 +130,8 @@ public static class AccountEndpoints
         {
             if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
             if (user.TotpEnabledAt is null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", "Two-step sign-in is already off.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", Words.T("Two-step sign-in is already off.",
+                    "ورود دومرحله‌ای از قبل خاموش است."));
             if (await twoStep.TooManyFailuresAsync(user.Id, ct))
                 return ApiResults.Error(StatusCodes.Status429TooManyRequests, "too_many_codes", TwoStep.TooManyMessage);
             var result = await twoStep.UseAsync(user, request.Code, ct);
@@ -146,7 +152,8 @@ public static class AccountEndpoints
         {
             if (await WithPasswordAsync(http, db, hasher, request.Password, ct) is not { } user) return WrongPassword();
             if (user.TotpEnabledAt is null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", "Turn on two-step sign-in first.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "already_off", Words.T("Turn on two-step sign-in first.",
+                    "اول ورود دومرحله‌ای را روشن کنید."));
             await db.RecoveryCodes.Where(r => r.UserId == user.Id).ExecuteDeleteAsync(ct);
             var codes = twoStep.AddRecoveryCodes(user.Id);
             Audit.Add(db, http, clock, "account.recovery-codes");
@@ -167,18 +174,20 @@ public static class AccountEndpoints
     }
 
     private static IResult WrongPassword() =>
-        ApiResults.Invalid(new Dictionary<string, string> { ["password"] = "That isn't your password." });
+        ApiResults.Invalid(new Dictionary<string, string> { ["password"] = Words.T("That isn't your password.",
+            "این رمز عبور شما نیست.") });
 
     private static async Task<IResult> UpdateProfileAsync(ProfileRequest request, HttpContext http,
         SponsorBotDbContext db, IPasswordHasher<PanelUser> hasher, TimeProvider clock)
     {
         var ct = http.RequestAborted;
         var user = await db.PanelUsers.SingleOrDefaultAsync(u => u.Id == http.User.UserId(), ct);
-        if (user is null) return ApiResults.Error(StatusCodes.Status401Unauthorized, "unauthenticated", "Sign in to continue.");
+        if (user is null) return ApiResults.Error(StatusCodes.Status401Unauthorized, "unauthenticated", Words.T("Sign in to continue.",
+            "برای ادامه وارد شوید."));
 
         var errors = new FieldErrors()
-            .Check("name", string.IsNullOrWhiteSpace(request.Name) ? "Enter your name." :
-                request.Name.Trim().Length > 80 ? "Keep it under 80 characters." : null)
+            .Check("name", string.IsNullOrWhiteSpace(request.Name) ? Words.T("Enter your name.", "نامتان را وارد کنید.") :
+                request.Name.Trim().Length > 80 ? Words.T("Keep it under 80 characters.", "کمتر از 80 کاراکتر باشد.") : null)
             .Check("email", EmailRules.Check(request.Email));
         if (errors.Any) return errors.ToResult();
 
@@ -192,13 +201,14 @@ public static class AccountEndpoints
                 PasswordVerificationResult.Failed)
                 return ApiResults.Invalid(new Dictionary<string, string>
                 {
-                    ["currentPassword"] = "Enter your current password to change your e-mail.",
+                    ["currentPassword"] = Words.T("Enter your current password to change your e-mail.",
+                        "برای تغییر ایمیل، رمز عبور فعلی‌تان را وارد کنید."),
                 });
 
             if (await db.PanelUsers.AnyAsync(u => u.NormalizedEmail == normalized && u.Id != user.Id, ct))
                 return ApiResults.Invalid(new Dictionary<string, string>
                 {
-                    ["email"] = "Another account already uses this address.",
+                    ["email"] = Words.T("Another account already uses this address.", "حساب دیگری از این آدرس استفاده می‌کند."),
                 });
         }
 
@@ -217,19 +227,21 @@ public static class AccountEndpoints
     {
         var ct = http.RequestAborted;
         var user = await db.PanelUsers.SingleOrDefaultAsync(u => u.Id == http.User.UserId(), ct);
-        if (user is null) return ApiResults.Error(StatusCodes.Status401Unauthorized, "unauthenticated", "Sign in to continue.");
+        if (user is null) return ApiResults.Error(StatusCodes.Status401Unauthorized, "unauthenticated", Words.T("Sign in to continue.",
+            "برای ادامه وارد شوید."));
 
         if (string.IsNullOrEmpty(request.CurrentPassword) ||
             hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword) ==
             PasswordVerificationResult.Failed)
             return ApiResults.Invalid(new Dictionary<string, string>
             {
-                ["currentPassword"] = "That isn't your current password.",
+                ["currentPassword"] = Words.T("That isn't your current password.", "این رمز عبور فعلی شما نیست."),
             });
 
         var problem = PasswordRules.Check(request.NewPassword, user.Email);
         if (problem is null && request.NewPassword == request.CurrentPassword)
-            problem = "Choose a password you haven't been using.";
+            problem = Words.T("Choose a password you haven't been using.",
+                "رمز عبوری انتخاب کنید که تا حالا از آن استفاده نکرده‌اید.");
         if (problem is not null)
             return ApiResults.Invalid(new Dictionary<string, string> { ["newPassword"] = problem });
 

@@ -31,9 +31,10 @@ public static class SetupEndpoints
     {
         var errors = new FieldErrors()
             .Check("workspaceName", WorkspaceSettings.CheckName(request.WorkspaceName))
-            .Check("timeZone", TimeZones.IsValid(request.TimeZone) ? null : "Pick a time zone from the list.")
-            .Check("name", string.IsNullOrWhiteSpace(request.Name) ? "Enter your name." :
-                request.Name.Trim().Length > 80 ? "Keep it under 80 characters." : null)
+            .Check("timeZone", TimeZones.IsValid(request.TimeZone) ? null : Words.T("Pick a time zone from the list.",
+                "یک منطقهٔ زمانی از فهرست انتخاب کنید."))
+            .Check("name", string.IsNullOrWhiteSpace(request.Name) ? Words.T("Enter your name.", "نامتان را وارد کنید.") :
+                request.Name.Trim().Length > 80 ? Words.T("Keep it under 80 characters.", "کمتر از 80 کاراکتر باشد.") : null)
             .Check("email", EmailRules.Check(request.Email))
             .Check("password", PasswordRules.Check(request.Password, request.Email));
         if (errors.Any) return errors.ToResult();
@@ -44,7 +45,8 @@ public static class SetupEndpoints
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SetupLockKey})", ct);
         if (await db.PanelUsers.AnyAsync(ct))
             return ApiResults.Error(StatusCodes.Status409Conflict, "already_set_up",
-                "This workspace is already set up. Sign in instead.");
+                Words.T("This workspace is already set up. Sign in instead.",
+                    "این فضای کاری قبلاً راه‌اندازی شده است. به جای آن وارد شوید."));
 
         var now = clock.GetUtcNow();
         var owner = new PanelUser

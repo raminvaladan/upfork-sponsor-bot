@@ -60,15 +60,17 @@ public static class ContentRules
     }
 
     public static string? CheckTitle(string? title) =>
-        string.IsNullOrWhiteSpace(title) ? "Give it a title." :
-        title.Trim().Length > MaxTitleLength ? $"Keep it under {MaxTitleLength} characters." : null;
+        string.IsNullOrWhiteSpace(title) ? Words.T("Give it a title.", "عنوانی بگذارید.") :
+        title.Trim().Length > MaxTitleLength ? Words.T($"Keep it under {MaxTitleLength} characters.",
+            $"کمتر از {MaxTitleLength} کاراکتر باشد.") : null;
 
     public static string? CheckViewSeconds(ViewMode mode, int? seconds) => mode switch
     {
         ViewMode.Stays => null,
-        _ when seconds is null => "Choose how long it stays.",
-        _ when seconds < MinViewSeconds => "At least a minute.",
-        _ when seconds > MaxViewSeconds => "At most 47 hours: Telegram lets a bot delete messages for 48.",
+        _ when seconds is null => Words.T("Choose how long it stays.", "انتخاب کنید چقدر بماند."),
+        _ when seconds < MinViewSeconds => Words.T("At least a minute.", "دست‌کم یک دقیقه."),
+        _ when seconds > MaxViewSeconds => Words.T("At most 47 hours: Telegram lets a bot delete messages for 48.",
+            "حداکثر 47 ساعت: تلگرام به ربات اجازه می‌دهد پیام‌ها را تا 48 ساعت پاک کند."),
         _ => null,
     };
 
@@ -89,16 +91,21 @@ public static class ContentRules
     public static string KindOf(IReadOnlyList<ContentItem> items) =>
         items.Select(i => i.Kind).Distinct().Count() == 1 ? items[0].Kind : "mixed";
 
-    /// <summary>"45 seconds", "30 minutes", "1 hour 30 minutes", "2 days 3 hours".</summary>
-    public static string Describe(int seconds)
+    /// <summary>
+    /// "45 seconds", "30 minutes", "1 hour 30 minutes", "2 days 3 hours"; in Persian "30 دقیقه", "1 ساعت و 30 دقیقه"
+    /// (no plural after a number).
+    /// </summary>
+    public static string Describe(int seconds, Lang lang = Lang.En)
     {
-        if (seconds < 60) return Plural(seconds, "second");
+        var fa = lang == Lang.Fa;
+        string Part(int n, string unit, string persian) => fa ? $"{n} {persian}" : Plural(n, unit);
+        if (seconds < 60) return Part(seconds, "second", "ثانیه");
         var span = TimeSpan.FromSeconds(seconds);
         var parts = new List<string>();
-        if (span.Days > 0) parts.Add(Plural(span.Days, "day"));
-        if (span.Hours > 0) parts.Add(Plural(span.Hours, "hour"));
-        if (span.Minutes > 0 && span.Days == 0) parts.Add(Plural(span.Minutes, "minute"));
-        return string.Join(" ", parts.Take(2));
+        if (span.Days > 0) parts.Add(Part(span.Days, "day", "روز"));
+        if (span.Hours > 0) parts.Add(Part(span.Hours, "hour", "ساعت"));
+        if (span.Minutes > 0 && span.Days == 0) parts.Add(Part(span.Minutes, "minute", "دقیقه"));
+        return string.Join(fa ? " و " : " ", parts.Take(2));
     }
 
     private static string Plural(int n, string unit) => n == 1 ? $"1 {unit}" : $"{n} {unit}s";

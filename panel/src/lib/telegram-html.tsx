@@ -1,12 +1,12 @@
 import * as React from "react";
-import { digits, ltr, pageLang, type Copy } from "./i18n";
+import { digits, ltr, pageLang, type Copy, type Lang } from "./i18n";
 
 /**
  * The bot texts' format in the browser: Telegram's HTML subset with {variables}, rendered for previews and checked
  * with the same rules as the server (backend/src/SponsorBot.Core/Bots/MessageTexts.cs), so mistakes show while typing.
  */
 
-/** Stand-ins for variables in previews, the same the server checks lengths with. */
+/** Stand-ins for variables in previews, the same the server checks lengths with (an English bot's). */
 export const samples: Record<string, string> = {
   first_name: "Sara",
   last_name: "Ahmadi",
@@ -52,6 +52,71 @@ export const samples: Record<string, string> = {
   sent: "18,412",
   time: "Wed, Oct 14 · 10:00",
 };
+
+/** A Persian bot's stand-ins (MessageTexts.Fa.cs): Persian names, dates and durations, Western digits. */
+export const samplesFa: Record<string, string> = {
+  ...samples,
+  first_name: "سارا",
+  last_name: "احمدی",
+  title: "میان‌ستاره‌ای (2014)",
+  channel: "باشگاه سینما",
+  missing: "باشگاه سینما، دانستنی‌های فیلم",
+  duration: "30 دقیقه",
+  card: "پست کانال سینما، 24 ساعت",
+  terms: "• پست در @cinema_club\n• 24 ساعت می‌ماند، بعد پاک می‌شود\n• 6 ساعت سنجاق می‌شود",
+  description: "تبلیغ شما یک روز کامل جلوی چشم 52,000 علاقه‌مند به فیلم.",
+  media: "عکس یا ویدیو",
+  question: "این تبلیغ برای کدام محصول است؟",
+  picked: "• چهارشنبه 14 اکتبر · 10:00\n• پنجشنبه 15 اکتبر · 21:00",
+  slots: "• چهارشنبه 14 اکتبر · 10:00\n• پنجشنبه 15 اکتبر · 21:00\n• جمعه 16 اکتبر · 14:00",
+  reason: "این تاریخ‌ها برای معرفی محصول خودمان گرفته شده است. هر هفته‌ای در نوامبر مشکلی ندارد.",
+  orders: "#1042 · پست کانال سینما، 24 ساعت\n⏳ در حال بررسی",
+  problem: "ربات @night_owl_bot هنوز آنجا ادمین نیست.",
+  network: "ترون (TRC-20)",
+  deadline: "چهارشنبه 14 اکتبر · 10:15",
+  left: "15 دقیقه",
+  note: "در تراکنش 9f2c…41ab برگردانده شد.",
+  time: "چهارشنبه 14 اکتبر · 10:00",
+};
+
+/** The stand-ins of a bot's language. */
+export function samplesFor(botLang: Lang) {
+  return botLang === "fa" ? samplesFa : samples;
+}
+
+/*
+ * Right to left, as the server writes a Persian bot's messages (MessageTexts.Fa.cs), so the preview lines up the way
+ * Telegram will: a left-to-right mark before a @username or /command after Persian words, and around a value that
+ * starts in Latin letters ("Interstellar (2014)") so its signs stay with it.
+ */
+const LRM = String.fromCharCode(0x200e);
+const MENTION = new RegExp(`(?<![A-Za-z0-9_/:.@<${LRM}])([@/])(?=[A-Za-z0-9_])`, "g");
+
+export function settleText(text: string) {
+  return text.replace(MENTION, `${LRM}$1`);
+}
+
+export function settleValue(value: string) {
+  if (!value) return value;
+  const settled = settleText(value);
+  const first = /\p{L}/u.exec(settled)?.[0];
+  if (!first || !/[A-Za-zÀ-ɏ]/.test(first)) return settled;
+  const alnum = /[\p{L}\p{N}]/u;
+  return (alnum.test(settled[0]) || settled[0] === LRM ? "" : LRM) + settled + (alnum.test(settled[settled.length - 1]) ? "" : LRM);
+}
+
+/** Text tokens and values, settled for a Persian bot; as they are for an English one. */
+function settled(tokens: Token[], values: Record<string, string>, botLang: Lang) {
+  if (botLang !== "fa") return { tokens, values };
+  return {
+    tokens: tokens.map((token, i) =>
+      token.kind !== "text" ? token
+        : tokens[i + 1]?.kind === "var" ? { ...token, value: settleText(`${token.value}x`).slice(0, -1) }
+        : { ...token, value: settleText(token.value) },
+    ),
+    values: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, settleValue(value)])),
+  };
+}
 
 const allowed = new Set(["b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "a", "code", "pre", "blockquote", "tg-spoiler", "span"]);
 
@@ -176,6 +241,7 @@ const PROBLEMS: Copy<{
 export function checkTemplate(
   spec: { format: "html" | "plain"; limit: number; variables: { name: string }[] },
   template: string,
+  botLang: Lang = "en",
 ): string | null {
   const lang = pageLang();
   const say = PROBLEMS[lang];
@@ -221,7 +287,7 @@ export function checkTemplate(
     if (open.length > 0) return say.unclosed(open[open.length - 1]);
   }
 
-  if (visibleLength(spec.format, template, samples) > spec.limit) return say.tooLong(spec.limit);
+  if (visibleLength(spec.format, template, samplesFor(botLang)) > spec.limit) return say.tooLong(spec.limit);
   return null;
 }
 
@@ -235,9 +301,10 @@ export function visibleLength(format: "html" | "plain", template: string, values
   }, 0);
 }
 
-/** A plain text (a button, a pop-up) with its variables filled in. */
-export function renderPlain(template: string, values: Record<string, string> = samples) {
-  return fill(template, values);
+/** A plain text (a button, a pop-up) with its variables filled in, as a bot in that language sends it. */
+export function renderPlain(template: string, values: Record<string, string> = samples, botLang: Lang = "en") {
+  const { tokens, values: filled } = settled(scan(template, false), values, botLang);
+  return tokens.map((t) => (t.kind === "var" ? (filled[t.name] ?? t.raw) : t.kind === "text" ? t.value : t.raw)).join("");
 }
 
 interface Node {
@@ -246,11 +313,15 @@ interface Node {
   children: (Node | string)[];
 }
 
-/** A message in Telegram's HTML as React elements, the way Telegram shows it. Broken markup is shown as text. */
-export function TelegramText({ template, values = samples }: { template: string; values?: Record<string, string> }) {
+/**
+ * A message in Telegram's HTML as React elements, the way Telegram shows it. Broken markup is shown as text. A
+ * Persian bot's message gets the same direction marks the server gives it.
+ */
+export function TelegramText({ template, values: given = samples, botLang = "en" }: { template: string; values?: Record<string, string>; botLang?: Lang }) {
   const root: Node = { tag: null, attr: "", children: [] };
   const stack: Node[] = [root];
-  for (const token of scan(template, true)) {
+  const { tokens, values } = settled(scan(template, true), given, botLang);
+  for (const token of tokens) {
     const top = stack[stack.length - 1];
     if (token.kind === "text") top.children.push(decode(token.value));
     else if (token.kind === "var") top.children.push(values[token.name] ?? token.raw);

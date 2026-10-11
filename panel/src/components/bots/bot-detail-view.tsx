@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { toast } from "sonner";
 import { useLang } from "@/components/i18n/lang-provider";
@@ -35,11 +36,13 @@ import { PasswordInput } from "@/components/ui/input";
 import { Corners } from "@/components/ui/marks";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Reveal } from "@/components/ui/reveal";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
+  botLangName,
   modeLabel,
   statusLabel,
   statusTones,
@@ -53,7 +56,7 @@ import {
 } from "@/lib/bots";
 import { copyText } from "@/lib/clipboard";
 import { count, relativeTime, shortDate } from "@/lib/format";
-import { digits, ltr, type Copy as Words } from "@/lib/i18n";
+import { digits, LANGS, ltr, type Copy as Words, type Lang } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { listExportUrl } from "@/lib/statistics";
 import { cn } from "@/lib/utils";
@@ -146,6 +149,9 @@ const COPY: Words<{
   rereadDone: string;
   switchTo: (mode: string) => string;
   switched: (mode: string) => string;
+  speaks: string;
+  speaksNow: (username: string, language: string) => string;
+  speaksNowText: string;
   refused: string;
   refusedText: string;
   pausedTitle: string;
@@ -232,6 +238,9 @@ const COPY: Words<{
     rereadDone: "Name and photo read again from Telegram",
     switchTo: (mode) => `Switch to ${mode.toLowerCase()}`,
     switched: (mode) => `Switched to ${mode.toLowerCase()}`,
+    speaks: "Language",
+    speaksNow: (username, language) => `@${username} speaks ${language} now`,
+    speaksNowText: "Its default texts, dates and menu follow. Texts you rewrote stay as they are.",
     refused: "Telegram refused this bot's token",
     refusedText: "It was probably revoked in @BotFather. Nothing is received or sent until the new token is in.",
     pausedTitle: "Paused",
@@ -331,6 +340,9 @@ const COPY: Words<{
     rereadDone: "نام و عکس دوباره از تلگرام خوانده شد",
     switchTo: (mode) => `رفتن به ${mode}`,
     switched: (mode) => `به ${mode} رفت`,
+    speaks: "زبان ربات",
+    speaksNow: (username, language) => `${ltr(`@${username}`)} حالا ${language} حرف می‌زند`,
+    speaksNowText: "متن‌های پیش‌فرض، تاریخ‌ها و منوی آن هم عوض شد. متن‌هایی که خودتان نوشته‌اید همان‌طور ماندند.",
     refused: "تلگرام توکن این ربات را رد کرد",
     refusedText: `احتمالاً در ${ltr("@BotFather")} باطل شده است. تا توکن تازه وارد نشود، چیزی دریافت یا ارسال نمی‌شود.`,
     pausedTitle: "متوقف",
@@ -388,12 +400,22 @@ function Callout({ tone, icon, title, children, action }: { tone: "amber" | "ros
   );
 }
 
-function ConnectionCell({ detail }: { detail: BotDetail }) {
+function ConnectionCell({ detail, canManage }: { detail: BotDetail; canManage: boolean }) {
   const bot = detail.bot;
   const health = useBotHealth(bot.id, bot.status !== "paused");
   const report = health.data;
   const lang = useLang();
   const t = COPY[lang];
+  const client = useQueryClient();
+  const speak = useBotAction<BotSummary, Lang>((language) => api<BotSummary>(`/bots/${bot.id}/language`, { method: "PUT", body: { language } }));
+  const changeLanguage = (language: Lang) =>
+    speak.mutate(language, {
+      onSuccess: (summary) => {
+        client.invalidateQueries({ queryKey: ["bots", bot.id, "texts"] });
+        toast.success(t.speaksNow(summary.username, botLangName(summary.language, lang)), { description: t.speaksNowText });
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
 
   return (
     <Cell
@@ -412,6 +434,19 @@ function ConnectionCell({ detail }: { detail: BotDetail }) {
             {bot.mode === "webhook" ? <Webhook className="size-3.5" /> : <Radio className="size-3.5" />}
             {modeLabel(bot.mode, lang)}
           </span>
+        </Row>
+        <Row label={t.speaks}>
+          {canManage ? (
+            <Segmented<Lang>
+              label={t.speaks}
+              size="sm"
+              value={speak.isPending && speak.variables ? speak.variables : bot.language}
+              onChange={(language) => language !== bot.language && changeLanguage(language)}
+              options={LANGS.map((value) => ({ value, label: <span lang={value}>{botLangName(value, value)}</span> }))}
+            />
+          ) : (
+            botLangName(bot.language, lang)
+          )}
         </Row>
         {detail.webhookUrl && (
           <Row label={t.webhook}>
@@ -937,7 +972,7 @@ export function BotDetailView({ id }: { id: string }) {
           <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <PeopleCell detail={detail} canManage={canManage} />
             <div className="grid content-start divide-y divide-border bg-background">
-              <ConnectionCell detail={detail} />
+              <ConnectionCell detail={detail} canManage={canManage} />
               <UploadersCell botId={bot.id} botUsername={bot.username} canManage={canUpload} />
               <QueueCell detail={detail} canManage={canManage} />
               <GateCell bot={bot} />

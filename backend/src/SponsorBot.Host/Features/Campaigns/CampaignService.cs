@@ -36,10 +36,13 @@ public sealed class CampaignService(SponsorBotDbContext db, ChannelService chann
             .Check("endsAt", CampaignRules.CheckDates(startsAt, endsAt, target))
             .Check("price", CampaignRules.CheckPrice(input.ClearPrice ? null : input.Price ?? existing?.Price,
                 input.Currency ?? existing?.Currency))
-            .Check("endsAt", existing is null && endsAt is { } end && end <= now ? "That's already over." : null);
-        if (existing is null && (input.Bots is null || input.Bots.Length == 0)) errors.Check("bots", "Choose at least one bot.");
+            .Check("endsAt", existing is null && endsAt is { } end && end <= now ? Words.T("That's already over.",
+                "این زمان گذشته است.") : null);
+        if (existing is null && (input.Bots is null || input.Bots.Length == 0)) errors.Check("bots", Words.T("Choose at least one bot.",
+            "دست‌کم یک ربات انتخاب کنید."));
         if (Categories(input.Categories).Length > CampaignRules.MaxCategories)
-            errors.Check("categories", $"At most {CampaignRules.MaxCategories} categories.");
+            errors.Check("categories", Words.T($"At most {CampaignRules.MaxCategories} categories.",
+                $"حداکثر {CampaignRules.MaxCategories} دسته."));
         return errors;
     }
 
@@ -64,7 +67,8 @@ public sealed class CampaignService(SponsorBotDbContext db, ChannelService chann
         var busy = await db.Campaigns.Where(c => taken.Contains(c.Id) && c.Status != CampaignStatus.Finished)
             .Select(c => c.Name).FirstOrDefaultAsync(ct);
         if (busy is not null)
-            throw new BotProblem(409, "busy", $"This channel already has an open campaign, “{busy}”. End it first, or wait for it.", "query");
+            throw new BotProblem(409, "busy", Words.T($"This channel already has an open campaign, “{busy}”. End it first, or wait for it.",
+                $"این کانال از قبل یک کمپین باز دارد، «{busy}». اول آن را تمام کنید، یا منتظرش بمانید."), "query");
 
         var now = clock.GetUtcNow();
         var campaign = new Campaign
@@ -140,7 +144,8 @@ public sealed class CampaignService(SponsorBotDbContext db, ChannelService chann
     public async Task PauseAsync(Campaign campaign, CancellationToken ct)
     {
         if (campaign.Status is not (CampaignStatus.Running or CampaignStatus.Paused))
-            throw new BotProblem(400, "invalid", "Only a campaign that has started can be paused.");
+            throw new BotProblem(400, "invalid", Words.T("Only a campaign that has started can be paused.",
+                "فقط کمپینی که شروع شده می‌تواند متوقف شود."));
         campaign.Status = CampaignStatus.Paused;
         campaign.PausedFor = PauseReason.Owner;
         campaign.UpdatedAt = clock.GetUtcNow();
@@ -154,8 +159,9 @@ public sealed class CampaignService(SponsorBotDbContext db, ChannelService chann
         var broken = rows.FirstOrDefault(r => r.Health != ChannelHealth.Ready);
         if (rows.Count == 0 || broken is not null)
             throw new BotProblem(400, "invalid", broken is null
-                ? "None of its bots has the channel any more."
-                : $"@{await BotNameAsync(broken.BotId, ct)} still can't check members of {broken.Title}. Make it an admin there first.");
+                ? Words.T("None of its bots has the channel any more.", "هیچ‌کدام از ربات‌هایش دیگر این کانال را ندارند.")
+                : Words.T($"@{await BotNameAsync(broken.BotId, ct)} still can't check members of {broken.Title}. Make it an admin there first.",
+                    $"ربات @{await BotNameAsync(broken.BotId, ct)} هنوز نمی‌تواند اعضای {broken.Title} را بررسی کند. اول آن را آنجا ادمین کنید."));
         campaign.Status = CampaignStatus.Running;
         campaign.PausedFor = null;
         campaign.UpdatedAt = clock.GetUtcNow();

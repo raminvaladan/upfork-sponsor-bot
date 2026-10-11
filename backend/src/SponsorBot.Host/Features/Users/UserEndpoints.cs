@@ -65,7 +65,8 @@ public static class UserEndpoints
         {
             var reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
             if (reason is { Length: > 300 })
-                return ApiResults.Invalid(new Dictionary<string, string> { ["reason"] = "Keep the reason under 300 characters." });
+                return ApiResults.Invalid(new Dictionary<string, string> { ["reason"] = Words.T("Keep the reason under 300 characters.",
+                    "دلیل کمتر از 300 کاراکتر باشد.") });
             if (!await db.BotUsers.AnyAsync(u => u.BotId == botId && u.UserId == userId, ct)) return NotFound();
             var now = clock.GetUtcNow();
             var by = http.User.UserId();
@@ -97,9 +98,11 @@ public static class UserEndpoints
             if (MessageTexts.Check(MessageSpec, input.Text) is { } problem)
                 return ApiResults.Invalid(new Dictionary<string, string> { ["text"] = problem });
             if (user.BlockedAt is not null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "blocked", $"{user.FirstName} blocked the bot, so nothing can reach them.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "blocked", Words.T($"{user.FirstName} blocked the bot, so nothing can reach them.",
+                    $"{user.FirstName} ربات را مسدود کرده، پس هیچ پیامی به او نمی‌رسد."));
             if (await db.Bots.AsNoTracking().Where(b => b.Id == botId).Select(b => b.Status).SingleAsync(ct) != BotStatus.Active)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "bot_paused", "The bot isn't running, so it can't send anything.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "bot_paused", Words.T("The bot isn't running, so it can't send anything.",
+                    "ربات اجرا نمی‌شود، پس نمی‌تواند چیزی بفرستد."));
             var html = MessageTexts.Render(MessageSpec, input.Text!, new Dictionary<string, string?> { ["first_name"] = user.FirstName });
             outbox.SendHtml(botId, userId, html, OutboxPriority.Shop, "owner-message");
             Audit.Add(db, http, clock, "user.message", target: userId.ToString(), data: new { botId, length = html.Length });
@@ -110,7 +113,8 @@ public static class UserEndpoints
     }
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That person isn't among this bot's users.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That person isn't among this bot's users.",
+            "این شخص جزو کاربران این ربات نیست."));
 
     /// <summary>The tag of the link that first brought someone ("post1" from "Ab3dEf7h-post1"), if it was a tagged content link.</summary>
     public static string? SourceOf(string? firstSource) =>
@@ -187,7 +191,8 @@ public static class UserEndpoints
         var taken = await (from d in deliveries.OrderByDescending(d => d.CreatedAt).Take(50)
                            join c in db.Contents.AsNoTracking() on d.ContentId equals c.Id into found
                            from c in found.DefaultIfEmpty()
-                           select new TakenRow(d.ContentId, c != null ? c.Title : "Removed content", c != null ? c.Code : null,
+                           select new TakenRow(d.ContentId, c != null ? c.Title : Words.T("Removed content",
+                               "محتوای حذف‌شده"), c != null ? c.Code : null,
                                d.Source, d.CreatedAt, c == null)).ToListAsync(ct);
         var joins = db.ChannelJoins.AsNoTracking().Where(j => j.BotId == botId && j.UserId == userId);
         var channels = await (from j in joins.OrderByDescending(j => j.At).Take(50)

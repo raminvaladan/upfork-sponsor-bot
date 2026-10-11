@@ -13,7 +13,10 @@ public enum TextFormat
     Plain,
 }
 
-/// <summary>One text a bot sends that the owner may rewrite, in any language.</summary>
+/// <summary>
+/// One text a bot sends that the owner may rewrite, in any language. <see cref="Default"/> is the English one; a Persian
+/// bot starts from <see cref="MessageTexts.PersianDefaults"/>.
+/// </summary>
 public sealed record TextSpec(string Key, string Name, string Hint, TextFormat Format, int Limit, string Default,
     IReadOnlyList<string> Variables);
 
@@ -376,55 +379,74 @@ public static partial class MessageTexts
 
     public static TextSpec Spec(string key) => Find(key) ?? throw new ArgumentException($"No text called {key}.", nameof(key));
 
-    /// <summary>What's wrong with a template, in the owner's words, or null when Telegram will take it.</summary>
-    public static string? Check(TextSpec spec, string? template)
+    /// <summary>
+    /// What's wrong with a template, in the panel's words, or null when Telegram will take it. The length is checked
+    /// with the stand-ins of the bot's language.
+    /// </summary>
+    public static string? Check(TextSpec spec, string? template, Lang lang = Lang.En)
     {
-        if (string.IsNullOrWhiteSpace(template)) return "Write something, or reset it to the default.";
-        if (template.Length > 8000) return "That's far too long.";
+        if (string.IsNullOrWhiteSpace(template)) return Words.T("Write something, or reset it to the default.",
+            "چیزی بنویسید، یا آن را به متن پیش‌فرض برگردانید.");
+        if (template.Length > 8000) return Words.T("That's far too long.", "این خیلی بلند است.");
 
         var tokens = Scan(template, spec.Format == TextFormat.Html);
         foreach (var name in tokens.Where(t => t.Kind == Kind.Var).Select(t => t.Value).Distinct())
         {
             if (spec.Variables.Contains(name)) continue;
             return spec.Variables.Count == 0
-                ? $"This text takes no variables, so {{{name}}} would show as it is."
-                : $"There's no {{{name}}} here. You can use {string.Join(", ", spec.Variables.Select(v => $"{{{v}}}"))}.";
+                ? Words.T($"This text takes no variables, so {{{name}}} would show as it is.",
+                    $"این متن متغیری نمی‌پذیرد، پس {{{name}}} همان‌طور که هست نمایش داده می‌شود.")
+                : Words.T($"There's no {{{name}}} here. You can use {string.Join(", ", spec.Variables.Select(v => $"{{{v}}}"))}.",
+                    $"{{{name}}} اینجا وجود ندارد. می‌توانید از {string.Join("، ", spec.Variables.Select(v => $"{{{v}}}"))} استفاده کنید.");
         }
 
         if (spec.Format == TextFormat.Plain)
         {
-            if (spec.Limit <= 64 && template.Contains('\n')) return "Buttons fit on one line.";
+            if (spec.Limit <= 64 && template.Contains('\n')) return Words.T("Buttons fit on one line.",
+                "دکمه‌ها در یک خط جا می‌شوند.");
         }
         else if (CheckTags(tokens) is { } tagError)
         {
             return tagError;
         }
 
-        var length = VisibleLength(spec, Render(spec, template, Samples));
-        if (length > spec.Limit) return $"Too long: Telegram takes up to {spec.Limit} characters here.";
+        var length = VisibleLength(spec, Render(spec, template, SamplesIn(lang), lang));
+        if (length > spec.Limit)
+            return Words.T($"Too long: Telegram takes up to {spec.Limit} characters here.",
+                $"خیلی طولانی است: تلگرام اینجا حداکثر {spec.Limit} نویسه می‌پذیرد.");
         return null;
     }
 
     /// <summary>
     /// The text ready to send: variables filled in (escaped for HTML), and any stray &lt;, &gt; or &amp; escaped so a
-    /// typo can't make Telegram refuse the message.
+    /// typo can't make Telegram refuse the message. A Persian bot's text also gets the marks that keep left-to-right
+    /// bits in place (<see cref="SettleText"/>, <see cref="SettleValue"/>).
     /// </summary>
-    public static string Render(TextSpec spec, string template, IReadOnlyDictionary<string, string?> values)
+    public static string Render(TextSpec spec, string template, IReadOnlyDictionary<string, string?> values,
+        Lang lang = Lang.En)
     {
         var html = spec.Format == TextFormat.Html;
+        var rtl = lang == Lang.Fa;
         var output = new StringBuilder(template.Length + 32);
-        foreach (var token in Scan(template, html))
+        var tokens = Scan(template, html);
+        for (var i = 0; i < tokens.Count; i++)
         {
+            var token = tokens[i];
             switch (token.Kind)
             {
                 case Kind.Var when values.TryGetValue(token.Value, out var value):
+                    if (rtl) value = SettleValue(value);
                     output.Append(html ? Escape(value) : value ?? "");
                     break;
                 case Kind.Var:
                     output.Append('{').Append(token.Value).Append('}');
                     break;
                 case Kind.Text:
-                    output.Append(html ? EscapeStray(token.Value) : token.Value);
+                    // "@{bot}": the @ is the template's, the name the variable's.
+                    var text = !rtl ? token.Value
+                        : i + 1 < tokens.Count && tokens[i + 1].Kind == Kind.Var ? SettleText(token.Value + "x")[..^1]
+                        : SettleText(token.Value);
+                    output.Append(html ? EscapeStray(text) : text);
                     break;
                 case Kind.Open when Allowed.Contains(token.Value):
                     output.Append('<').Append(token.Value);
@@ -442,9 +464,9 @@ public static partial class MessageTexts
         return output.ToString();
     }
 
-    /// <summary>The template a bot uses: the owner's, else the default.</summary>
-    public static string TemplateFor(string key, IReadOnlyDictionary<string, string> custom) =>
-        custom.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : Spec(key).Default;
+    /// <summary>The template a bot uses: the owner's, else the default in the bot's language.</summary>
+    public static string TemplateFor(string key, IReadOnlyDictionary<string, string> custom, Lang lang = Lang.En) =>
+        custom.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : DefaultIn(Spec(key), lang);
 
     /// <summary>How many characters Telegram counts: tags don't, entities count as one.</summary>
     public static int VisibleLength(TextSpec spec, string rendered) =>
@@ -533,12 +555,17 @@ public static partial class MessageTexts
         {
             if (token.Kind is not (Kind.Open or Kind.Close)) continue;
             if (!Allowed.Contains(token.Value))
-                return $"Telegram can't show <{token.Value}>. Use <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote> or <tg-spoiler>.";
+                return Words.T($"Telegram can't show <{token.Value}>. Use <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote> or <tg-spoiler>.",
+                    $"تلگرام <{token.Value}> را نشان نمی‌دهد. از <b>, <i>, <u>, <s>, <a>, <code>, <pre>, <blockquote>, <tg-spoiler> استفاده کنید.");
 
             if (token.Kind == Kind.Close)
             {
-                if (open.Count == 0) return $"</{token.Value}> closes something that was never opened.";
-                if (open.Peek() != token.Value) return $"Close <{open.Peek()}> before </{token.Value}>.";
+                if (open.Count == 0)
+                    return Words.T($"</{token.Value}> closes something that was never opened.",
+                        $"</{token.Value}> چیزی را می‌بندد که هیچ‌وقت باز نشده است.");
+                if (open.Peek() != token.Value)
+                    return Words.T($"Close <{open.Peek()}> before </{token.Value}>.",
+                        $"<{open.Peek()}> را پیش از </{token.Value}> ببندید.");
                 open.Pop();
                 continue;
             }
@@ -546,21 +573,31 @@ public static partial class MessageTexts
             var attr = token.Attr ?? "";
             var error = token.Value switch
             {
-                "a" when !Href().IsMatch(attr) =>"Links need an address: <a href=\"https://…\">text</a>.",
-                "a" when !IsLinkTarget(Href().Match(attr).Groups["url"].Value) => "Link addresses start with https://, http:// or tg://.",
+                "a" when !Href().IsMatch(attr) => Words.T("Links need an address: <a href=\"https://…\">text</a>.",
+                    "لینک‌ها نشانی لازم دارند: <a href=\"https://…\">text</a>."),
+                "a" when !IsLinkTarget(Href().Match(attr).Groups["url"].Value) =>
+                    Words.T("Link addresses start with https://, http:// or tg://.",
+                        "نشانی لینک با https://، http:// یا tg:// شروع می‌شود."),
                 "a" => null,
-                "span" when !SpoilerClass().IsMatch(attr) => "Telegram only takes <span class=\"tg-spoiler\">.",
+                "span" when !SpoilerClass().IsMatch(attr) =>
+                    Words.T("Telegram only takes <span class=\"tg-spoiler\">.",
+                        "تلگرام فقط <span class=\"tg-spoiler\"> را می‌پذیرد."),
                 "blockquote" when attr.Length > 0 && !attr.Equals("expandable", StringComparison.OrdinalIgnoreCase) =>
-                    "<blockquote> takes nothing but “expandable”.",
-                "code" when attr.Length > 0 && !LanguageClass().IsMatch(attr) => "<code> takes nothing but a language class.",
+                    Words.T("<blockquote> takes nothing but “expandable”.", "<blockquote> جز «expandable» چیزی نمی‌پذیرد."),
+                "code" when attr.Length > 0 && !LanguageClass().IsMatch(attr) =>
+                    Words.T("<code> takes nothing but a language class.", "<code> جز کلاس زبان چیزی نمی‌پذیرد."),
                 "span" or "blockquote" or "code" => null,
-                _ when attr.Length > 0 => $"<{token.Value}> doesn't take anything after its name.",
+                _ when attr.Length > 0 => Words.T($"<{token.Value}> doesn't take anything after its name.",
+                    $"<{token.Value}> بعد از نامش چیزی نمی‌پذیرد."),
                 _ => null,
             };
             if (error is not null) return error;
             open.Push(token.Value);
         }
-        return open.Count > 0 ? $"<{open.Peek()}> is never closed. Add </{open.Peek()}>." : null;
+        return open.Count > 0
+            ? Words.T($"<{open.Peek()}> is never closed. Add </{open.Peek()}>.",
+                $"<{open.Peek()}> هیچ‌وقت بسته نشده است. </{open.Peek()}> را اضافه کنید.")
+            : null;
     }
 
     private static bool IsLinkTarget(string url)

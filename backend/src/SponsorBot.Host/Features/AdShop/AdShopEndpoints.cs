@@ -87,7 +87,7 @@ public static class AdShopEndpoints
                 .Check("maxSlotsPerOrder", AdShopRules.CheckMaxPerOrder(input.MaxSlotsPerOrder))
                 .Check("reviewHours", OrderRules.CheckReviewHours(input.ReviewHours ?? AdShopSettings.Default.ReviewHours));
             if (input.LeadHours is { } lead && input.HorizonDays is { } horizon && lead >= horizon * 24)
-                errors.Check("leadHours", "That's longer than the whole horizon.");
+                errors.Check("leadHours", Words.T("That's longer than the whole horizon.", "این از کل بازهٔ رزرو بیشتر است."));
             if (errors.Any) return errors.ToResult();
             var settings = new AdShopSettings(input.HorizonDays!.Value, input.LeadHours!.Value, input.MaxSlotsPerOrder,
                 input.ReviewHours ?? AdShopSettings.Default.ReviewHours);
@@ -235,8 +235,10 @@ public static class AdShopEndpoints
             TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var errors = new FieldErrors()
-                .Check("starts", input.Starts is null || input.Starts.Length == 0 ? "Pick at least one time." :
-                    input.Starts.Length > AdShopRules.MaxSlotsAtOnce ? $"At most {AdShopRules.MaxSlotsAtOnce} slots at once." : null)
+                .Check("starts", input.Starts is null || input.Starts.Length == 0 ? Words.T("Pick at least one time.",
+                    "دست‌کم یک زمان انتخاب کنید.") :
+                    input.Starts.Length > AdShopRules.MaxSlotsAtOnce ? Words.T($"At most {AdShopRules.MaxSlotsAtOnce} slots at once.",
+                        $"هر بار حداکثر {AdShopRules.MaxSlotsAtOnce} جایگاه.") : null)
                 .Check("capacity", AdShopRules.CheckCapacity(input.Capacity))
                 .Check("cards", await CheckCardsAsync(db, input.Cards, ct));
             if (errors.Any) return errors.ToResult();
@@ -278,7 +280,8 @@ public static class AdShopEndpoints
             HttpContext http, TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var errors = new FieldErrors()
-                .Check("cardId", input.CardId is null ? "Pick the rate card it's for." : null)
+                .Check("cardId", input.CardId is null ? Words.T("Pick the rate card it's for.",
+                    "تعرفه‌ای را که برایش است انتخاب کنید.") : null)
                 .Check("note", AdShopRules.CheckNote(input.Note));
             if (errors.Any) return errors.ToResult();
             if (!await db.AdSlots.AnyAsync(s => s.Id == id, ct)) return SlotNotFound();
@@ -294,9 +297,11 @@ public static class AdShopEndpoints
             TimeProvider clock, CancellationToken ct) => BotsEndpoints.Run(async () =>
         {
             var booking = await db.AdBookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == id && b.ReleasedAt == null, ct);
-            if (booking is null) return ApiResults.Error(404, "not_found", "That booking was already freed.");
+            if (booking is null) return ApiResults.Error(404, "not_found", Words.T("That booking was already freed.",
+                "این رزرو قبلاً آزاد شده است."));
             if (booking.State != BookingState.Reserved)
-                throw new BotProblem(409, "order", "It belongs to an advertiser's order. Handle it in Orders.");
+                throw new BotProblem(409, "order", Words.T("It belongs to an advertiser's order. Handle it in Orders.",
+                    "این مال سفارش یک تبلیغ‌دهنده است. در بخش سفارش‌ها به آن رسیدگی کنید."));
             await calendar.ReleaseAsync(id, ReleaseReason.Freed, ct);
             Audit.Add(db, http, clock, "adshop.booking.free", target: id.ToString(), data: new { booking.SlotId, booking.Note });
             await db.SaveChangesAsync(ct);
@@ -308,7 +313,8 @@ public static class AdShopEndpoints
         {
             var errors = new FieldErrors()
                 .Check("endsAt", AdShopRules.CheckBlock(input.StartsAt, input.EndsAt))
-                .Check("endsAt", input.EndsAt is { } end && end <= clock.GetUtcNow() ? "That's already over." : null)
+                .Check("endsAt", input.EndsAt is { } end && end <= clock.GetUtcNow() ? Words.T("That's already over.",
+                    "این زمان گذشته است.") : null)
                 .Check("note", AdShopRules.CheckNote(input.Note));
             if (errors.Any) return errors.ToResult();
             var block = new AdBlock
@@ -328,7 +334,8 @@ public static class AdShopEndpoints
             CancellationToken ct) =>
         {
             var block = await db.AdBlocks.SingleOrDefaultAsync(b => b.Id == id, ct);
-            if (block is null) return ApiResults.Error(404, "not_found", "That block was already lifted.");
+            if (block is null) return ApiResults.Error(404, "not_found", Words.T("That block was already lifted.",
+                "این مسدودی قبلاً برداشته شده است."));
             db.AdBlocks.Remove(block);
             Audit.Add(db, http, clock, "adshop.block.remove", target: id.ToString(), data: new { block.StartsAt, block.EndsAt });
             await db.SaveChangesAsync(ct);
@@ -384,7 +391,8 @@ public static class AdShopEndpoints
         var start = (from ?? now.AddDays(-7)).ToUniversalTime();
         var end = (to ?? now.AddDays(35)).ToUniversalTime();
         if (end <= start || (end - start).TotalDays > 62)
-            return ApiResults.Error(400, "invalid", "Ask for at most two months at a time.");
+            return ApiResults.Error(400, "invalid", Words.T("Ask for at most two months at a time.",
+                "هر بار حداکثر دو ماه بخواهید."));
 
         var slots = await db.AdSlots.AsNoTracking().Where(s => s.StartsAt >= start && s.StartsAt < end)
             .OrderBy(s => s.StartsAt).ToListAsync(ct);
@@ -484,15 +492,19 @@ public static class AdShopEndpoints
     private static string? Problem(RateCard card, Channel? channel, string? poster, Dictionary<Guid, Bot> bots)
     {
         var sellers = card.BotIds.Select(bots.GetValueOrDefault).OfType<Bot>().ToList();
-        if (sellers.Count == 0) return "None of its bots is connected any more.";
-        if (sellers.All(b => b.Status != BotStatus.Active)) return "None of its bots is running.";
+        if (sellers.Count == 0) return Words.T("None of its bots is connected any more.", "هیچ‌کدام از ربات‌هایش دیگر وصل نیست.");
+        if (sellers.All(b => b.Status != BotStatus.Active)) return Words.T("None of its bots is running.",
+            "هیچ‌کدام از ربات‌هایش اجرا نمی‌شود.");
         if (card.Kind != AdKind.ChannelPost) return null;
         if (channel is null)
             return card.ChatTitle is { } title
-                ? $"{title} was removed from the panel. Pick another channel."
-                : "Its channel was removed from the panel. Pick another.";
-        if (channel.CampaignId is not null) return $"{channel.Title} is a sponsor's channel now.";
-        return RateCardService.ChannelProblem(channel, poster ?? "the bot", card.StaysHours is not null, card.PinHours is not null);
+                ? Words.T($"{title} was removed from the panel. Pick another channel.",
+                    $"{title} از پنل حذف شده است. کانال دیگری انتخاب کنید.")
+                : Words.T("Its channel was removed from the panel. Pick another.",
+                    "کانالش از پنل حذف شده است. کانال دیگری انتخاب کنید.");
+        if (channel.CampaignId is not null) return Words.T($"{channel.Title} is a sponsor's channel now.",
+            $"{channel.Title} حالا کانال یک اسپانسر است.");
+        return Stored.Show(RateCardService.ChannelProblem(channel, poster ?? "the bot", card.StaysHours is not null, card.PinHours is not null));
     }
 
     private static async Task<List<PostChannel>> PostChannelsAsync(SponsorBotDbContext db, CancellationToken ct)
@@ -504,7 +516,8 @@ public static class AdShopEndpoints
                           select new { Channel = c, b.Username }).AsNoTracking().ToListAsync(ct);
         return rows.Select(r => new PostChannel(r.Channel.Id, r.Channel.BotId, r.Username, r.Channel.ChatId, r.Channel.Title,
             r.Channel.Username, r.Channel.HasPhoto, r.Channel.MemberCount, r.Channel.IsAdmin && r.Channel.CanPostMessages,
-            r.Channel.CanDeleteMessages, RateCardService.ChannelProblem(r.Channel, r.Username, timed: false), r.Channel.CanPinMessages)).ToList();
+            r.Channel.CanDeleteMessages, Stored.Show(RateCardService.ChannelProblem(r.Channel, r.Username, timed: false)),
+            r.Channel.CanPinMessages)).ToList();
     }
 
     // ── Checks ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -518,7 +531,8 @@ public static class AdShopEndpoints
             .Check("times", AdShopRules.CheckTimes(input.Times))
             .Check("capacity", AdShopRules.CheckCapacity(input.Capacity))
             .Check("cards", await CheckCardsAsync(db, input.Cards, ct))
-            .Check("startsOn", startsOn < earliest ? "It can't start in the past." : null)
+            .Check("startsOn", startsOn < earliest ? Words.T("It can't start in the past.",
+                "نمی‌تواند در گذشته شروع شود.") : null)
             .Check("endsOn", AdShopRules.CheckPatternDates(startsOn, input.EndsOn));
     }
 
@@ -528,7 +542,7 @@ public static class AdShopEndpoints
         var ids = cards!.Distinct().ToList();
         return await db.RateCards.CountAsync(c => ids.Contains(c.Id), ct) == ids.Count
             ? null
-            : "One of those rate cards doesn't exist any more.";
+            : Words.T("One of those rate cards doesn't exist any more.", "یکی از آن تعرفه‌ها دیگر وجود ندارد.");
     }
 
     private static void Apply(SlotPattern pattern, PatternInput input, DateOnly defaultStart, DateTimeOffset now)
@@ -542,9 +556,12 @@ public static class AdShopEndpoints
         pattern.UpdatedAt = now;
     }
 
-    private static IResult CardNotFound() => ApiResults.Error(404, "not_found", "That rate card doesn't exist any more.");
+    private static IResult CardNotFound() => ApiResults.Error(404, "not_found", Words.T("That rate card doesn't exist any more.",
+        "این تعرفه دیگر وجود ندارد."));
 
-    private static IResult PatternNotFound() => ApiResults.Error(404, "not_found", "That weekly pattern doesn't exist any more.");
+    private static IResult PatternNotFound() => ApiResults.Error(404, "not_found", Words.T("That weekly pattern doesn't exist any more.",
+        "این الگوی هفتگی دیگر وجود ندارد."));
 
-    private static IResult SlotNotFound() => ApiResults.Error(404, "not_found", "That slot doesn't exist any more.");
+    private static IResult SlotNotFound() => ApiResults.Error(404, "not_found", Words.T("That slot doesn't exist any more.",
+        "این جایگاه دیگر وجود ندارد."));
 }

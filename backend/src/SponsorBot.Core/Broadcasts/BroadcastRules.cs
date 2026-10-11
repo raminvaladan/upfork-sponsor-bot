@@ -31,58 +31,71 @@ public static partial class BroadcastRules
         new("channel_post", "Channel post", "", TextFormat.Html, caption ? 1024 : 4096, "", []);
 
     public static string? CheckName(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? "Give it a name; only you see it." :
-        name.Trim().Length > MaxNameLength ? $"Keep it under {MaxNameLength} characters." : null;
+        string.IsNullOrWhiteSpace(name) ? Words.T("Give it a name; only you see it.",
+            "نامی بگذارید؛ فقط خودتان آن را می‌بینید.") :
+        name.Trim().Length > MaxNameLength ? Words.T($"Keep it under {MaxNameLength} characters.",
+            $"کمتر از {MaxNameLength} کاراکتر باشد.") : null;
 
     /// <summary>A broadcast needs text, a picture, or both.</summary>
     public static string? CheckText(string? text, bool hasMedia)
     {
-        if (string.IsNullOrWhiteSpace(text)) return hasMedia ? null : "Write the message, or add a picture or video.";
+        if (string.IsNullOrWhiteSpace(text)) return hasMedia ? null : Words.T("Write the message, or add a picture or video.",
+            "پیام را بنویسید، یا عکس یا ویدیویی اضافه کنید.");
         return MessageTexts.Check(TextSpec(hasMedia), text);
     }
 
     public static string? CheckPostText(string? text, bool hasMedia) =>
-        string.IsNullOrWhiteSpace(text) ? "Write the post." : MessageTexts.Check(PostSpec(hasMedia), text);
+        string.IsNullOrWhiteSpace(text) ? Words.T("Write the post.",
+            "پست را بنویسید.") : MessageTexts.Check(PostSpec(hasMedia), text);
 
     public static string? CheckButtons(IReadOnlyList<BroadcastButton>? buttons)
     {
         if (buttons is null) return null;
-        if (buttons.Count > MaxButtons) return $"At most {MaxButtons} buttons.";
+        if (buttons.Count > MaxButtons) return Words.T($"At most {MaxButtons} buttons.", $"حداکثر {MaxButtons} دکمه.");
         foreach (var button in buttons)
         {
-            if (string.IsNullOrWhiteSpace(button.Text)) return "Every button needs its text.";
-            if (button.Text.Trim().Length > MaxButtonText) return $"Button texts fit in {MaxButtonText} characters.";
+            if (string.IsNullOrWhiteSpace(button.Text)) return Words.T("Every button needs its text.",
+                "هر دکمه متن خودش را لازم دارد.");
+            if (button.Text.Trim().Length > MaxButtonText) return Words.T($"Button texts fit in {MaxButtonText} characters.",
+                $"متن دکمه در {MaxButtonText} کاراکتر جا می‌شود.");
             if (CheckUrl(button.Url) is { } problem) return problem;
         }
         return null;
     }
 
     public static string? CheckButtonText(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? "The button needs its text." :
-        text.Trim().Length > MaxButtonText ? $"Button texts fit in {MaxButtonText} characters." : null;
+        string.IsNullOrWhiteSpace(text) ? Words.T("The button needs its text.", "دکمه متن لازم دارد.") :
+        text.Trim().Length > MaxButtonText ? Words.T($"Button texts fit in {MaxButtonText} characters.",
+            $"متن دکمه در {MaxButtonText} کاراکتر جا می‌شود.") : null;
 
     public static string? CheckUrl(string? url) =>
-        string.IsNullOrWhiteSpace(url) ? "Every button needs a link." :
-        url.Length > 512 ? "That link is too long." :
+        string.IsNullOrWhiteSpace(url) ? Words.T("Every button needs a link.", "هر دکمه یک لینک لازم دارد.") :
+        url.Length > 512 ? Words.T("That link is too long.", "این لینک خیلی بلند است.") :
         !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http" or "tg")
-            ? "Links start with https://, http:// or tg://."
+            ? Words.T("Links start with https://, http:// or tg://.", "لینک‌ها با https://، http:// یا tg:// شروع می‌شوند.")
             : null;
 
     public static string? CheckRate(int rate) =>
-        rate is < 1 or > MaxRate ? $"Between 1 and {MaxRate} messages a second." : null;
+        rate is < 1 or > MaxRate ? Words.T($"Between 1 and {MaxRate} messages a second.",
+            $"بین 1 تا {MaxRate} پیام در ثانیه.") : null;
 
     public static string? CheckSegment(Segment segment)
     {
         foreach (var days in new[] { segment.JoinedWithinDays, segment.ActiveWithinDays, segment.InactiveForDays })
             if (days is < 1 or > MaxDays)
-                return $"Days run from 1 to {MaxDays}.";
+                return Words.T($"Days run from 1 to {MaxDays}.", $"روزها از 1 تا {MaxDays} هستند.");
         if (segment.ActiveWithinDays is { } active && segment.InactiveForDays is { } inactive && inactive >= active)
-            return "Nobody can be active in the last days and away for longer at once.";
-        if (segment.Sources is { Length: > MaxSources }) return $"At most {MaxSources} source tags.";
+            return Words.T("Nobody can be active in the last days and away for longer at once.",
+                "هیچ‌کس نمی‌تواند هم در روزهای اخیر فعال بوده باشد و هم مدت بیشتری غایب.");
+        if (segment.Sources is { Length: > MaxSources }) return Words.T($"At most {MaxSources} source tags.",
+            $"حداکثر {MaxSources} برچسب منبع.");
         if (segment.Sources?.Any(s => s.Length > 0 && !SourceTag().IsMatch(s)) == true)
-            return "Source tags are letters, digits and _, as in the links.";
-        if (segment.Languages?.Any(l => !LanguageCode().IsMatch(l)) == true) return "Languages are two- or three-letter codes, like en or fa.";
-        if (segment.ContentIds is { Length: > MaxContents }) return $"At most {MaxContents} pieces of content.";
+            return Words.T("Source tags are letters, digits and _, as in the links.",
+                "برچسب منبع از حروف، رقم‌ها و _ است، مثل لینک‌ها.");
+        if (segment.Languages?.Any(l => !LanguageCode().IsMatch(l)) == true) return Words.T("Languages are two- or three-letter codes, like en or fa.",
+            "زبان‌ها کدهای دو یا سه حرفی‌اند، مثل en یا fa.");
+        if (segment.ContentIds is { Length: > MaxContents }) return Words.T($"At most {MaxContents} pieces of content.",
+            $"حداکثر {MaxContents} محتوا.");
         return null;
     }
 
@@ -96,21 +109,25 @@ public static partial class BroadcastRules
             "image/gif" => "animation",
             _ => null,
         };
-        if (kind is null) return (null, "Use a JPEG, PNG or WebP picture, an MP4 video or a GIF.");
-        if (length == 0) return (null, "That file is empty.");
+        if (kind is null) return (null, Words.T("Use a JPEG, PNG or WebP picture, an MP4 video or a GIF.",
+            "یک تصویر JPEG، PNG یا WebP، ویدیوی MP4 یا GIF به کار ببرید."));
+        if (length == 0) return (null, Words.T("That file is empty.", "این فایل خالی است."));
         var max = kind == "photo" ? MaxPhotoBytes : MaxVideoBytes;
-        return length > max ? (null, $"Keep it under {max / 1024 / 1024} MB.") : (kind, null);
+        return length > max ? (null, Words.T($"Keep it under {max / 1024 / 1024} MB.",
+            $"کمتر از {max / 1024 / 1024} مگابایت باشد.")) : (kind, null);
     }
 
     /// <summary>Only pictures as channel post covers: the content itself stays behind the gate.</summary>
     public static (string? Kind, string? Problem) CheckCover(string contentType, long length)
     {
         var (kind, problem) = CheckMedia(contentType, length);
-        return kind is "photo" or null ? (kind, problem) : (null, "A cover is a picture: JPEG, PNG or WebP.");
+        return kind is "photo" or null ? (kind, problem) : (null, Words.T("A cover is a picture: JPEG, PNG or WebP.",
+            "کاور یک تصویر است: JPEG، PNG یا WebP."));
     }
 
     public static string? CheckSource(string? source) =>
-        string.IsNullOrEmpty(source) || SourceTag().IsMatch(source) ? null : "Source tags are up to 32 letters, digits and _.";
+        string.IsNullOrEmpty(source) || SourceTag().IsMatch(source) ? null : Words.T("Source tags are up to 32 letters, digits and _.",
+            "برچسب منبع حداکثر 32 حرف، رقم و _ است.");
 
     /// <summary>A source tag from a channel's username or title: "cinema_club" → "cinema_club", "Film Facts!" → "Film_Facts".</summary>
     public static string TagFor(string? username, string title)

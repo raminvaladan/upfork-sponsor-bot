@@ -77,16 +77,17 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
             case "/pack":
                 if (draft is not null) db.UploadDrafts.Remove(draft);
                 db.UploadDrafts.Add(new UploadDraft { BotId = botId, UserId = from.Id, Items = "[]", StartedAt = clock.GetUtcNow() });
-                Reply(botId, from.Id, "📦 New pack. Send the files (and any text) in order, then /done. /cancel drops it.");
+                Reply(botId, from.Id, Say("📦 New pack. Send the files (and any text) in order, then /done. /cancel drops it.",
+                    "📦 بستهٔ تازه. فایل‌ها (و هر متنی) را به ترتیب بفرستید، بعد /done. با /cancel رها می‌شود."));
                 return;
             case "/cancel":
                 if (draft is null)
                 {
-                    Reply(botId, from.Id, "There's no pack in progress.");
+                    Reply(botId, from.Id, Say("There's no pack in progress.", "بسته‌ای در حال ساخت نیست."));
                     return;
                 }
                 db.UploadDrafts.Remove(draft);
-                Reply(botId, from.Id, "The pack was dropped. Nothing was saved.");
+                Reply(botId, from.Id, Say("The pack was dropped. Nothing was saved.", "بسته رها شد. چیزی ذخیره نشد."));
                 return;
             case "/done":
                 await FinishPackAsync(botId, botUsername, from.Id, draft, ct);
@@ -95,7 +96,8 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
                 await ListAsync(botId, botUsername, from.Id, ct);
                 return;
             case not null:
-                Reply(botId, from.Id, "Unknown command. /help lists what works here.");
+                Reply(botId, from.Id, Say("Unknown command. /help lists what works here.",
+                    "دستور ناشناخته. /help دستورهایی را که اینجا کار می‌کنند نشان می‌دهد."));
                 return;
         }
 
@@ -111,7 +113,8 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
             var items = JsonSerializer.Deserialize<List<ContentItem>>(draft.Items, Json) ?? [];
             if (items.Count >= ContentRules.MaxItems)
             {
-                Reply(botId, from.Id, $"A pack holds at most {ContentRules.MaxItems} items. Send /done to save it.");
+                Reply(botId, from.Id, Say($"A pack holds at most {ContentRules.MaxItems} items. Send /done to save it.",
+                    $"هر بسته حداکثر {ContentRules.MaxItems} مورد دارد. برای ذخیره، /done را بفرستید."));
                 return;
             }
             var sameAlbum = item.MediaGroupId is not null && items.LastOrDefault()?.MediaGroupId == item.MediaGroupId;
@@ -120,7 +123,8 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
             draft.Items = JsonSerializer.Serialize(items, Json);
             if (!sameAlbum)
                 outbox.SendMessage(botId, from.Id,
-                    $"Added {KindLabel(item.Kind).ToLowerInvariant()}. Send more, or /done to save the pack.",
+                    Say($"Added {KindLabel(item.Kind).ToLowerInvariant()}. Send more, or /done to save the pack.",
+                        $"{KindLabel(item.Kind)} اضافه شد. باز هم بفرستید، یا برای ذخیرهٔ بسته /done را بفرستید."),
                     OutboxPriority.Interactive, "uploader-reply",
                     notBefore: item.MediaGroupId is null ? null : clock.GetUtcNow() + AlbumSettle);
             return;
@@ -157,13 +161,15 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
     {
         if (draft is null)
         {
-            Reply(botId, userId, "There's no pack in progress. Start one with /pack.");
+            Reply(botId, userId, Say("There's no pack in progress. Start one with /pack.",
+                "بسته‌ای در حال ساخت نیست. با /pack یکی شروع کنید."));
             return;
         }
         var items = JsonSerializer.Deserialize<List<ContentItem>>(draft.Items, Json) ?? [];
         if (items.Count == 0)
         {
-            Reply(botId, userId, "The pack is empty. Send some files first, or /cancel.");
+            Reply(botId, userId, Say("The pack is empty. Send some files first, or /cancel.",
+                "بسته خالی است. اول چند فایل بفرستید، یا /cancel."));
             return;
         }
         db.UploadDrafts.Remove(draft);
@@ -187,7 +193,9 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
         {
             BotId = botId,
             Code = code,
-            Title = ContentRules.TitleFor(items, $"{KindLabel(kind)} · {local:MMM d, HH:mm}"),
+            Title = ContentRules.TitleFor(items, Words.Current == Lang.Fa
+                ? $"{KindLabel(kind)} · {local.Day} {PersianDates.Months[local.Month - 1]}، {local:HH:mm}"
+                : $"{KindLabel(kind)} · {local:MMM d, HH:mm}"),
             Kind = kind,
             UploadedBy = userId,
             CreatedAt = now,
@@ -209,11 +217,15 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
     private void SendSaved(Guid botId, string botUsername, long userId, Content content, DateTimeOffset? notBefore)
     {
         var link = LinkFor(botUsername, content.Code);
-        var summary = content.ItemCount > 1 || content.Items.Any(i => i.MediaGroupId is not null)
-            ? KindLabel(content.Kind) + (content.Items.Any(i => i.MediaGroupId is not null) ? " album" : $" · {content.ItemCount} items")
+        var album = content.Items.Any(i => i.MediaGroupId is not null);
+        var summary = content.ItemCount > 1 || album
+            ? album
+                ? Say($"{KindLabel(content.Kind)} album", $"آلبوم {KindLabel(content.Kind)}")
+                : Say($"{KindLabel(content.Kind)} · {content.ItemCount} items",
+                    $"{KindLabel(content.Kind)} · {content.ItemCount} مورد")
             : KindLabel(content.Kind);
 
-        outbox.SendHtml(botId, userId, $"""
+        outbox.SendHtml(botId, userId, Say($"""
             ✅ <b>Saved</b> · {H(summary)}
             <b>{H(content.Title)}</b>
 
@@ -221,9 +233,18 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
             <code>{H(link)}</code>
 
             It's protected and stays until you change that in the panel. The next message is the post for your channel: forward it there.
-            """, OutboxPriority.Interactive, "uploader-reply", notBefore: notBefore);
+            """, $"""
+            ✅ <b>ذخیره شد</b> · {H(summary)}
+            <b>{H(content.Title)}</b>
 
-        outbox.SendHtml(botId, userId, $"<b>{H(content.Title)}</b>\n\nTap Watch to get it from @{H(botUsername)}.",
+            لینک (برای کپی بزنید):
+            <code>{H(link)}</code>
+
+            محافظت‌شده است و می‌ماند تا وقتی در پنل تغییرش دهید. پیام بعدی پست کانال شماست: آن را به کانال فوروارد کنید.
+            """), OutboxPriority.Interactive, "uploader-reply", notBefore: notBefore);
+
+        outbox.SendHtml(botId, userId, Say($"<b>{H(content.Title)}</b>\n\nTap Watch to get it from @{H(botUsername)}.",
+                $"<b>{H(content.Title)}</b>\n\nروی «مشاهده» بزنید تا آن را از @{H(botUsername)} بگیرید."),
             OutboxPriority.Interactive, "post-preview", WatchButton(link), notBefore);
     }
 
@@ -236,12 +257,14 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
             .ToListAsync(ct);
         if (latest.Count == 0)
         {
-            Reply(botId, userId, "Nothing uploaded yet. Send a file to start.");
+            Reply(botId, userId, Say("Nothing uploaded yet. Send a file to start.",
+                "هنوز چیزی آپلود نشده. برای شروع یک فایل بفرستید."));
             return;
         }
         var lines = latest.Select(c =>
-            $"• <b>{H(c.Title)}</b>{(c.Active ? "" : " (off)")}\n  <code>{H(LinkFor(botUsername, c.Code))}</code>");
-        outbox.SendHtml(botId, userId, "<b>Latest links</b>\n\n" + string.Join("\n\n", lines),
+            $"• <b>{H(c.Title)}</b>{(c.Active ? "" : Say(" (off)",
+                " (خاموش)"))}\n  <code>{H(LinkFor(botUsername, c.Code))}</code>");
+        outbox.SendHtml(botId, userId, Say("<b>Latest links</b>", "<b>آخرین لینک‌ها</b>") + "\n\n" + string.Join("\n\n", lines),
             OutboxPriority.Interactive, "uploader-reply");
     }
 
@@ -251,19 +274,19 @@ public sealed class UploadDesk(SponsorBotDbContext db, Outbox outbox, TimeProvid
     public static string LinkFor(string botUsername, string code) => $"https://t.me/{botUsername}?start={code}";
 
     public static JsonArray WatchButton(string link) =>
-        new(new JsonArray(new JsonObject { ["text"] = "▶️ Watch", ["url"] = link }));
+        new(new JsonArray(new JsonObject { ["text"] = Say("▶️ Watch", "▶️ مشاهده"), ["url"] = link }));
 
     public static string KindLabel(string kind) => kind switch
     {
-        "video" => "Video",
-        "photo" => "Photo",
-        "document" => "File",
-        "audio" => "Audio",
-        "voice" => "Voice message",
-        "animation" => "GIF",
-        "video_note" => "Video note",
-        "sticker" => "Sticker",
-        "text" => "Text",
-        _ => "Pack",
+        "video" => Say("Video", "ویدیو"),
+        "photo" => Say("Photo", "عکس"),
+        "document" => Say("File", "فایل"),
+        "audio" => Say("Audio", "صدا"),
+        "voice" => Say("Voice message", "پیام صوتی"),
+        "animation" => Say("GIF", "گیف"),
+        "video_note" => Say("Video note", "پیام ویدیویی"),
+        "sticker" => Say("Sticker", "استیکر"),
+        "text" => Say("Text", "متن"),
+        _ => Say("Pack", "بسته"),
     };
 }

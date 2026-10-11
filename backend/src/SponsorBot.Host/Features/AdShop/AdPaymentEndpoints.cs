@@ -46,12 +46,16 @@ public static class AdPaymentEndpoints
             var address = string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim();
             var errors = new FieldErrors()
                 .Check("address", address is not null && !TronAddress.IsValid(address)
-                    ? "That isn't a TRON address. It starts with T and has 34 letters and digits; copy it from your wallet."
+                    ? Words.T("That isn't a TRON address. It starts with T and has 34 letters and digits; copy it from your wallet.",
+                        "این آدرس TRON نیست. با T شروع می‌شود و 34 حرف و رقم دارد؛ آن را از کیف پولتان کپی کنید.")
                     : null)
                 .Check("network", PaymentRules.CheckNetwork(input.Network))
-                .Check("windowMinutes", input.WindowMinutes is { } window ? PaymentRules.CheckWindow(window) : "How long they have to pay.")
-                .Check("graceHours", input.GraceHours is { } grace ? PaymentRules.CheckGrace(grace) : "How long they have for the rest.")
-                .Check("apiKey", input.ApiKey is { Length: > 200 } ? "That's too long for a TronGrid key." : null);
+                .Check("windowMinutes", input.WindowMinutes is { } window ? PaymentRules.CheckWindow(window) : Words.T("How long they have to pay.",
+                    "چقدر برای پرداخت وقت دارند."))
+                .Check("graceHours", input.GraceHours is { } grace ? PaymentRules.CheckGrace(grace) : Words.T("How long they have for the rest.",
+                    "چقدر برای باقی‌مانده وقت دارند."))
+                .Check("apiKey", input.ApiKey is { Length: > 200 } ? Words.T("That's too long for a TronGrid key.",
+                    "این برای یک کلید TronGrid خیلی بلند است.") : null);
             if (errors.Any) return errors.ToResult();
 
             var current = await store.GetAsync(ct);
@@ -81,11 +85,13 @@ public static class AdPaymentEndpoints
             }
             catch (TronGridException e) when (e.IsKeyRefused)
             {
-                return ApiResults.Error(400, "key_refused", "TronGrid refused this API key. Copy it again from trongrid.io.");
+                return ApiResults.Error(400, "key_refused", Words.T("TronGrid refused this API key. Copy it again from trongrid.io.",
+                    "TronGrid این کلید API را نپذیرفت. دوباره آن را از trongrid.io کپی کنید."));
             }
             catch (TronGridException e)
             {
-                return ApiResults.Error(502, "tron_unreachable", $"{e.Message} Try again in a moment.");
+                return ApiResults.Error(502, "tron_unreachable", Words.T($"{e.Message} Try again in a moment.",
+                    $"{e.Message} کمی بعد دوباره امتحان کنید."));
             }
         }).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
@@ -106,7 +112,7 @@ public static class AdPaymentEndpoints
         });
     }
 
-    public static PaymentRow ToRow(AdPayment p) => new(p.Id, p.Txid, p.Network, p.State, p.Problem, p.Note, p.Amount,
+    public static PaymentRow ToRow(AdPayment p) => new(p.Id, p.Txid, p.Network, p.State, p.Problem, Stored.Show(p.Note), p.Amount,
         p.FromAddress, p.ToAddress, p.BlockTime, p.SubmittedAt, p.DecidedAt,
         TronNetworks.TransactionUrl(p.Network == PaymentSettings.Nile ? TronNetwork.Nile : TronNetwork.Mainnet, p.Txid),
         p.OrderId, p.OrderNumber, p.CreditedBy is not null);

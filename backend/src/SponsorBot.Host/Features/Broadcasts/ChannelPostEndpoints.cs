@@ -53,7 +53,7 @@ public static class ChannelPostEndpoints
                 .OrderBy(c => c.Position).ToListAsync(ct);
             return Results.Ok(channels.Select(c =>
             {
-                var problem = ChannelPostService.CanPost(c, owner);
+                var problem = Stored.Show(ChannelPostService.CanPost(c, owner));
                 return new PostTarget(c.Id, c.BotId, c.Title, c.Username, c.HasPhoto, problem is null, c.CanPinMessages, problem, c.MemberCount);
             }).ToList());
         });
@@ -69,7 +69,8 @@ public static class ChannelPostEndpoints
         posts.MapPost("/", async (HttpRequest request, SponsorBotDbContext db, HttpContext http, TimeProvider clock,
             CancellationToken ct) =>
         {
-            if (!request.HasFormContentType) return Invalid("data", "Send the post as a form.");
+            if (!request.HasFormContentType) return Invalid("data", Words.T("Send the post as a form.",
+                "پست را به صورت فرم بفرستید."));
             var form = await request.ReadFormAsync(ct);
             ChannelPostInput? input;
             try
@@ -80,7 +81,7 @@ public static class ChannelPostEndpoints
             {
                 input = null;
             }
-            if (input is null) return Invalid("data", "The post couldn't be read.");
+            if (input is null) return Invalid("data", Words.T("The post couldn't be read.", "پست خوانده نشد."));
 
             var now = clock.GetUtcNow();
             var post = new ChannelPost { ChatTitle = "", Text = "", ButtonText = "", CreatedBy = http.User.UserId(), CreatedAt = now };
@@ -111,7 +112,8 @@ public static class ChannelPostEndpoints
             var post = await db.ChannelPosts.SingleOrDefaultAsync(p => p.Id == id, ct);
             if (post is null) return NotFound();
             if (post.Status != PostStatus.Scheduled)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "locked", "It has gone out already, so it can't be changed.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "locked", Words.T("It has gone out already, so it can't be changed.",
+                    "قبلاً منتشر شده، پس تغییر نمی‌کند."));
             var hasCover = await db.ChannelPostMedia.AnyAsync(m => m.PostId == id, ct);
             if (await ApplyAsync(post, input, hasCover, db, clock.GetUtcNow(), ct) is { } invalid) return invalid;
             post.Problem = null;
@@ -126,7 +128,8 @@ public static class ChannelPostEndpoints
             var post = await db.ChannelPosts.SingleOrDefaultAsync(p => p.Id == id, ct);
             if (post is null) return NotFound();
             if (!await service.CancelAsync(post, ct))
-                return ApiResults.Error(StatusCodes.Status409Conflict, "too_late", "It has gone out already.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "too_late", Words.T("It has gone out already.",
+                    "قبلاً منتشر شده است."));
             Audit.Add(db, http, clock, "channel-post.cancel", target: id.ToString(), data: new { post.ChatTitle });
             await db.SaveChangesAsync(ct);
             return Results.Ok((await RowsAsync(db, [post], ct))[0]);
@@ -137,7 +140,8 @@ public static class ChannelPostEndpoints
             var post = await db.ChannelPosts.SingleOrDefaultAsync(p => p.Id == id, ct);
             if (post is null) return NotFound();
             if (post.Status is PostStatus.Scheduled or PostStatus.Sending)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "busy", "Cancel it first.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "busy", Words.T("Cancel it first.",
+                    "اول آن را لغو کنید."));
             db.ChannelPosts.Remove(post);
             Audit.Add(db, http, clock, "channel-post.delete", target: id.ToString(), data: new { post.ChatTitle });
             await db.SaveChangesAsync(ct);
@@ -152,14 +156,17 @@ public static class ChannelPostEndpoints
         var channel = await db.Channels.AsNoTracking().SingleOrDefaultAsync(c => c.Id == input.ChannelId, ct);
         var source = string.IsNullOrWhiteSpace(input.Source) ? null : input.Source.Trim();
         var errors = new FieldErrors()
-            .Check("contentId", content is null ? "Pick the content the Watch button opens." : null)
-            .Check("channelId", channel is null ? "Pick a channel." :
-                content is not null && channel.BotId != content.BotId ? "Pick one of the channels of the content's bot." :
-                channel.CampaignId is not null ? "That's a sponsor's channel." : null)
+            .Check("contentId", content is null ? Words.T("Pick the content the Watch button opens.",
+                "محتوایی را که دکمهٔ «مشاهده» باز می‌کند انتخاب کنید.") : null)
+            .Check("channelId", channel is null ? Words.T("Pick a channel.", "یک کانال انتخاب کنید.") :
+                content is not null && channel.BotId != content.BotId ? Words.T("Pick one of the channels of the content's bot.",
+                    "یکی از کانال‌های ربات این محتوا را انتخاب کنید.") :
+                channel.CampaignId is not null ? Words.T("That's a sponsor's channel.", "این کانال یک اسپانسر است.") : null)
             .Check("text", BroadcastRules.CheckPostText(input.Text, hasCover))
             .Check("buttonText", BroadcastRules.CheckButtonText(input.ButtonText))
             .Check("source", BroadcastRules.CheckSource(source))
-            .Check("postAt", input.PostAt is { } at && at > now.AddDays(366) ? "Pick a time within a year." : null);
+            .Check("postAt", input.PostAt is { } at && at > now.AddDays(366) ? Words.T("Pick a time within a year.",
+                "زمانی تا یک سال آینده انتخاب کنید.") : null);
         if (errors.Any) return errors.ToResult();
 
         post.BotId = content!.BotId;
@@ -192,9 +199,9 @@ public static class ChannelPostEndpoints
             var bot = bots.GetValueOrDefault(p.BotId, "removed_bot");
             var content = contents.GetValueOrDefault(p.ContentId);
             return new ChannelPostRow(p.Id, p.BotId, bot, p.ChannelId, p.ChatTitle, p.ChatUsername, p.ContentId,
-                content?.Title ?? "Removed content", content?.Code, p.Text, p.ButtonText, p.Source,
+                content?.Title ?? Words.T("Removed content", "محتوای حذف‌شده"), content?.Code, p.Text, p.ButtonText, p.Source,
                 content is null ? "" : ChannelPostService.WatchLink(bot, content.Code, p.Source), p.Pin, p.Silent,
-                covers.Contains(p.Id), p.PostAt, p.Status, p.PostedAt, ChannelPostService.Link(p), p.Problem, p.CreatedAt);
+                covers.Contains(p.Id), p.PostAt, p.Status, p.PostedAt, ChannelPostService.Link(p), Stored.Show(p.Problem), p.CreatedAt);
         }).ToList();
     }
 
@@ -202,5 +209,6 @@ public static class ChannelPostEndpoints
         ApiResults.Invalid(new Dictionary<string, string> { [field] = problem });
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That post doesn't exist any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That post doesn't exist any more.",
+            "این پست دیگر وجود ندارد."));
 }

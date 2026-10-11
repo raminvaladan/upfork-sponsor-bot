@@ -13,6 +13,8 @@ export interface BotSummary {
   username: string;
   name: string;
   mode: BotMode;
+  /** The language the bot speaks in Telegram: its default texts, dates and menu. */
+  language: Lang;
   status: BotStatus;
   statusDetail: string | null;
   tokenHint: string;
@@ -117,6 +119,16 @@ export function useBotAction<T = BotSummary, V = void>(fn: (vars: V) => Promise<
       client.invalidateQueries({ queryKey: ["overview"] });
     },
   });
+}
+
+/** A bot's language named in the panel's: "Persian" on an English page, «فارسی» on a Persian one. */
+const BOT_LANG_NAMES: Copy<Record<Lang, string>> = {
+  en: { en: "English", fa: "Persian" },
+  fa: { en: "انگلیسی", fa: "فارسی" },
+};
+
+export function botLangName(language: Lang, lang: Lang = pageLang()) {
+  return BOT_LANG_NAMES[lang][language];
 }
 
 const MODE_LABELS: Copy<Record<BotMode, string>> = {

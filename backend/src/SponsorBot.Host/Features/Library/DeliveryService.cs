@@ -85,7 +85,7 @@ public sealed class DeliveryService(SponsorBotDbContext db, Outbox outbox, GateS
         if (!timed) return;
         var profile = await profiles.GetAsync(botId, ct);
         var note = profile.For(user, MessageTexts.TimedNote,
-            ("duration", ContentRules.Describe(content.ViewSeconds!.Value)), ("title", content.Title));
+            ("duration", ContentRules.Describe(content.ViewSeconds!.Value, profile.Lang)), ("title", content.Title));
         outbox.SendHtml(botId, user.Id, note, OutboxPriority.Interactive, "timed-note", deliveryId: delivery.Id);
     }
 }

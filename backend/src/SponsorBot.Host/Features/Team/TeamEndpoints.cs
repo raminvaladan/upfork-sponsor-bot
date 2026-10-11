@@ -58,10 +58,13 @@ public static class TeamEndpoints
             var known = await db.Bots.Where(b => bots.Contains(b.Id)).CountAsync(ct);
             var errors = new FieldErrors()
                 .Check("email", EmailRules.Check(email) ??
-                    (await db.PanelUsers.AnyAsync(u => u.NormalizedEmail == normalized, ct) ? "Someone on the team already uses this address." : null))
-                .Check("role", input.Role is not { } role ? "Pick a role." :
-                    !Access.CanManageMember(actor, role) ? "Only the owner can invite admins." : null)
-                .Check("bots", known != bots.Length ? "One of those bots is gone." : null);
+                    (await db.PanelUsers.AnyAsync(u => u.NormalizedEmail == normalized, ct) ? Words.T("Someone on the team already uses this address.",
+                        "کسی در تیم از این آدرس استفاده می‌کند.") : null))
+                .Check("role", input.Role is not { } role ? Words.T("Pick a role.", "یک نقش انتخاب کنید.") :
+                    !Access.CanManageMember(actor, role) ? Words.T("Only the owner can invite admins.",
+                        "فقط مالک می‌تواند مدیر دعوت کند.") : null)
+                .Check("bots", known != bots.Length ? Words.T("One of those bots is gone.",
+                    "یکی از آن ربات‌ها دیگر وجود ندارد.") : null);
             if (errors.Any) return errors.ToResult();
 
             var now = clock.GetUtcNow();
@@ -84,7 +87,8 @@ public static class TeamEndpoints
             CancellationToken ct) =>
         {
             var invite = await db.TeamInvites.SingleOrDefaultAsync(i => i.Id == id && i.UsedAt == null, ct);
-            if (invite is null) return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That invite was used or withdrawn already.");
+            if (invite is null) return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That invite was used or withdrawn already.",
+                "این دعوت قبلاً استفاده یا پس گرفته شده است."));
             if (!Access.CanManageMember(http.User.Role()!.Value, invite.Role)) return Forbidden();
             db.TeamInvites.Remove(invite);
             Audit.Add(db, http, clock, "team.invite-withdrawn", target: invite.Email);
@@ -99,9 +103,11 @@ public static class TeamEndpoints
             var bots = (input.Bots ?? []).Distinct().ToArray();
             var known = await db.Bots.Where(b => bots.Contains(b.Id)).CountAsync(ct);
             var errors = new FieldErrors()
-                .Check("role", input.Role is not { } role ? "Pick a role." :
-                    !Access.CanManageMember(http.User.Role()!.Value, role) ? "Only the owner can make someone an admin." : null)
-                .Check("bots", known != bots.Length ? "One of those bots is gone." : null);
+                .Check("role", input.Role is not { } role ? Words.T("Pick a role.", "یک نقش انتخاب کنید.") :
+                    !Access.CanManageMember(http.User.Role()!.Value, role) ? Words.T("Only the owner can make someone an admin.",
+                        "فقط مالک می‌تواند کسی را مدیر کند.") : null)
+                .Check("bots", known != bots.Length ? Words.T("One of those bots is gone.",
+                    "یکی از آن ربات‌ها دیگر وجود ندارد.") : null);
             if (errors.Any) return errors.ToResult();
             var before = new { member.Role, Bots = member.BotIds };
             member.Role = input.Role!.Value;
@@ -158,12 +164,13 @@ public static class TeamEndpoints
             var now = clock.GetUtcNow();
             if (await OpenInviteAsync(db, input.Token, now, ct) is not { } invite) return Expired();
             var errors = new FieldErrors()
-                .Check("name", string.IsNullOrWhiteSpace(input.Name) ? "Enter your name." :
-                    input.Name.Trim().Length > 80 ? "Keep it under 80 characters." : null)
+                .Check("name", string.IsNullOrWhiteSpace(input.Name) ? Words.T("Enter your name.", "نامتان را وارد کنید.") :
+                    input.Name.Trim().Length > 80 ? Words.T("Keep it under 80 characters.", "کمتر از 80 کاراکتر باشد.") : null)
                 .Check("password", PasswordRules.Check(input.Password, invite.Email));
             if (errors.Any) return errors.ToResult();
             if (await db.PanelUsers.AnyAsync(u => u.NormalizedEmail == invite.NormalizedEmail, ct))
-                return ApiResults.Error(StatusCodes.Status409Conflict, "taken", "Someone already joined with this address. Sign in instead.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "taken", Words.T("Someone already joined with this address. Sign in instead.",
+                    "کسی قبلاً با این آدرس عضو شده است. به جای آن وارد شوید."));
 
             // Used once: a second click finds it used.
             if (await db.TeamInvites.Where(i => i.Id == invite.Id && i.UsedAt == null)
@@ -228,8 +235,10 @@ public static class TeamEndpoints
         ids.Where(bots.ContainsKey).Select(id => new BotRef(id, bots[id])).ToList();
 
     private static IResult Forbidden() =>
-        ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden", "You can't change this member: only the owner manages admins, and nobody changes themselves here.");
+        ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden", Words.T("You can't change this member: only the owner manages admins, and nobody changes themselves here.",
+            "نمی‌توانید این عضو را تغییر دهید: فقط مالک مدیرها را مدیریت می‌کند، و هیچ‌کس اینجا خودش را تغییر نمی‌دهد."));
 
     private static IResult Expired() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "invite_expired", "This invite has expired or was used. Ask for a new one.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "invite_expired", Words.T("This invite has expired or was used. Ask for a new one.",
+            "این دعوت منقضی شده یا استفاده شده است. یک دعوت تازه بخواهید."));
 }

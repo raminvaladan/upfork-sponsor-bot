@@ -19,6 +19,7 @@ import { useBots } from "@/lib/bots";
 import {
   createPost,
   defaultPostText,
+  watchLabel,
   tagFor,
   updatePost,
   usePostMutation,
@@ -192,7 +193,8 @@ export function PostDialog({
   const [channelId, setChannelId] = React.useState<string | undefined>(post?.channelId);
   const [text, setText] = React.useState(post?.text ?? "");
   const [textTouched, setTextTouched] = React.useState(!!post);
-  const [buttonText, setButtonText] = React.useState(post?.buttonText ?? "▶️ Watch");
+  const [buttonText, setButtonText] = React.useState(post?.buttonText ?? watchLabel());
+  const [buttonTouched, setButtonTouched] = React.useState(!!post);
   const [source, setSource] = React.useState(post?.source ?? "");
   const [sourceTouched, setSourceTouched] = React.useState(!!post);
   const [pin, setPin] = React.useState(post?.pin ?? false);
@@ -211,8 +213,10 @@ export function PostDialog({
   const content = contentPage?.items.find((c) => c.id === contentId);
   const channel = targets?.find((t) => t.id === channelId);
 
-  // Defaults follow the picks until they're edited by hand.
-  if (!textTouched && content && bot && text !== defaultPostText(content.title, bot.username)) setText(defaultPostText(content.title, bot.username));
+  // Defaults follow the picks until they're edited by hand, in the bot's language.
+  if (!textTouched && content && bot && text !== defaultPostText(content.title, bot.username, bot.language))
+    setText(defaultPostText(content.title, bot.username, bot.language));
+  if (!buttonTouched && bot && buttonText !== watchLabel(bot.language)) setButtonText(watchLabel(bot.language));
   if (!sourceTouched && channel && source !== tagFor(channel.username, channel.title)) setSource(tagFor(channel.username, channel.title));
 
   // The picked file's preview address, let go when it's replaced and when the dialog closes.
@@ -315,7 +319,15 @@ export function PostDialog({
             <HtmlEditor label={t.post} value={text} onChange={(v) => { setText(v); setTextTouched(true); }} limit={limit} error={errors.text} rows={5} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t.button} error={errors.buttonText}>
-                <Input value={buttonText} onChange={(e) => setButtonText(e.target.value)} maxLength={64} />
+                <Input
+                  dir="auto"
+                  value={buttonText}
+                  onChange={(e) => {
+                    setButtonText(e.target.value);
+                    setButtonTouched(true);
+                  }}
+                  maxLength={64}
+                />
               </Field>
               <Field label={t.source} hint={watch ? (lang === "fa" ? ltr(watch) : watch) : t.sourceHint} error={errors.source}>
                 <Input
@@ -403,7 +415,7 @@ export function PostDialog({
                   media: coverUrl ? <img src={coverUrl} alt="" /> : undefined,
                   html: text.trim() ? text : t.previewEmpty,
                   values: {},
-                  buttons: [{ key: "watch", text: buttonText || "Watch", url: true }],
+                  buttons: [{ key: "watch", text: buttonText || watchLabel(bot?.language), url: true }],
                 },
               ]}
             />

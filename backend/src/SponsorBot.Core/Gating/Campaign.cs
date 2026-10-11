@@ -165,23 +165,30 @@ public static class CampaignRules
         RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 24);
 
     public static string? CheckName(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? "Give it a name, like the sponsor's." :
-        name.Trim().Length > MaxNameLength ? $"Keep it under {MaxNameLength} characters." : null;
+        string.IsNullOrWhiteSpace(name) ? Words.T("Give it a name, like the sponsor's.", "نامی بگذارید، مثلاً نام اسپانسر.") :
+        name.Trim().Length > MaxNameLength ? Words.T($"Keep it under {MaxNameLength} characters.",
+            $"کمتر از {MaxNameLength} کاراکتر باشد.") : null;
 
     public static string? CheckTarget(int? target) =>
-        target is null ? null : target < 1 ? "At least 1 join." : target > MaxTarget ? "That's more than any channel holds." : null;
+        target is null ? null : target < 1 ? Words.T("At least 1 join.",
+            "دست‌کم 1 عضویت.") : target > MaxTarget ? Words.T("That's more than any channel holds.",
+            "این بیشتر از ظرفیت هر کانالی است.") : null;
 
     public static string? CheckDailyCap(int? cap, int? target) =>
-        cap is null ? null : cap < 1 ? "At least 1 a day." : target is { } t && cap > t ? "More than the whole target." : null;
+        cap is null ? null : cap < 1 ? Words.T("At least 1 a day.",
+            "دست‌کم 1 در روز.") : target is { } t && cap > t ? Words.T("More than the whole target.",
+            "بیشتر از کل هدف است.") : null;
 
     public static string? CheckDates(DateTimeOffset startsAt, DateTimeOffset? endsAt, int? target) =>
-        endsAt is null && target is null ? "Give it an end date, a join target, or both." :
-        endsAt is { } end && end <= startsAt ? "It has to end after it starts." : null;
+        endsAt is null && target is null ? Words.T("Give it an end date, a join target, or both.",
+            "تاریخ پایان، هدف عضویت یا هر دو را مشخص کنید.") :
+        endsAt is { } end && end <= startsAt ? Words.T("It has to end after it starts.", "پایان باید بعد از شروع باشد.") : null;
 
     public static string? CheckPrice(decimal? price, string? currency) =>
-        price is < 0 ? "A price can't be negative." :
-        price > 1_000_000_000m ? "That price is too large." :
-        currency is not null && !Currencies.Contains(currency) ? "Pick one of the listed currencies." : null;
+        price is < 0 ? Words.T("A price can't be negative.", "قیمت نمی‌تواند منفی باشد.") :
+        price > 1_000_000_000m ? Words.T("That price is too large.", "این قیمت خیلی زیاد است.") :
+        currency is not null && !Currencies.Contains(currency) ? Words.T("Pick one of the listed currencies.",
+            "یکی از ارزهای فهرست را انتخاب کنید.") : null;
 
     /// <summary>
     /// How far along the campaign should be by now if joins came evenly between its start and end, as joins. Null when

@@ -41,6 +41,12 @@ public sealed class Bot
 
     public BotMode Mode { get; set; }
 
+    /// <summary>
+    /// The language the bot speaks: the defaults of its texts, and the dates, durations and lists it writes into them.
+    /// Texts its owner rewrote stay as written.
+    /// </summary>
+    public Lang Language { get; set; } = Lang.En;
+
     public BotStatus Status { get; set; } = BotStatus.Active;
 
     /// <summary>Why the bot is in its status, when that needs explaining (Telegram's last error, for example).</summary>

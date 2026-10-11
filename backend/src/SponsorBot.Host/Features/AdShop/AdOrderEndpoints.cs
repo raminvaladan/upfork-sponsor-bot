@@ -98,7 +98,8 @@ public static class AdOrderEndpoints
             BotProfiles profiles, Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
         {
             if (input.Note is { Length: > PaymentRules.MaxNoteLength })
-                return Task.FromResult(new FieldErrors().Check("note", $"Keep it under {PaymentRules.MaxNoteLength} characters.").ToResult());
+                return Task.FromResult(new FieldErrors().Check("note", Words.T($"Keep it under {PaymentRules.MaxNoteLength} characters.",
+                    $"کمتر از {PaymentRules.MaxNoteLength} کاراکتر باشد.")).ToResult());
             return Act(id, db, profiles, outbox, http, clock, "adshop.order.refunded",
                 o => service.MarkRefundedAsync(o, input.Note, http.User.UserId(), ct), ct);
         }).RequireAuthorization(manage);
@@ -114,7 +115,8 @@ public static class AdOrderEndpoints
             Act(id, db, profiles, outbox, http, clock, "adshop.run.retry", async o =>
             {
                 var run = await db.AdRuns.SingleOrDefaultAsync(r => r.Id == runId && r.OrderId == o.Id, ct)
-                    ?? throw new BotProblem(404, "not_found", "That time isn't on this order.");
+                    ?? throw new BotProblem(404, "not_found", Words.T("That time isn't on this order.",
+                        "این زمان در این سفارش نیست."));
                 await runs.RetryAsync(run, ct);
             }, ct))
             .RequireAuthorization(manage);
@@ -161,7 +163,8 @@ public static class AdOrderEndpoints
         var bots = await db.Bots.AsNoTracking().ToDictionaryAsync(b => b.Id, b => b.Username, ct);
         var slotIds = orders.SelectMany(o => o.SlotIds).Distinct().ToList();
         var starts = await db.AdSlots.AsNoTracking().Where(s => slotIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.StartsAt, ct);
-        return orders.Select(o => new OrderRow(o.Id, o.Number, o.BotId, bots.GetValueOrDefault(o.BotId, "removed bot"),
+        return orders.Select(o => new OrderRow(o.Id, o.Number, o.BotId, bots.GetValueOrDefault(o.BotId, Words.T("removed bot",
+            "ربات حذف‌شده")),
             o.UserId, o.UserName, o.Username, o.RateCardId, o.CardName, o.Kind, o.Price, o.SlotCount, o.Total, o.Status,
             o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>()
                 .Order().Cast<DateTimeOffset?>().FirstOrDefault(),
@@ -198,7 +201,8 @@ public static class AdOrderEndpoints
         return new OrderDetail(row, order.Text, TelegramEntities.ToHtml(order.Text, order.Entities), order.Link,
             profile.Text(MessageTexts.AdsLinkButton), order.ChannelChatId, order.ChannelUsername,
             profile.Text(MessageTexts.Gate, ("first_name", ""), ("title", "…"), ("count", 1)),
-            profile.Text(MessageTexts.JoinButton, ("channel", order.ChannelTitle ?? "their channel")),
+            profile.Text(MessageTexts.JoinButton, ("channel", order.ChannelTitle ?? Words.In(profile.Lang, "their channel",
+                "کانال آن‌ها"))),
             OrderRules.ReadAnswers(order.Answers),
             ids.Where(starts.ContainsKey).Select(id => new OrderSlot(id, starts[id], states.TryGetValue(id, out var s) ? s : null))
                 .OrderBy(s => s.StartsAt).ToList(),
@@ -210,7 +214,7 @@ public static class AdOrderEndpoints
             runs.Select(r => new RunRow(r.Id, r.SlotId, r.StartsAt, r.Kind, r.State, r.ChatTitle,
                 r.Kind == AdKind.ChannelPost ? RunRules.PostLink(r.ChatId, r.ChatUsername, r.MessageId) : null,
                 r.StartedAt, r.PinUntil, r.UnpinnedAt, r.EndsAt, r.EndedAt, r.CampaignId,
-                r.CampaignId is { } c && joins.TryGetValue(c, out var j) ? j : null, r.Audience, r.Reached, r.Problem,
+                r.CampaignId is { } c && joins.TryGetValue(c, out var j) ? j : null, r.Audience, r.Reached, Stored.Show(r.Problem),
                 r.State == RunState.Scheduled && r.StartsAt <= now)).ToList(),
             order.PayTo, settings.Network, order.RefundNote, settings.Ready);
     }
@@ -289,5 +293,6 @@ public static class AdOrderEndpoints
         return Results.Ok(await DetailAsync(db, profiles, http.RequestServices.GetRequiredService<PaymentStore>(), clock, order, ct));
     });
 
-    private static IResult NotFound() => ApiResults.Error(404, "not_found", "That order doesn't exist any more.");
+    private static IResult NotFound() => ApiResults.Error(404, "not_found", Words.T("That order doesn't exist any more.",
+        "این سفارش دیگر وجود ندارد."));
 }

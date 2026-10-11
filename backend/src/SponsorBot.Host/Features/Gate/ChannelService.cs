@@ -43,15 +43,19 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
 
         if (info is null)
             throw new BotProblem(404, "not_found", reference.Username is { } name
-                ? $"Telegram doesn't know @{name}. Check the spelling; if the channel is private, paste a post link instead."
+                ? Words.T($"Telegram doesn't know @{name}. Check the spelling; if the channel is private, paste a post link instead.",
+                    $"تلگرام @{name} را نمی‌شناسد. املایش را بررسی کنید؛ اگر کانال خصوصی است، به جایش لینک یک پست را بچسبانید.")
                 : bots.Count == 1
-                    ? $"@{bots[0].Username} can't see that channel. Make it an admin there first, then check again."
-                    : "None of the chosen bots can see that channel. Make them admins there first, then check again.",
+                    ? Words.T($"@{bots[0].Username} can't see that channel. Make it an admin there first, then check again.",
+                        $"ربات @{bots[0].Username} این کانال را نمی‌بیند. اول آن را آنجا ادمین کنید، بعد دوباره بررسی کنید.")
+                    : Words.T("None of the chosen bots can see that channel. Make them admins there first, then check again.",
+                        "هیچ‌کدام از ربات‌های انتخاب‌شده این کانال را نمی‌بینند. اول آن‌ها را آنجا ادمین کنید، بعد دوباره بررسی کنید."),
                 "query");
         if (info.Type is not ("channel" or "supergroup"))
             throw new BotProblem(400, "invalid", info.Type == "private"
-                ? "That's a person, not a channel."
-                : "That's a basic group. Only channels and supergroups can be part of the gate.", "query");
+                ? Words.T("That's a person, not a channel.", "این یک شخص است، نه کانال.")
+                : Words.T("That's a basic group. Only channels and supergroups can be part of the gate.",
+                    "این یک گروه ساده است. فقط کانال‌ها و سوپرگروه‌ها می‌توانند در قفل عضویت باشند."), "query");
 
         var checks = new List<BotCheck>();
         int? members = null;
@@ -77,7 +81,8 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         {
             var count = await db.Channels.CountAsync(c => c.BotId == check.BotId, ct);
             if (count >= GateRules.MaxChannelsPerBot)
-                throw new BotProblem(400, "invalid", $"@{check.BotUsername} already has {GateRules.MaxChannelsPerBot} channels.", "query");
+                throw new BotProblem(400, "invalid", Words.T($"@{check.BotUsername} already has {GateRules.MaxChannelsPerBot} channels.",
+                    $"ربات @{check.BotUsername} از قبل {GateRules.MaxChannelsPerBot} کانال دارد."), "query");
             var last = await db.Channels.Where(c => c.BotId == check.BotId).MaxAsync(c => (int?)c.Position, ct) ?? -1;
 
             var channel = new Channel
@@ -336,10 +341,15 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
             if (await directory.GetAsync(id, ct) is { } bot)
             {
                 if (bot.Status != BotStatus.Active)
-                    throw new BotProblem(400, "invalid", $"@{bot.Username} is {(bot.Status == BotStatus.Paused ? "paused" : "not running")}; resume it first.", "bots");
+                    throw new BotProblem(400, "invalid", bot.Status == BotStatus.Paused
+                        ? Words.T($"@{bot.Username} is paused; resume it first.",
+                            $"ربات @{bot.Username} متوقف است؛ اول آن را از سر بگیرید.")
+                        : Words.T($"@{bot.Username} is not running; resume it first.",
+                            $"ربات @{bot.Username} اجرا نمی‌شود؛ اول آن را از سر بگیرید."), "bots");
                 bots.Add(bot);
             }
-        return bots.Count > 0 ? bots : throw new BotProblem(400, "invalid", "Choose at least one bot.", "bots");
+        return bots.Count > 0 ? bots : throw new BotProblem(400, "invalid", Words.T("Choose at least one bot.",
+            "دست‌کم یک ربات انتخاب کنید."), "bots");
     }
 
     /// <summary>
@@ -367,11 +377,13 @@ public sealed class ChannelService(SponsorBotDbContext db, TelegramApi api, BotD
         catch (TelegramException e) when (e.IsTransient)
         {
             throw new BotProblem(502, "telegram_unreachable",
-                "Telegram can't be reached from this server right now. Try again in a moment.");
+                Words.T("Telegram can't be reached from this server right now. Try again in a moment.",
+                    "فعلاً از این سرور به تلگرام دسترسی نیست. کمی بعد دوباره امتحان کنید."));
         }
         catch (TelegramException e) when (e.IsUnauthorized)
         {
-            throw new BotProblem(400, "token_refused", "Telegram refused the bot's token. Replace it on the bot's page.");
+            throw new BotProblem(400, "token_refused", Words.T("Telegram refused the bot's token. Replace it on the bot's page.",
+                "تلگرام توکن ربات را نپذیرفت. آن را در صفحهٔ ربات عوض کنید."));
         }
     }
 

@@ -38,6 +38,8 @@ import {
 } from "@/lib/content";
 import { count, relativeTime, shortDate } from "@/lib/format";
 import { LOCALE, digits, type Copy as Words } from "@/lib/i18n";
+import { useBots } from "@/lib/bots";
+import { watchHint, watchLabel } from "@/lib/channel-posts";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { StateBadge } from "./content-view";
@@ -499,7 +501,9 @@ function LinkCell({ content }: { content: ContentRow }) {
 }
 
 function PostCell({ content }: { content: ContentRow }) {
-  const text = `${content.title}\n\n▶️ Watch: ${content.link}`;
+  // The post is the bot's words, in its language (as it sends it to the uploader).
+  const botLang = useBots().data?.bots.find((b) => b.id === content.botId)?.language ?? "en";
+  const text = `${content.title}\n\n${watchLabel(botLang)}: ${content.link}`;
   const t = COPY[useLang()];
   return (
     <Cell
@@ -524,9 +528,11 @@ function PostCell({ content }: { content: ContentRow }) {
             <div dir="auto" className="text-[14px] font-semibold">
               {content.title}
             </div>
-            <div className="mt-1 text-[13px] text-muted-foreground">Tap Watch to get it from @{content.botUsername}.</div>
+            <div dir="auto" className="mt-1 text-[13px] text-muted-foreground">
+              {watchHint(content.botUsername, botLang)}
+            </div>
           </div>
-          <div className="border-t border-border px-3 py-2 text-center text-[13px] font-medium text-blue-text">▶️ Watch</div>
+          <div dir="auto" className="border-t border-border px-3 py-2 text-center text-[13px] font-medium text-blue-text">{watchLabel(botLang)}</div>
         </div>
       </div>
       <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">{t.postNote}</p>

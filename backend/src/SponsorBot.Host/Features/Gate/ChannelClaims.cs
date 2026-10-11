@@ -28,14 +28,15 @@ public sealed class ChannelClaims(SponsorBotDbContext db, Outbox outbox, TimePro
         if (claim is null || claim.ExpiresAt <= clock.GetUtcNow() || claim.ChatId is not null ||
             (claim.OpenedBy is { } opener && opener != from.Id))
         {
-            outbox.SendMessage(botId, from.Id, "This link has expired or was already used. Make a new one in the panel.",
-                OutboxPriority.Interactive, "channel-claim");
+            outbox.SendMessage(botId, from.Id, Say("This link has expired or was already used. Make a new one in the panel.",
+                "این لینک منقضی شده یا قبلاً استفاده شده است. یک لینک تازه در پنل بسازید."), OutboxPriority.Interactive, "channel-claim");
             return;
         }
 
         claim.OpenedBy = from.Id;
         outbox.SendHtml(botId, from.Id,
-            "<b>Now forward me any post from the channel you want to add.</b>\n\nThe post isn't saved; it only tells me which channel it is.",
+            Say("<b>Now forward me any post from the channel you want to add.</b>\n\nThe post isn't saved; it only tells me which channel it is.",
+                "<b>حالا یک پست از کانالی که می‌خواهید اضافه کنید برایم فوروارد کنید.</b>\n\nپست ذخیره نمی‌شود؛ فقط به من می‌گوید کدام کانال است."),
             OutboxPriority.Interactive, "channel-claim");
     }
 
@@ -55,7 +56,8 @@ public sealed class ChannelClaims(SponsorBotDbContext db, Outbox outbox, TimePro
         claim.ChatUsername = chat.TryGetProperty("username", out var username) ? username.GetString() : null;
         claim.ChatType = chat.TryGetProperty("type", out var type) ? type.GetString() : "channel";
         outbox.SendHtml(botId, from.Id,
-            $"✅ Got it: <b>{H(claim.ChatTitle ?? "the channel")}</b>. Finish adding it in the panel.",
+            Say($"✅ Got it: <b>{H(claim.ChatTitle ?? "the channel")}</b>. Finish adding it in the panel.",
+                $"✅ دریافت شد: <b>{H(claim.ChatTitle ?? "کانال")}</b>. افزودنش را در پنل تمام کنید."),
             OutboxPriority.Interactive, "channel-claim");
         return true;
     }

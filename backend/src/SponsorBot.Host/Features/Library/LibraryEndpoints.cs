@@ -62,7 +62,8 @@ public static class LibraryEndpoints
             CancellationToken ct) =>
         {
             var bot = await db.Bots.AsNoTracking().SingleOrDefaultAsync(b => b.Id == botId, ct);
-            if (bot is null) return ApiResults.Error(404, "not_found", "That bot isn't connected any more.");
+            if (bot is null) return ApiResults.Error(404, "not_found", Words.T("That bot isn't connected any more.",
+                "این ربات دیگر وصل نیست."));
             var invite = new UploaderInvite
             {
                 Code = ContentRules.NewInviteCode(),
@@ -83,7 +84,8 @@ public static class LibraryEndpoints
         uploaders.MapGet("/invite/{code}", async (Guid botId, string code, SponsorBotDbContext db, CancellationToken ct) =>
         {
             var invite = await db.UploaderInvites.AsNoTracking().SingleOrDefaultAsync(i => i.Code == code && i.BotId == botId, ct);
-            if (invite is null) return ApiResults.Error(404, "not_found", "That invite doesn't exist.");
+            if (invite is null) return ApiResults.Error(404, "not_found", Words.T("That invite doesn't exist.",
+                "این دعوت وجود ندارد."));
             var name = invite.UsedBy is { } user
                 ? await db.Uploaders.Where(u => u.BotId == botId && u.UserId == user).Select(u => u.Name).SingleOrDefaultAsync(ct)
                 : null;
@@ -97,7 +99,8 @@ public static class LibraryEndpoints
             await db.UploadDrafts.Where(d => d.BotId == botId && d.UserId == userId).ExecuteDeleteAsync(ct);
             Audit.Add(db, http, clock, "uploader.remove", target: botId.ToString(), data: new { userId });
             await db.SaveChangesAsync(ct);
-            return removed > 0 ? Results.NoContent() : ApiResults.Error(404, "not_found", "That uploader is already gone.");
+            return removed > 0 ? Results.NoContent() : ApiResults.Error(404, "not_found", Words.T("That uploader is already gone.",
+                "این آپلودکننده قبلاً حذف شده است."));
         }).RequireAuthorization(manage);
     }
 
@@ -185,7 +188,8 @@ public static class LibraryEndpoints
             .Check("title", ContentRules.CheckTitle(title))
             .Check("viewSeconds", ContentRules.CheckViewSeconds(mode, seconds))
             .Check("category", category is { Length: > ContentRules.MaxCategoryLength }
-                ? $"Keep it under {ContentRules.MaxCategoryLength} characters." : null);
+                ? Words.T($"Keep it under {ContentRules.MaxCategoryLength} characters.",
+                    $"کمتر از {ContentRules.MaxCategoryLength} کاراکتر باشد.") : null);
         if (errors.Any) return errors.ToResult();
 
         var before = new { content.Title, content.Category, content.ViewMode, content.ViewSeconds, content.Protect, content.Gated, content.Active, content.ExpiresAt };
@@ -229,5 +233,6 @@ public static class LibraryEndpoints
     }
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That content doesn't exist any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That content doesn't exist any more.",
+            "این محتوا دیگر وجود ندارد."));
 }

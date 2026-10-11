@@ -7,12 +7,16 @@ using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Gate;
 
-/// <summary>A bot's gate settings and texts, ready to use.</summary>
-public sealed class BotProfile(BotSettings settings, string botUsername, IReadOnlyDictionary<string, string> custom)
+/// <summary>A bot's gate settings and texts, ready to use, in the bot's own language.</summary>
+public sealed class BotProfile(BotSettings settings, string botUsername, IReadOnlyDictionary<string, string> custom,
+    Lang lang = Lang.En)
 {
     public BotSettings Settings => settings;
 
     public string BotUsername => botUsername;
+
+    /// <summary>The bot's language: what it writes into its texts (dates, durations, lists) goes by it too.</summary>
+    public Lang Lang => lang;
 
     public IReadOnlyDictionary<string, string> Custom => custom;
 
@@ -21,7 +25,7 @@ public sealed class BotProfile(BotSettings settings, string botUsername, IReadOn
     {
         var all = new Dictionary<string, string?>(StringComparer.Ordinal) { ["bot"] = botUsername };
         foreach (var (name, value) in values) all[name] = value?.ToString();
-        return MessageTexts.Render(MessageTexts.Spec(key), MessageTexts.TemplateFor(key, custom), all);
+        return MessageTexts.Render(MessageTexts.Spec(key), MessageTexts.TemplateFor(key, custom, lang), all, lang);
     }
 
     /// <summary>A text addressed to someone: their names are filled in too.</summary>
@@ -31,7 +35,7 @@ public sealed class BotProfile(BotSettings settings, string botUsername, IReadOn
     /// <summary>A channel's Join button: its own text, or the bot's.</summary>
     public string JoinButton(Channel channel) => channel.ButtonText is { Length: > 0 } own
         ? MessageTexts.Render(MessageTexts.Spec(MessageTexts.JoinButton), own,
-            new Dictionary<string, string?> { ["channel"] = channel.Title })
+            new Dictionary<string, string?> { ["channel"] = channel.Title }, lang)
         : Text(MessageTexts.JoinButton, ("channel", channel.Title));
 }
 
@@ -45,8 +49,8 @@ public sealed class BotProfiles(SponsorBotDbContext db)
         if (_loaded.TryGetValue(botId, out var cached)) return cached;
         var settings = await db.BotSettings.AsNoTracking().SingleOrDefaultAsync(s => s.BotId == botId, ct)
             ?? new BotSettings { BotId = botId };
-        var username = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleAsync(ct);
-        return _loaded[botId] = new BotProfile(settings, username, ParseTexts(settings.Texts));
+        var bot = await db.Bots.Where(b => b.Id == botId).Select(b => new { b.Username, b.Language }).SingleAsync(ct);
+        return _loaded[botId] = new BotProfile(settings, bot.Username, ParseTexts(settings.Texts), bot.Language);
     }
 
     public static Dictionary<string, string> ParseTexts(string? json)

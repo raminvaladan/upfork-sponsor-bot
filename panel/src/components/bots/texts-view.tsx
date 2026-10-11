@@ -15,12 +15,12 @@ import { Corners } from "@/components/ui/marks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { useBot } from "@/lib/bots";
+import { botLangName, useBot } from "@/lib/bots";
 import { useTexts, type TextRow } from "@/lib/channels";
 import { count } from "@/lib/format";
 import { inLang, ltr, pageLang, type Copy, type Lang } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
-import { checkTemplate, renderPlain, samples, visibleLength } from "@/lib/telegram-html";
+import { checkTemplate, renderPlain, samplesFor, visibleLength } from "@/lib/telegram-html";
 import { textInfo, variableHint } from "@/lib/text-catalog";
 import { Qr } from "@/components/ui/qr";
 import { cn } from "@/lib/utils";
@@ -93,7 +93,7 @@ const adButtonHosts: Record<string, string> = {
 };
 
 /** What the advertiser sent that the bot is answering, for the paying and running texts. */
-const adPrompts: Record<string, string> = {
+const adPrompts = (botLang: Lang): Record<string, string> => ({
   ads_pay_checking: "7c1f0e9a5b3d…8b9c0d1e",
   ads_pay_partial: "7c1f0e9a5b3d…8b9c0d1e",
   ads_pay_paid: "7c1f0e9a5b3d…8b9c0d1e",
@@ -104,16 +104,36 @@ const adPrompts: Record<string, string> = {
   ads_pay_too_early: "7c1f0e9a5b3d…8b9c0d1e",
   ads_pay_used: "7c1f0e9a5b3d…8b9c0d1e",
   ads_pay_which: "7c1f0e9a5b3d…8b9c0d1e",
-  ads_pay_hint: "How do I pay?",
+  ads_pay_hint: botLang === "fa" ? "چطور پرداخت کنم؟" : "How do I pay?",
   ads_pay_for_button: "7c1f0e9a5b3d…8b9c0d1e",
+});
+
+/** The sample conversation's own words, in the bot's language. */
+const SCENE: Copy<{ channels: [string, string]; orders: string; ad: string }> = {
+  en: {
+    channels: ["Cinema Club", "Film Facts"],
+    orders: "<b>Your orders</b>\n\n<b>#1042</b> · Post in @cinema_club, 24 h",
+    ad: "🍿 Fresh popcorn, every night at Night Owl Cinemas.",
+  },
+  fa: {
+    channels: ["باشگاه سینما", "دانستنی‌های فیلم"],
+    orders: "<b>سفارش‌های شما</b>\n\n<b>#1042</b> · پست کانال سینما، 24 ساعت",
+    ad: "🍿 پاپ‌کورن تازه، هر شب در سینمای جغد شب.",
+  },
 };
 
 /** An ad shop text in its conversation: the advertiser's /ads, then the bot's message, its buttons or its pop-up. */
-function adScene(key: string, text: (key: string) => string, values: Record<string, string>): { messages: PreviewMessage[]; popup?: string } {
+function adScene(
+  key: string,
+  text: (key: string) => string,
+  values: Record<string, string>,
+  botLang: Lang,
+): { messages: PreviewMessage[]; popup?: string } {
+  const plain = (template: string, with_: Record<string, string> = values) => renderPlain(template, with_, botLang);
   const ask: PreviewMessage = {
     key: "ask",
     from: "user",
-    text: adPrompts[key] ?? (key === "ads_orders" || key === "ads_no_orders" || key.startsWith("ads_status") || key === "ads_pay_button" ? "/orders" : "/ads"),
+    text: adPrompts(botLang)[key] ?? (key === "ads_orders" || key === "ads_no_orders" || key.startsWith("ads_status") || key === "ads_pay_button" ? "/orders" : "/ads"),
   };
   // Messages the bot sends on its own (approval, reminders, the ad running) follow the approval, not something they said.
   const unprompted = key === "ads_payment" || key === "ads_pay_reminder" || key === "ads_pay_expired" || key === "ads_refund_due" ||
@@ -134,20 +154,20 @@ function adScene(key: string, text: (key: string) => string, values: Record<stri
           from: "bot",
           html: text(key),
           values,
-          buttons: ["1042", "1043"].map((n) => ({ key: n, text: renderPlain(text("ads_pay_for_button"), { ...values, order: n }) })),
+          buttons: ["1042", "1043"].map((n) => ({ key: n, text: plain(text("ads_pay_for_button"), { ...values, order: n }) })),
         },
       ],
     };
   if (unprompted) return { messages: [{ key: "text", from: "bot", html: text(key), values }] };
   if (key === "ads_too_many")
-    return { messages: [ask, { key: "slots", from: "bot", html: text("ads_ask_slots"), values }], popup: renderPlain(text(key), values) };
+    return { messages: [ask, { key: "slots", from: "bot", html: text("ads_ask_slots"), values }], popup: plain(text(key)) };
   if (key.startsWith("ads_status"))
-    return { messages: [ask, { key: "orders", from: "bot", html: `<b>Your orders</b>\n\n<b>#1042</b> · Post in @cinema_club, 24 h\n${renderPlain(text(key), values)}`, values }] };
+    return { messages: [ask, { key: "orders", from: "bot", html: `${SCENE[botLang].orders}\n${plain(text(key))}`, values }] };
   if (key === "ads_link_button")
     return {
       messages: [
         ask,
-        { key: "ad", from: "bot", text: "🍿 Fresh popcorn, every night at Night Owl Cinemas.", buttons: [{ key: "link", text: renderPlain(text(key), values), url: true }] },
+        { key: "ad", from: "bot", text: SCENE[botLang].ad, buttons: [{ key: "link", text: plain(text(key)), url: true }] },
       ],
     };
   const host = adButtonHosts[key];
@@ -160,7 +180,7 @@ function adScene(key: string, text: (key: string) => string, values: Record<stri
           from: "bot",
           html: text(host),
           values,
-          buttons: [{ key: "button", text: key === "ads_command" ? `/ads — ${renderPlain(text(key), values)}` : renderPlain(text(key), values), url: false }],
+          buttons: [{ key: "button", text: key === "ads_command" ? `/ads — ${plain(text(key))}` : plain(text(key)), url: false }],
         },
       ],
     };
@@ -206,6 +226,7 @@ const COPY: Copy<{
   undo: string;
   preview: string;
   previewNote: string;
+  speaks: (language: string) => string;
 }> = {
   en: {
     title: (username) => `Messages · @${username} · Sponsor Bot`,
@@ -232,6 +253,7 @@ const COPY: Copy<{
     undo: "Undo changes",
     preview: "Preview",
     previewNote: "With sample names; the bot fills in the real ones. Right-to-left text lines up on its own.",
+    speaks: (language) => `The bot speaks ${language}: these are its defaults, and the preview uses its sample names. Change its language on the bot’s page.`,
   },
   fa: {
     title: (username) => `پیام‌ها · @${username} · Sponsor Bot`,
@@ -258,29 +280,31 @@ const COPY: Copy<{
     undo: "برگرداندن تغییرات",
     preview: "پیش‌نمایش",
     previewNote: "با نام‌های نمونه؛ ربات نام‌های واقعی را می‌گذارد. متن راست‌به‌چپ خودش درست چیده می‌شود.",
+    speaks: (language) => `زبان ربات ${language} است: پیش‌فرض‌ها به همین زبان‌اند و پیش‌نمایش نام‌های نمونهٔ آن را نشان می‌دهد. زبان ربات را در صفحهٔ ربات عوض کنید.`,
   },
 };
 
-/** The conversation a text appears in, drawn with the drafts so every keystroke shows. */
-function sceneFor(key: string, text: (key: string) => string, bot: string): { messages: PreviewMessage[]; popup?: string } {
-  const channels = ["Cinema Club", "Film Facts"];
-  const values = { ...samples, bot, count: String(channels.length) };
+/** The conversation a text appears in, drawn with the drafts so every keystroke shows, in the bot's language. */
+function sceneFor(key: string, text: (key: string) => string, bot: string, botLang: Lang): { messages: PreviewMessage[]; popup?: string } {
+  const channels = SCENE[botLang].channels;
+  const values = { ...samplesFor(botLang), bot, count: String(channels.length) };
+  const plain = (template: string, with_?: Record<string, string>) => renderPlain(template, with_, botLang);
   const gate: PreviewMessage = {
     key: "gate",
     from: "bot",
     html: text("gate"),
     values,
     buttons: [
-      ...channels.map((c) => ({ key: c, text: renderPlain(text("join_button"), { channel: c }), url: true })),
-      { key: "joined", text: renderPlain(text("joined_button")) },
+      ...channels.map((c) => ({ key: c, text: plain(text("join_button"), { channel: c }), url: true })),
+      { key: "joined", text: plain(text("joined_button")) },
     ],
   };
   const start: PreviewMessage = { key: "start", from: "user", text: "/start" };
   const file: PreviewMessage = { key: "file", from: "bot", text: "🎬 Interstellar.2014.1080p.mkv" };
-  if (key.startsWith("ads_")) return adScene(key, text, values);
+  if (key.startsWith("ads_")) return adScene(key, text, values, botLang);
   switch (key) {
     case "not_joined":
-      return { messages: [start, gate], popup: renderPlain(text("not_joined"), { missing: channels[1], count: "1" }) };
+      return { messages: [start, gate], popup: plain(text("not_joined"), { missing: channels[1], count: "1" }) };
     case "welcome":
       return { messages: [start, { key: "welcome", from: "bot", html: text("welcome"), values }] };
     case "not_available":
@@ -299,7 +323,7 @@ function sceneFor(key: string, text: (key: string) => string, bot: string): { me
             from: "bot",
             html: text(key),
             values: { ...values, channel: channels[0] },
-            buttons: [{ key: "join", text: renderPlain(text("join_button"), { channel: channels[0] }), url: true }],
+            buttons: [{ key: "join", text: plain(text("join_button"), { channel: channels[0] }), url: true }],
           },
         ],
       };
@@ -323,11 +347,12 @@ export function TextsView({ id }: { id: string }) {
   const t = COPY[lang];
   const tools = toolsIn(lang);
   const nameOf = (text: TextRow) => textInfo(text, lang).name;
+  const botLang: Lang = detail?.bot.language ?? "en";
 
   const byKey = new Map((texts ?? []).map((t) => [t.key, t]));
   const value = (key: string) => drafts[key] ?? byKey.get(key)?.value ?? "";
   const dirtyKeys = Object.keys(drafts).filter((k) => byKey.has(k) && drafts[k] !== byKey.get(k)!.value);
-  const errorOf = (t: TextRow) => serverErrors[t.key] ?? checkTemplate(t, value(t.key));
+  const errorOf = (t: TextRow) => serverErrors[t.key] ?? checkTemplate(t, value(t.key), botLang);
   const current = byKey.get(active);
   const currentError = current ? errorOf(current) : null;
 
@@ -378,7 +403,7 @@ export function TextsView({ id }: { id: string }) {
 
   const save = async () => {
     if (!texts) return;
-    const invalid = texts.filter((t) => dirtyKeys.includes(t.key) && checkTemplate(t, value(t.key)));
+    const invalid = texts.filter((t) => dirtyKeys.includes(t.key) && checkTemplate(t, value(t.key), botLang));
     if (invalid.length > 0) {
       setActive(invalid[0].key);
       toast.error(t.fixFirst(nameOf(invalid[0])));
@@ -406,8 +431,8 @@ export function TextsView({ id }: { id: string }) {
   };
 
   const bot = detail?.bot;
-  const scene = bot ? sceneFor(active, value, bot.username) : null;
-  const length = current ? visibleLength(current.format, value(active)) : 0;
+  const scene = bot ? sceneFor(active, value, bot.username, botLang) : null;
+  const length = current ? visibleLength(current.format, value(active), samplesFor(botLang)) : 0;
 
   return (
     <>
@@ -555,7 +580,7 @@ export function TextsView({ id }: { id: string }) {
                         <div className="text-[13px] font-medium">{t.variables}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {current.variables.map((v) => (
-                            <Tooltip key={v.name} content={t.example(variableHint(v, lang), samples[v.name] ?? "")}>
+                            <Tooltip key={v.name} content={t.example(variableHint(v, lang), samplesFor(botLang)[v.name] ?? "")}>
                               <button
                                 type="button"
                                 disabled={!canManage}
@@ -591,8 +616,9 @@ export function TextsView({ id }: { id: string }) {
               <div className="bg-background px-6 py-6 sm:px-7 lg:col-span-2 xl:col-span-1">
                 <div className="xl:sticky xl:top-6">
                   <h2 className="mb-4 font-mono text-xs tracking-wide text-subtle uppercase">{t.preview}</h2>
-                  {scene && <ChatPreview bot={bot} messages={scene.messages} popup={scene.popup} className="mx-auto max-w-[400px]" />}
+                  {scene && <ChatPreview bot={bot} botLang={botLang} messages={scene.messages} popup={scene.popup} className="mx-auto max-w-[400px]" />}
                   <p className="mx-auto mt-3 max-w-[400px] text-[12px] text-muted-foreground">{t.previewNote}</p>
+                  <p className="mx-auto mt-2 max-w-[400px] text-[12px] text-muted-foreground">{t.speaks(botLangName(botLang, lang))}</p>
                 </div>
               </div>
             </div>

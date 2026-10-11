@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SponsorBot.Core.Bots;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
+using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Workspace;
 using SponsorBot.Host.Infrastructure;
@@ -9,8 +10,8 @@ using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Bots;
 
-public sealed record BotSummary(Guid Id, long TelegramId, string Username, string Name, BotMode Mode, BotStatus Status,
-    string? StatusDetail, string TokenHint, bool HasPhoto, int Users, int NewToday, int Blocked,
+public sealed record BotSummary(Guid Id, long TelegramId, string Username, string Name, BotMode Mode, Lang Language,
+    BotStatus Status, string? StatusDetail, string TokenHint, bool HasPhoto, int Users, int NewToday, int Blocked,
     DateTimeOffset? LastUpdateAt, DateTimeOffset CreatedAt);
 
 /// <summary>
@@ -40,9 +41,11 @@ public sealed record BotHealthReport(DateTimeOffset CheckedAt, bool Reachable, s
 
 public sealed record TokenRequest(string? Token);
 
-public sealed record ConnectRequest(string? Token, BotMode? Mode);
+public sealed record ConnectRequest(string? Token, BotMode? Mode, Lang? Language);
 
 public sealed record ModeRequest(BotMode? Mode);
+
+public sealed record LanguageRequest(Lang? Language);
 
 public static class BotsEndpoints
 {
@@ -73,8 +76,8 @@ public static class BotsEndpoints
         bots.MapPost("/", async (ConnectRequest request, BotService service, SponsorBotDbContext db, HttpContext http,
             TimeProvider clock, CancellationToken ct) => await Run(async () =>
         {
-            var bot = await service.ConnectAsync(request.Token, request.Mode ?? BotMode.Polling, ct);
-            Audit.Add(db, http, clock, "bot.connect", target: bot.Id.ToString(), data: new { bot.Username, bot.Mode });
+            var bot = await service.ConnectAsync(request.Token, request.Mode ?? BotMode.Polling, request.Language ?? Lang.En, ct);
+            Audit.Add(db, http, clock, "bot.connect", target: bot.Id.ToString(), data: new { bot.Username, bot.Mode, bot.Language });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { id = bot.Id });
         })).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
@@ -83,6 +86,29 @@ public static class BotsEndpoints
             HttpContext http, TimeProvider clock, CancellationToken ct) =>
             Act(id, db, http, clock, "bot.mode", bot => service.SetModeAsync(bot, request.Mode ?? bot.Mode, ct), ct))
             .RequireAuthorization(manage);
+
+        // The bot's language: the defaults of the texts it says (those its owner rewrote stay), the dates and lists in
+        // them, and its menu.
+        bots.MapPut("/{id:guid}/language", async (Guid id, LanguageRequest request, SponsorBotDbContext db, AdCommands commands,
+            Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+        {
+            var bot = await db.Bots.SingleOrDefaultAsync(b => b.Id == id, ct);
+            if (bot is null) return NotFound();
+            if (request.Language is not { } language)
+                return ApiResults.Invalid(new Dictionary<string, string> { ["language"] = Words.T("Pick a language.",
+                    "یک زبان انتخاب کنید.") });
+            if (bot.Language != language)
+            {
+                bot.Language = language;
+                bot.UpdatedAt = clock.GetUtcNow();
+                Audit.Add(db, http, clock, "bot.language", target: id.ToString(), data: new { bot.Username, Language = language });
+                await db.SaveChangesAsync(ct);
+                await commands.SyncAsync([id], ct, clearIdle: false);
+                await db.SaveChangesAsync(ct);
+                await outbox.FlushAsync(ct);
+            }
+            return Results.Ok((await SummariesAsync(db, clock, id, ct)).Single());
+        }).RequireAuthorization(manage);
 
         bots.MapPost("/{id:guid}/pause", (Guid id, BotService service, SponsorBotDbContext db, HttpContext http,
             TimeProvider clock, CancellationToken ct) =>
@@ -187,7 +213,8 @@ public static class BotsEndpoints
         var poller = bot.Mode == BotMode.Polling ? Lease(await leases.PeekAsync(BotRunner.PollLease(id), ct)) : null;
 
         if (bot.Status == BotStatus.TokenInvalid)
-            return Results.Ok(new BotHealthReport(now, false, bot.StatusDetail ?? "Telegram refused the token.", null, sender, poller));
+            return Results.Ok(new BotHealthReport(now, false, bot.StatusDetail ?? Words.T("Telegram refused the token.",
+                "تلگرام توکن را نپذیرفت."), null, sender, poller));
 
         try
         {
@@ -242,7 +269,7 @@ public static class BotsEndpoints
         return bots.Select(b =>
         {
             users.TryGetValue(b.Id, out var u);
-            return new BotSummary(b.Id, b.TelegramId, b.Username, b.Name, b.Mode, b.Status, b.StatusDetail, b.TokenHint,
+            return new BotSummary(b.Id, b.TelegramId, b.Username, b.Name, b.Mode, b.Language, b.Status, b.StatusDetail, b.TokenHint,
                 photos.Contains(b.Id), u?.Total ?? 0, u?.New ?? 0, u?.Blocked ?? 0,
                 lastUpdates.GetValueOrDefault(b.Id), b.CreatedAt);
         }).ToList();
@@ -279,5 +306,6 @@ public static class BotsEndpoints
     }
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That bot isn't connected any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That bot isn't connected any more.",
+            "این ربات دیگر وصل نیست."));
 }

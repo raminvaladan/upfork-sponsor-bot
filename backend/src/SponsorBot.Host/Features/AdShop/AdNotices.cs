@@ -33,12 +33,15 @@ public sealed partial class AdNotices(SponsorBotDbContext db, Outbox outbox, Bot
         return Tidy(profile.Text(key, [("first_name", firstName), ("order", order.Number), ("card", order.CardName), .. values]));
     }
 
-    /// <summary>The order's times, a line each, in the workspace's zone.</summary>
+    /// <summary>The language of the order's bot, for the dates and durations put into its texts.</summary>
+    public async Task<Lang> LangAsync(AdOrder order, CancellationToken ct) => (await profiles.GetAsync(order.BotId, ct)).Lang;
+
+    /// <summary>The order's times, a line each, in the workspace's zone and the bot's language.</summary>
     public async Task<string> SlotLinesAsync(AdOrder order, TimeZoneInfo zone, CancellationToken ct)
     {
         var ids = order.SlotIds;
         var times = await db.AdSlots.Where(s => ids.Contains(s.Id)).Select(s => s.StartsAt).ToListAsync(ct);
-        return AdShopText.Lines(times, zone);
+        return AdShopText.Lines(times, zone, await LangAsync(order, ct));
     }
 
     /// <summary>
@@ -51,10 +54,11 @@ public sealed partial class AdNotices(SponsorBotDbContext db, Outbox outbox, Bot
         var address = order.PayTo ?? settings.Address;
         if (string.IsNullOrEmpty(address) || order.PayBy is not { } payBy) return;
         var zone = (await calendar.ContextAsync(ct)).Zone;
+        var lang = await LangAsync(order, ct);
         var caption = await TextAsync(order, MessageTexts.AdsPayment, ct,
             ("amount", AdShopText.Exact(order.Due)), ("total", AdShopText.Exact(order.Total)), ("paid", AdShopText.Exact(order.Paid)),
-            ("address", address), ("network", AdShopText.Network(settings.Network)),
-            ("deadline", AdShopText.When(payBy, zone)), ("left", AdShopText.Left(payBy - clock.GetUtcNow())));
+            ("address", address), ("network", AdShopText.Network(settings.Network, lang)),
+            ("deadline", AdShopText.When(payBy, zone, lang)), ("left", AdShopText.Left(payBy - clock.GetUtcNow(), lang)));
         outbox.Enqueue(order.BotId, order.UserId, "sendPhoto", new JsonObject
         {
             ["chat_id"] = order.UserId,

@@ -163,7 +163,7 @@ public static partial class ChannelRefs
         var value = text?.Trim() ?? "";
         if (value.Length == 0)
         {
-            error = "Type the channel's @username or link.";
+            error = Words.T("Type the channel's @username or link.", "آیدی (@username) یا لینک کانال را بنویسید.");
             return false;
         }
 
@@ -171,7 +171,8 @@ public static partial class ChannelRefs
         {
             if (id >= 0)
             {
-                error = "Channel ids are negative, like -1001234567890.";
+                error = Words.T("Channel ids are negative, like -1001234567890.",
+                    "شناسهٔ کانال منفی است، مثل \u200E-1001234567890.");
                 return false;
             }
             reference = new ChannelRef(null, id);
@@ -183,7 +184,8 @@ public static partial class ChannelRefs
             var rest = link.Groups["rest"].Value.Trim('/');
             if (rest.StartsWith('+') || rest.StartsWith("joinchat", StringComparison.OrdinalIgnoreCase))
             {
-                error = "Bots can't open private invite links. Paste a post's link from the channel (Copy post link), or use “Forward a post”.";
+                error = Words.T("Bots can't open private invite links. Paste a post's link from the channel (Copy post link), or use “Forward a post”.",
+                    "ربات‌ها نمی‌توانند لینک‌های دعوت خصوصی را باز کنند. لینک یک پست از کانال را بچسبانید (Copy post link)، یا از «فوروارد یک پست» استفاده کنید.");
                 return false;
             }
             // A private channel's post link (t.me/c/1234567890/42) names the channel by its id without the -100.
@@ -196,7 +198,8 @@ public static partial class ChannelRefs
                     reference = new ChannelRef(null, privateId);
                     return true;
                 }
-                error = "That post link is incomplete. Copy it again from the channel.";
+                error = Words.T("That post link is incomplete. Copy it again from the channel.",
+                    "این لینک پست ناقص است. دوباره آن را از کانال کپی کنید.");
                 return false;
             }
             if (rest.StartsWith("s/", StringComparison.OrdinalIgnoreCase)) rest = rest[2..];
@@ -206,7 +209,8 @@ public static partial class ChannelRefs
         value = value.TrimStart('@');
         if (!Username().IsMatch(value))
         {
-            error = "That isn't a channel username. It looks like @channel or t.me/channel.";
+            error = Words.T("That isn't a channel username. It looks like @channel or t.me/channel.",
+                "این آیدی کانال نیست. شکلش مثل \u200E@channel یا t.me/channel است.");
             return false;
         }
         reference = new ChannelRef(value, null);

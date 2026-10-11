@@ -20,7 +20,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
   cardAsks,
-  cardTerms,
+  botCardTerms,
   kindLabel,
   kindLine,
   needLabel,
@@ -475,12 +475,14 @@ export function RateCardDialog({
     joins: input.joins,
   };
   const asks = cardAsks({ ...input, questions: input.questions.filter((q) => q.label.trim()) }, lang);
-  // The bot's own listing, in its words (English).
+  // The bot's own listing, in its words and language (the ads_card text's defaults).
+  const botLang = previewBot?.language ?? "en";
   const priceText = input.price ? usdt(input.price, "en") : "— USDT";
   const listing = [
-    `<b>${esc(name.trim() || kindLabel(kind, "en"))}</b>`,
-    `<b>${esc(priceText)}</b>`,
-    ...cardTerms(termsInput, "en").map((term) => `• ${esc(term)}`),
+    `<b>${esc(name.trim() || kindLabel(kind, botLang))}</b>`,
+    botLang === "fa" ? `قیمت هر جایگاه: <b>${esc(priceText)}</b>` : `<b>${esc(priceText)}</b> a slot`,
+    "",
+    ...botCardTerms(termsInput, botLang).map((term) => `• ${esc(term)}`),
     ...(description.trim() ? ["", esc(description.trim())] : []),
   ].join("\n");
 
@@ -532,14 +534,14 @@ export function RateCardDialog({
             <Section title={t.theCard}>
               <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
                 <Field label={t.name} error={fields.name} aside={<span className="font-mono">{digits(lang, `${name.trim().length}/60`)}</span>}>
-                  <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!editing} placeholder={t.namePlaceholder[kind]} />
+                  <Input dir="auto" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!editing} placeholder={t.namePlaceholder[kind]} />
                 </Field>
                 <Field label={t.price} error={fields.price}>
                   <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pe-2 font-mono text-[11.5px] text-muted-foreground">USDT</span>} />
                 </Field>
               </div>
               <Field label={t.description} error={fields.description} hint={t.descriptionHint} aside={<span className="font-mono">{digits(lang, `${description.trim().length}/400`)}</span>}>
-                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} className="min-h-20" placeholder={t.descriptionPlaceholder} />
+                <Textarea dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} className="min-h-20" placeholder={t.descriptionPlaceholder} />
               </Field>
               <Field label={t.soldIn} error={fields.bots} hint={t.soldInHint[kind]}>
                 <PickChips
@@ -756,10 +758,11 @@ export function RateCardDialog({
               {previewBot ? (
                 <ChatPreview
                   bot={previewBot}
+                  botLang={botLang}
                   className="shadow-soft"
                   messages={[
                     { key: "ask", from: "user", text: "/ads" },
-                    { key: "card", from: "bot", html: listing, buttons: [{ key: "book", text: `Book · ${priceText}` }] },
+                    { key: "card", from: "bot", html: listing, values: {}, buttons: [{ key: "book", text: `${botLang === "fa" ? "رزرو" : "Book"} · ${priceText}` }] },
                   ]}
                 />
               ) : (

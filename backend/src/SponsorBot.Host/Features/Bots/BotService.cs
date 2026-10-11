@@ -34,20 +34,21 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
         var clean = CleanToken(token);
         var me = await Telegram(() => api.GetMeAsync(clean, ct), tokenField: "token");
         if (!me.IsBot || string.IsNullOrEmpty(me.Username))
-            throw new BotProblem(400, "invalid", "That token isn't a bot's.", "token");
+            throw new BotProblem(400, "invalid", Words.T("That token isn't a bot's.", "این توکن مال یک ربات نیست."), "token");
         return me;
     }
 
     public async Task<bool> IsConnectedAsync(long telegramId, CancellationToken ct) =>
         await db.Bots.AnyAsync(b => b.TelegramId == telegramId, ct);
 
-    public async Task<Bot> ConnectAsync(string? token, BotMode mode, CancellationToken ct)
+    public async Task<Bot> ConnectAsync(string? token, BotMode mode, Lang language, CancellationToken ct)
     {
         if (mode == BotMode.Webhook && PublicUrl is null) throw NoPublicUrl();
         var clean = CleanToken(token);
         var me = await InspectAsync(clean, ct);
         if (await IsConnectedAsync(me.Id, ct))
-            throw new BotProblem(409, "already_connected", $"@{me.Username} is already connected.", "token");
+            throw new BotProblem(409, "already_connected", Words.T($"@{me.Username} is already connected.",
+                $"ربات @{me.Username} از قبل وصل است."), "token");
 
         var now = clock.GetUtcNow();
         var bot = new Bot
@@ -59,6 +60,7 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
             TokenHint = Bot.HintFor(clean),
             WebhookSecretProtected = secrets.Protect(BotSecrets.NewWebhookSecret()),
             Mode = mode,
+            Language = language,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -69,7 +71,8 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            throw new BotProblem(409, "already_connected", $"@{me.Username} is already connected.", "token");
+            throw new BotProblem(409, "already_connected", Words.T($"@{me.Username} is already connected.",
+                $"ربات @{me.Username} از قبل وصل است."), "token");
         }
 
         try
@@ -133,7 +136,8 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
         var clean = CleanToken(token);
         var me = await InspectAsync(clean, ct);
         if (me.Id != bot.TelegramId)
-            throw new BotProblem(400, "invalid", $"This token belongs to @{me.Username}, not @{bot.Username}.", "token");
+            throw new BotProblem(400, "invalid", Words.T($"This token belongs to @{me.Username}, not @{bot.Username}.",
+                $"این توکن مال @{me.Username} است، نه @{bot.Username}."), "token");
 
         bot.TokenProtected = secrets.Protect(clean);
         bot.TokenHint = Bot.HintFor(clean);
@@ -271,17 +275,20 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
     private static string CleanToken(string? token)
     {
         var clean = token?.Trim() ?? "";
-        if (clean.Length == 0) throw new BotProblem(400, "invalid", "Paste the bot's token.", "token");
+        if (clean.Length == 0) throw new BotProblem(400, "invalid", Words.T("Paste the bot's token.",
+            "توکن ربات را بچسبانید."), "token");
         if (!TelegramApi.IsWellFormedToken(clean))
             throw new BotProblem(400, "invalid",
-                "That doesn't look like a bot token. It looks like 123456789:AAH4… and comes from @BotFather.", "token");
+                Words.T("That doesn't look like a bot token. It looks like 123456789:AAH4… and comes from @BotFather.",
+                    "این به توکن ربات نمی‌ماند. شکلش مثل 123456789:AAH4… است و از \u200E@BotFather می‌آید."), "token");
         return clean;
     }
 
     private static string Name(TgUser me) => me.LastName is null ? me.FirstName : $"{me.FirstName} {me.LastName}";
 
     private BotProblem NoPublicUrl() => new(400, "invalid",
-        "Webhooks need this panel's public HTTPS address, which isn't set on this server. Use long polling, or set PublicUrl.",
+        Words.T("Webhooks need this panel's public HTTPS address, which isn't set on this server. Use long polling, or set PublicUrl.",
+            "وب‌هوک به آدرس عمومی HTTPS این پنل نیاز دارد که روی این سرور تنظیم نشده است. از لانگ‌پولینگ استفاده کنید، یا PublicUrl را تنظیم کنید."),
         "mode");
 
     /// <summary>Runs a Telegram call and turns its failures into owner-readable problems.</summary>
@@ -294,16 +301,19 @@ public sealed class BotService(SponsorBotDbContext db, TelegramApi api, BotSecre
         catch (TelegramException e) when (e.IsUnauthorized)
         {
             throw new BotProblem(400, "token_refused",
-                "Telegram doesn't recognise this token. Copy it again from @BotFather; it may have been revoked.", tokenField ?? "token");
+                Words.T("Telegram doesn't recognise this token. Copy it again from @BotFather; it may have been revoked.",
+                    "تلگرام این توکن را نمی‌شناسد. دوباره آن را از \u200E@BotFather کپی کنید؛ شاید باطل شده باشد."), tokenField ?? "token");
         }
         catch (TelegramException e) when (e.ErrorCode == 0)
         {
             throw new BotProblem(502, "telegram_unreachable",
-                "Telegram can't be reached from this server. Servers in Iran can't reach it: run the bot server elsewhere, or set Telegram:Proxy.");
+                Words.T("Telegram can't be reached from this server. Servers in Iran can't reach it: run the bot server elsewhere, or set Telegram:Proxy.",
+                    "از این سرور به تلگرام دسترسی نیست. سرورهای داخل ایران به آن دسترسی ندارند: سرور ربات را جای دیگری اجرا کنید، یا Telegram:Proxy را تنظیم کنید."));
         }
         catch (TelegramException e)
         {
-            throw new BotProblem(502, "telegram_error", $"Telegram said: {e.Description}");
+            throw new BotProblem(502, "telegram_error", Words.T($"Telegram said: {e.Description}",
+                $"پاسخ تلگرام: {e.Description}"));
         }
     }
 

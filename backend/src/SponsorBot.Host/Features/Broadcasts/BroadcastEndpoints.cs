@@ -100,14 +100,17 @@ public static class BroadcastEndpoints
             var broadcast = await db.Broadcasts.SingleOrDefaultAsync(b => b.Id == id, ct);
             if (broadcast is null) return NotFound();
             if (!broadcast.IsEditable || broadcast.AdRunId is not null) return Locked();
-            if (!request.HasFormContentType) return MediaProblem("Send the file as a form upload.");
+            if (!request.HasFormContentType) return MediaProblem(Words.T("Send the file as a form upload.",
+                "فایل را به صورت فرم آپلود بفرستید."));
             var form = await request.ReadFormAsync(ct);
-            if (form.Files.GetFile("file") is not { } file) return MediaProblem("Pick a picture, video or GIF.");
+            if (form.Files.GetFile("file") is not { } file) return MediaProblem(Words.T("Pick a picture, video or GIF.",
+                "یک تصویر، ویدیو یا GIF انتخاب کنید."));
             var (kind, problem) = BroadcastRules.CheckMedia(file.ContentType, file.Length);
             if (problem is not null) return MediaProblem(problem);
             // A caption is shorter than a message: the text has to fit it.
             if (!string.IsNullOrWhiteSpace(broadcast.Text) && BroadcastRules.CheckText(broadcast.Text, hasMedia: true) is { } tooLong)
-                return MediaProblem($"With a picture or video the text becomes its caption. {tooLong}");
+                return MediaProblem(Words.T($"With a picture or video the text becomes its caption. {tooLong}",
+                    $"با تصویر یا ویدیو، متن کپشن آن می‌شود. {tooLong}"));
 
             using var buffer = new MemoryStream();
             await file.CopyToAsync(buffer, ct);
@@ -159,7 +162,8 @@ public static class BroadcastEndpoints
             if (input.At is { } at && at > now.AddMinutes(1))
             {
                 if (at > now.AddDays(366))
-                    return ApiResults.Invalid(new Dictionary<string, string> { ["at"] = "Pick a time within a year." });
+                    return ApiResults.Invalid(new Dictionary<string, string> { ["at"] = Words.T("Pick a time within a year.",
+                        "زمانی تا یک سال آینده انتخاب کنید.") });
                 broadcast.Status = BroadcastStatus.Scheduled;
                 broadcast.ScheduledAt = at;
                 broadcast.UpdatedAt = now;
@@ -214,9 +218,11 @@ public static class BroadcastEndpoints
                 return ApiResults.Error(StatusCodes.Status409Conflict, "not_ready", notReady);
             var person = await db.BotUsers.AsNoTracking().SingleOrDefaultAsync(u => u.BotId == input.BotId && u.UserId == input.UserId, ct);
             if (person is null)
-                return ApiResults.Invalid(new Dictionary<string, string> { ["userId"] = "Pick someone who started this bot." });
+                return ApiResults.Invalid(new Dictionary<string, string> { ["userId"] = Words.T("Pick someone who started this bot.",
+                    "کسی را انتخاب کنید که این ربات را استارت کرده است.") });
             if (person.BlockedAt is not null)
-                return ApiResults.Invalid(new Dictionary<string, string> { ["userId"] = $"{person.FirstName} blocked the bot." });
+                return ApiResults.Invalid(new Dictionary<string, string> { ["userId"] = Words.T($"{person.FirstName} blocked the bot.",
+                    $"{person.FirstName} ربات را مسدود کرده است.") });
             await service.SendTestAsync(broadcast, input.BotId, input.UserId, person.FirstName, ct);
             Audit.Add(db, http, clock, "broadcast.test", target: id.ToString(), data: new { input.BotId, input.UserId });
             await db.SaveChangesAsync(ct);
@@ -232,7 +238,8 @@ public static class BroadcastEndpoints
             var now = clock.GetUtcNow();
             var copy = new Broadcast
             {
-                Name = source.Name.Length + 7 > BroadcastRules.MaxNameLength ? source.Name : $"{source.Name} (copy)",
+                Name = source.Name.Length + 7 > BroadcastRules.MaxNameLength ? source.Name : Words.T($"{source.Name} (copy)",
+                    $"{source.Name} (کپی)"),
                 Status = BroadcastStatus.Draft, BotIds = source.BotIds, Segment = source.Segment, Text = source.Text,
                 MediaKind = source.MediaKind, Buttons = source.Buttons, Protect = source.Protect, Silent = source.Silent,
                 Rate = source.Rate, CreatedBy = http.User.UserId(), CreatedAt = now, UpdatedAt = now,
@@ -255,7 +262,8 @@ public static class BroadcastEndpoints
             var broadcast = await db.Broadcasts.SingleOrDefaultAsync(b => b.Id == id, ct);
             if (broadcast is null) return NotFound();
             if (broadcast.Status is BroadcastStatus.Sending or BroadcastStatus.Paused || broadcast.AdRunId is not null)
-                return ApiResults.Error(StatusCodes.Status409Conflict, "busy", "Cancel it first; ad shop broadcasts stay with their order.");
+                return ApiResults.Error(StatusCodes.Status409Conflict, "busy", Words.T("Cancel it first; ad shop broadcasts stay with their order.",
+                    "اول آن را لغو کنید؛ ارسال‌های همگانی فروشگاه تبلیغات با سفارششان می‌مانند."));
             db.Broadcasts.Remove(broadcast);
             Audit.Add(db, http, clock, "broadcast.delete", target: id.ToString(), data: new { broadcast.Name });
             await db.SaveChangesAsync(ct);
@@ -272,7 +280,9 @@ public static class BroadcastEndpoints
         var segment = input.Segment ?? Segment.Everyone;
         var errors = new FieldErrors()
             .Check("name", BroadcastRules.CheckName(input.Name))
-            .Check("bots", bots.Length == 0 ? "Pick at least one bot." : known.Count != bots.Length ? "One of those bots is gone." : null)
+            .Check("bots", bots.Length == 0 ? Words.T("Pick at least one bot.",
+                "دست‌کم یک ربات انتخاب کنید.") : known.Count != bots.Length ? Words.T("One of those bots is gone.",
+                "یکی از آن ربات‌ها دیگر وجود ندارد.") : null)
             .Check("segment", BroadcastRules.CheckSegment(segment))
             .Check("text", string.IsNullOrWhiteSpace(input.Text) ? null : BroadcastRules.CheckText(input.Text, hasMedia))
             .Check("buttons", BroadcastRules.CheckButtons(input.Buttons))
@@ -298,8 +308,9 @@ public static class BroadcastEndpoints
     /// <summary>What a broadcast still lacks before it can go out, or null.</summary>
     private static string? ReadyProblem(Broadcast broadcast) =>
         broadcast.AdRunId is not null ? null :
-        string.IsNullOrWhiteSpace(broadcast.Text) && broadcast.MediaKind is null ? "Write the message, or add a picture or video, first." :
-        broadcast.BotIds.Length == 0 ? "Pick at least one bot first." : null;
+        string.IsNullOrWhiteSpace(broadcast.Text) && broadcast.MediaKind is null ? Words.T("Write the message, or add a picture or video, first.",
+            "اول پیام را بنویسید، یا عکس یا ویدیویی اضافه کنید.") :
+        broadcast.BotIds.Length == 0 ? Words.T("Pick at least one bot first.", "اول دست‌کم یک ربات انتخاب کنید.") : null;
 
     private static async Task<IResult> Act(Guid id, SponsorBotDbContext db, HttpContext http, TimeProvider clock, string action,
         Func<Broadcast, bool> allowed, Func<Broadcast, Task> run, CancellationToken ct)
@@ -307,7 +318,8 @@ public static class BroadcastEndpoints
         var broadcast = await db.Broadcasts.SingleOrDefaultAsync(b => b.Id == id, ct);
         if (broadcast is null) return NotFound();
         if (!allowed(broadcast))
-            return ApiResults.Error(StatusCodes.Status409Conflict, "wrong_state", "It changed meanwhile. Look again.");
+            return ApiResults.Error(StatusCodes.Status409Conflict, "wrong_state", Words.T("It changed meanwhile. Look again.",
+                "در این فاصله تغییر کرده است. دوباره نگاه کنید."));
         await run(broadcast);
         Audit.Add(db, http, clock, action, target: id.ToString(), data: new { broadcast.Name });
         await db.SaveChangesAsync(ct);
@@ -323,7 +335,7 @@ public static class BroadcastEndpoints
             b.BotIds.Where(bots.ContainsKey).Select(id => new BroadcastBot(id, bots[id].Username,
                 bots[id].Status == Core.Bots.BotStatus.Active)).ToList(),
             b.Text, b.MediaKind, BroadcastService.ReadSegment(b.Segment), b.Audience, b.Sent, b.Failed, b.Blocked, b.Skipped, b.Rate,
-            b.ScheduledAt, b.StartedAt, b.PausedAt, b.FinishedAt, b.Problem, b.OrderNumber,
+            b.ScheduledAt, b.StartedAt, b.PausedAt, b.FinishedAt, Stored.Show(b.Problem), b.OrderNumber,
             b.AdRunId is { } run && orders.TryGetValue(run, out var order) ? order : null, b.CreatedAt, b.UpdatedAt)).ToList();
     }
 
@@ -345,7 +357,8 @@ public static class BroadcastEndpoints
             media is null || broadcast.MediaKind is null ? null : new MediaInfo(broadcast.MediaKind, media.ContentType, media.FileName, media.Bytes),
             new RecipientCounts(Of(RecipientState.Waiting), Of(RecipientState.Queued), Of(RecipientState.Sent), Of(RecipientState.Failed),
                 Of(RecipientState.Blocked), Of(RecipientState.Skipped), Of(RecipientState.Cancelled)),
-            perBot.Select(p => new BotProgress(p.BotId, row.Bots.FirstOrDefault(b => b.Id == p.BotId)?.Username ?? "removed bot",
+            perBot.Select(p => new BotProgress(p.BotId, row.Bots.FirstOrDefault(b => b.Id == p.BotId)?.Username ?? Words.T("removed bot",
+                "ربات حذف‌شده"),
                 p.Audience, p.Sent)).ToList()));
     }
 
@@ -360,10 +373,12 @@ public static class BroadcastEndpoints
     }
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That broadcast doesn't exist any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That broadcast doesn't exist any more.",
+            "این ارسال همگانی دیگر وجود ندارد."));
 
     private static IResult Locked() =>
-        ApiResults.Error(StatusCodes.Status409Conflict, "locked", "It has started, so it can't be changed. Duplicate it to send it again.");
+        ApiResults.Error(StatusCodes.Status409Conflict, "locked", Words.T("It has started, so it can't be changed. Duplicate it to send it again.",
+            "شروع شده، پس تغییر نمی‌کند. برای ارسال دوباره، تکثیرش کنید."));
 
     private static IResult MediaProblem(string problem) =>
         ApiResults.Invalid(new Dictionary<string, string> { ["file"] = problem });

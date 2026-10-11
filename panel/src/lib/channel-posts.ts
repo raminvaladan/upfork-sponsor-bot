@@ -118,8 +118,18 @@ export function tagFor(username: string | null, title: string) {
   return raw.length === 0 ? "post" : raw.slice(0, 32);
 }
 
-/** The post a content gets by default: its title, and where the button leads. It's the channel's words, so English (as the bot's). */
-export function defaultPostText(title: string, botUsername: string) {
+/** Under a post's title: where the button leads, in the bot's language (as UploadDesk says it). */
+export function watchHint(botUsername: string, botLang: Lang = "en") {
+  return botLang === "fa" ? `روی «مشاهده» بزنید تا آن را از @${botUsername} بگیرید.` : `Tap Watch to get it from @${botUsername}.`;
+}
+
+/** The post a content gets by default: its title, and where the button leads. */
+export function defaultPostText(title: string, botUsername: string, botLang: Lang = "en") {
   const escaped = title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return `<b>${escaped}</b>\n\nTap Watch to get it from @${botUsername}.`;
+  return `<b>${escaped}</b>\n\n${watchHint(botUsername, botLang)}`;
+}
+
+/** The Watch button's default words, in the bot's language. */
+export function watchLabel(botLang: Lang = "en") {
+  return botLang === "fa" ? "▶️ مشاهده" : "▶️ Watch";
 }

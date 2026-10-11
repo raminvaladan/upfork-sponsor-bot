@@ -11,6 +11,7 @@ using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Queue;
 using SponsorBot.Host.Features.Statistics;
 using SponsorBot.Host.Features.Workspace;
+using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Gate;
@@ -79,7 +80,8 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
         var gate = await db.Gates.SingleOrDefaultAsync(g => g.Id == gateId && g.BotId == botId, ct);
         if (gate is null || gate.UserId != query.From.Id)
         {
-            Answer(botId, query, "This button has expired. Open the post’s link again.", alert: true);
+            Answer(botId, query, BotTexts.Say("This button has expired. Open the post’s link again.",
+                "این دکمه منقضی شده است. لینک پست را دوباره باز کنید."), alert: true);
             return null;
         }
         if (gate.PassedAt is not null)
@@ -98,7 +100,7 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
         if (missing.Count > 0)
         {
             Answer(botId, query, profile.Text(MessageTexts.NotJoined,
-                ("missing", string.Join(", ", missing.Select(c => c.Title))), ("count", missing.Count)), alert: true);
+                ("missing", Words.List(profile.Lang, missing.Select(c => c.Title))), ("count", missing.Count)), alert: true);
             var shown = missing.Select(c => c.Id).ToArray();
             if (!shown.SequenceEqual(gate.Shown) && query.Message is { } message)
             {
@@ -283,7 +285,7 @@ public sealed class GateService(SponsorBotDbContext db, Outbox outbox, Membershi
 
         foreach (var unknown in checks.Where(c => c.State == MemberState.Unknown))
         {
-            var problem = unknown.Problem ?? "Telegram didn't say";
+            var problem = unknown.Problem ?? Stored.TelegramSilent.Write();
             var health = Membership.HealthAfter(problem);
             var detail = problem.Length > 300 ? problem[..300] : problem;
             await db.Channels.Where(c => c.Id == unknown.Channel.Id).ExecuteUpdateAsync(s => s

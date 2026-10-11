@@ -7,6 +7,7 @@ using SponsorBot.Core.Gating;
 using SponsorBot.Core.Queue;
 using SponsorBot.Data;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Broadcasts;
@@ -26,14 +27,13 @@ public sealed class ChannelPostService(SponsorBotDbContext db, Outbox outbox, Ti
     public static string WatchLink(string botUsername, string code, string? source) =>
         $"https://t.me/{botUsername}?start={code}{(string.IsNullOrEmpty(source) ? "" : "-" + source)}";
 
-    /// <summary>What stops a bot posting in a channel now, or null.</summary>
+    /// <summary>What stops a bot posting in a channel now, or null. In English, as a post stores it (<see cref="Stored"/>).</summary>
     public static string? CanPost(Channel? channel, Bot bot)
     {
-        if (channel is null) return "The channel isn't in the panel any more.";
-        if (bot.Status != BotStatus.Active) return $"@{bot.Username} isn't running.";
-        if (channel.Health == ChannelHealth.Gone) return $"@{bot.Username} can't find {channel.Title} any more.";
-        if (!channel.IsAdmin || !channel.CanPostMessages)
-            return $"@{bot.Username} can't post in {channel.Title}: make it an admin with “Post messages”.";
+        if (channel is null) return Stored.PostChannelGone.Write();
+        if (bot.Status != BotStatus.Active) return Stored.BotNotRunning.Write(bot.Username);
+        if (channel.Health == ChannelHealth.Gone) return Stored.ChannelLost.Write(bot.Username, channel.Title);
+        if (!channel.IsAdmin || !channel.CanPostMessages) return Stored.CantPostShort.Write(bot.Username, channel.Title);
         return null;
     }
 
@@ -65,8 +65,8 @@ public sealed class ChannelPostService(SponsorBotDbContext db, Outbox outbox, Ti
         var channel = await db.Channels.AsNoTracking().SingleOrDefaultAsync(c => c.Id == post.ChannelId, ct);
         var content = await db.Contents.AsNoTracking().SingleOrDefaultAsync(c => c.Id == post.ContentId, ct);
         var problem = CanPost(channel, bot) ??
-                      (content is null ? "The content was removed." :
-                       !content.IsAvailable(now) ? $"“{content.Title}” is switched off or has ended." : null);
+                      (content is null ? Stored.ContentRemoved.Write() :
+                       !content.IsAvailable(now) ? Stored.ContentOff.Write(content.Title) : null);
         post.UpdatedAt = now;
         if (problem is not null)
         {
@@ -113,7 +113,7 @@ public sealed class ChannelPostService(SponsorBotDbContext db, Outbox outbox, Ti
         post.ChatTitle = channel.Title;
         post.ChatUsername = channel.Username;
         post.Problem = post.Pin && !channel.CanPinMessages
-            ? $"@{bot.Username} can't pin in {channel.Title}, so it goes up unpinned."
+            ? Stored.GoesUnpinned.Write(bot.Username, channel.Title)
             : null;
         post.Pin = post.Pin && channel.CanPinMessages;
     }
@@ -127,7 +127,7 @@ public sealed class ChannelPostService(SponsorBotDbContext db, Outbox outbox, Ti
         if (sent is null || sent.Status == OutboxStatus.Failed)
         {
             post.Status = PostStatus.Failed;
-            post.Problem = sent?.Error is { } error ? $"Telegram refused the post: {error}" : "The post was lost on its way.";
+            post.Problem = sent?.Error is { } error ? Stored.PostRefused.Write(error) : Stored.PostLost.Write();
             return true;
         }
         if (sent.Status == OutboxStatus.Cancelled)

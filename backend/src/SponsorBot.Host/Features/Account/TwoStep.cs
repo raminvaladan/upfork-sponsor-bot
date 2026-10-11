@@ -97,10 +97,13 @@ public sealed class TwoStep(SponsorBotDbContext db, IDataProtectionProvider prot
 
     public static string WrongMessage(TwoStepCode result) =>
         result == TwoStepCode.Unreadable
-            ? "Codes from your authenticator app can't be checked right now. Use one of your recovery codes."
-            : "That code isn't right. Enter the 6-digit code your authenticator app shows now, or a recovery code.";
+            ? Words.T("Codes from your authenticator app can't be checked right now. Use one of your recovery codes.",
+                "کدهای برنامهٔ احراز هویت فعلاً بررسی نمی‌شوند. از یکی از کدهای بازیابی‌تان استفاده کنید.")
+            : Words.T("That code isn't right. Enter the 6-digit code your authenticator app shows now, or a recovery code.",
+                "این کد درست نیست. کد 6 رقمی‌ای را که برنامهٔ احراز هویت همین الان نشان می‌دهد وارد کنید، یا یک کد بازیابی.");
 
-    public static string TooManyMessage => $"Too many wrong codes. Wait {FailureWindow.TotalMinutes:0} minutes, then try again.";
+    public static string TooManyMessage => Words.T($"Too many wrong codes. Wait {FailureWindow.TotalMinutes:0} minutes, then try again.",
+        $"کدهای اشتباه زیاد شد. {FailureWindow.TotalMinutes:0} دقیقه صبر کنید، بعد دوباره امتحان کنید.");
 
     /// <summary>A fresh set of recovery codes for the user (saved with the next SaveChanges); shown once.</summary>
     public List<string> AddRecoveryCodes(Guid userId)

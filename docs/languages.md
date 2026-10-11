@@ -16,8 +16,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Done 2026-10-11 |
 | 6     | Statistics (its range picker on the page's calendar), users, broadcasts, channel posts | Done 2026-10-11 |
 | 7     | Team, the audit log, the rest of Settings, the UI kit                                  | Done 2026-10-11 |
-| 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) | Next |
-| 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    |                 |
+| 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) | Done 2026-10-11 |
+| 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    | Next            |
 
 Each phase: translate its pages, check them in both languages at desktop and phone width (headless Chrome), run
 `tsc`, ESLint and `next build`, commit and push `main`.
@@ -25,8 +25,8 @@ Each phase: translate its pages, check them in both languages at desktop and pho
 ## How it works (phase 1)
 
 - **The choice** is a cookie, `sb_lang` (`en` or `fa`, a year), set by the switch in the user menu (Language), in
-  Settings → Appearance, and on the sign-in pages. Until someone picks, the browser's `Accept-Language` decides
-  (Persian for a browser set to Persian). Changing it reloads the page, since `<html lang dir>` is drawn by the server.
+  Settings → Appearance, and on the sign-in pages. Until someone picks, it's English, whatever the browser's language
+  (Ramin's call, 2026-10-11; `DEFAULT_LANG` in lib/i18n.ts). The API reads the same cookie (phase 8). Changing it reloads the page, since `<html lang dir>` is drawn by the server.
   The panel's addresses don't change: it's an admin panel, nothing for search engines.
 - **In code**: `src/lib/i18n.ts` (shared: `Lang`, `DIR`, `CALENDAR`, `LOCALE`, `Copy<T>`, `inLang`, `digits`,
   `ltr`, `rtl`, `pageLang`), `src/lib/i18n-server.ts` (`getLang()` for server components and metadata),
@@ -65,7 +65,7 @@ Each phase: translate its pages, check them in both languages at desktop and pho
 
 **Until a page's phase**, its words are English inside a right-to-left frame on a Persian page, and English sentences
 there end with their full stop on the wrong side: that's expected, and goes away as each phase translates its pages.
-The API's own messages (validation errors and the like) stay English until phase 8.
+Since phase 8 the API's own messages (validation errors and the like) come in the panel's language too.
 
 ## Persian copy: the words to keep using
 
@@ -141,7 +141,7 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   81 texts and 42 variables) and falls back to the server's English for a text added there and not here. Keep it in
   step with `MessageTexts.cs`.
 - **What the bot says stays the bot's**: its texts, the sample conversation in the previews, the channel post with its
-  Watch button. They're in the language the owner writes (English defaults until phase 8's decision). The previews'
+  Watch button. They're in the bot's language (phase 8), and whatever the owner rewrites them to. The previews'
   conversation is laid out like Telegram in any language (the visitor on the right), each bubble in its own text's
   direction.
 - Shared on the way: `copyText()` (lib/clipboard.ts) for every "… copied" toast, the template checker's messages
@@ -210,7 +210,7 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   the day it began on ("از ۹ مهر"), so it never pretends to be a Persian month.
 - Hashes, addresses, @usernames and the TronGrid key keep left to right (`dir="ltr"` on an inner span, or on the
   field); "2 × 15 USDT" reads left to right like the sum it is. The API's own messages (a run's problem, a payment's
-  check note) stay English until phase 8, in a `<bdi>` so their punctuation stays put. Persian placeholders in the
+  check note) sit in a `<bdi>` so their punctuation stays put; since phase 8 they're in the panel's language. Persian placeholders in the
   monospace hash and key fields use the sans face (mono spreads Persian letters apart).
 - Not seen in a browser: the change-times dialog (no order in review in the demo data); its words are in place and
   `tsc` checks them.
@@ -241,8 +241,8 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   are clauses that also read after «کسانی که»), `isEveryone` (the editor used to compare `segmentLine` with
   "Everyone"), `sampleName` (a preview's {first_name} is «سارا» for a Persian message, "Sara" otherwise: it follows the
   message, not the panel). `lib/channel-posts.ts`: `postStatusLabel`. The old `*Labels` records are gone.
-- **The channel's words stay the channel's**: a post's default text and its "▶️ Watch" button are English like the
-  bot's texts (phase 8's question); the panel around them is Persian.
+- **The channel's words stay the channel's**: a post's default text and its "▶️ Watch" button are in the bot's
+  language (phase 8), whatever the panel's; the panel around them is the panel's.
 - Fixed on the way: the language codes' placeholder ("en, fa, ru…") and button links keep left to right; a person's
   @username, bot names and ids read left to right inside Persian rows.
 
@@ -263,13 +263,56 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 - E-mail addresses, keys, codes and IP addresses read left to right inside Persian rows; recovery codes, the
   authenticator key and code fields are left to right. The downloaded recovery codes file is in the page's language.
 
+## Phase 8: done (2026-10-11)
+
+Ramin's answers (2026-10-11): Persian default bot texts, yes; English for anyone who hasn't picked a language; the
+working-week quick picks stay as built.
+
+- **The API speaks the panel's language.** `Words` (SponsorBot.Core/Words.cs) holds the language of the work at hand
+  in an `AsyncLocal`; `UseLanguage()` (Host/Infrastructure/Language.cs, first in the pipeline, so the error handler
+  follows it) sets it from the `sb_lang` cookie, English without one. Every message the panel can show is
+  `Words.T("English", "Persian")`: the Core rules (names, prices, passwords, broadcasts, campaigns, channel links…), the
+  endpoints, the rate limiter and the error handler, about 330 sentences. The template checker's Persian is word for
+  word the panel's own (lib/telegram-html.tsx), so the server and the browser say the same.
+- **Sentences the server stores and shows later** (why an ad's time waits or failed, why a broadcast or a channel post
+  stopped, a payment check's note, "Telegram didn't say") are written in English whoever's request or job made them, and
+  shown in the reader's language: `Stored` (Host/Infrastructure/Stored.cs) lists them as `Phrase(en, fa)` with numbered
+  values, `Write()` stores, `Stored.Show()` reads back (it matches the English and fills the Persian). Telegram's own
+  words inside them, and an owner's note, stay as they are. A new stored sentence goes in that list, or stays English.
+- **Each bot has a language** (`bots.language`, `En`/`Fa`, migration `BotLanguage`; existing bots English). Picked in
+  the connect dialog (the panel's language by default), changed on the bot's page (Connection → Language;
+  `PUT /api/bots/{id}/language`, audited as `bot.language`, the bot's /ads menu is set again). It decides the defaults
+  of the bot's texts (texts the owner rewrote stay), and how the bot writes what goes into them.
+- **Persian defaults for all 80 texts** (`MessageTexts.PersianDefaults` in SponsorBot.Core/Bots/MessageTexts.Fa.cs, with
+  `PersianSamples` for a Persian bot's length checks; a test holds every text to having one that passes its checks).
+  Lines start with a Persian word where they can (Telegram sets a paragraph's direction by its first letter): "قیمت هر
+  جایگاه: 15 USDT", not "15 USDT …". TRON is «ترون» in them; "Watch" is «مشاهده».
+- **What a Persian bot writes into its texts** is Persian too: dates "چهارشنبه 14 اکتبر · 10:00" (Gregorian, Persian
+  names, Western digits; `PersianDates` in Core/Words.cs, spelled out so the server's culture data doesn't matter),
+  durations "1 ساعت و 30 دقیقه" (`AdShopText.Left`, `ContentRules.Describe`), the card's terms, the network, lists
+  with «،», the calendar's day buttons (two to a row in Persian, the names are longer). `BotProfile.Lang` carries the
+  bot's language to every place that needs it; while a bot handles an update, `Words` is set to its language, so the
+  shared checks (a channel link an advertiser sends, the uploader's replies) answer in it. The uploader and
+  channel-claim messages (`BotTexts`, `UploadDesk`, `ChannelClaims`) are in the bot's language.
+- **Direction marks** (`MessageTexts.SettleText`/`SettleValue`, the same in the panel's preview): in a Persian bot's
+  message a left-to-right mark goes before a @username or a /command after Persian words (else the sign shows on the
+  wrong side, "bot@"), and around a value that starts in Latin letters, so "Interstellar (2014)" keeps its bracket.
+  Only for Persian bots; English bots' messages are byte for byte as before.
+- **The panel**: `BotSummary.language`, `botLangName`; the Messages editor shows the bot's defaults and previews with
+  its sample names, dates and marks (`samplesFor`, `TelegramText`/`renderPlain` take `botLang`); the gate preview on
+  Channels, the rate card's shop preview (`botCardTerms`, the bot's own words), a channel post's default text and
+  Watch button (`defaultPostText`, `watchLabel`, `watchHint`) and the content page's post follow the bot's language.
+  The chat preview sets each paragraph's direction by its first letter (`unicode-bidi: plaintext`), as Telegram does.
+- **Still English, on purpose**: CSV exports (column names and values are data), the audit log's actions and details,
+  Telegram's and TronGrid's own error words, the server's console commands and logs, and the names the server gives
+  what it makes on its own ("Ad order #1042", "Order #1042 · channel").
+- Tests: 19 new (Unit/LanguageTests, Integration/LanguageTests: the API answers in Persian with the cookie and in
+  English without; a Persian bot greets, gates and answers its uploader in Persian until switched back); 372 pass.
+
 ## Questions for Ramin
 
 1. ~~**Dates**~~: answered 2026-10-11: Gregorian, with Persian month names (phase 6), and Western digits (phase 7).
-2. **The bot's own texts** (what visitors and advertisers read in Telegram): today English defaults, each editable per
-   bot. Phase 8 could add Persian defaults (picked per bot when it's connected). Wanted?
-3. **The default language** for someone who hasn't chosen: their browser's (as built), or always English, or always
-   Persian?
-4. **The working week** in the calendar's quick picks for Persian: "شنبه تا چهارشنبه" and "پنجشنبه و جمعه" (as built), or
-   Saturday to Thursday with Friday alone?
+2. ~~**The bot's own texts**~~: answered 2026-10-11: Persian defaults too, per bot (phase 8).
+3. ~~**The default language**~~: answered 2026-10-11: English until someone picks (phase 8).
+4. ~~**The working week**~~: answered 2026-10-11: as built, «شنبه تا چهارشنبه» and «پنجشنبه و جمعه».
 5. ~~**"This month" on Payments**~~: settled with the first: Gregorian months everywhere, so it reads «این ماه».

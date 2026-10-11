@@ -126,17 +126,20 @@ public static class StatsRange
         last = today;
         if (!string.IsNullOrEmpty(to))
         {
-            if (!DateOnly.TryParseExact(to, "yyyy-MM-dd", out var parsed)) return "The end date isn't a date.";
+            if (!DateOnly.TryParseExact(to, "yyyy-MM-dd", out var parsed)) return Words.T("The end date isn't a date.",
+                "تاریخ پایان، تاریخ معتبری نیست.");
             last = parsed > today ? today : parsed;
             first = last.AddDays(1 - DefaultDays);
         }
         if (!string.IsNullOrEmpty(from))
         {
-            if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", out var parsed)) return "The start date isn't a date.";
+            if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", out var parsed)) return Words.T("The start date isn't a date.",
+                "تاریخ شروع، تاریخ معتبری نیست.");
             first = parsed;
         }
-        if (first > last) return "The start date is after the end date.";
-        if (last.DayNumber - first.DayNumber + 1 > MaxDays) return $"Pick at most {MaxDays} days.";
+        if (first > last) return Words.T("The start date is after the end date.", "تاریخ شروع بعد از تاریخ پایان است.");
+        if (last.DayNumber - first.DayNumber + 1 > MaxDays) return Words.T($"Pick at most {MaxDays} days.",
+            $"حداکثر {MaxDays} روز انتخاب کنید.");
         return null;
     }
 

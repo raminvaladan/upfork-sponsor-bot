@@ -81,7 +81,8 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(
-        new ApiError("rate_limited", "Too many attempts. Wait a minute and try again."), ct));
+        new ApiError("rate_limited", Words.T("Too many attempts. Wait a minute and try again.",
+            "تلاش‌ها زیاد شد. یک دقیقه صبر کنید و دوباره امتحان کنید.")), ct));
     o.AddPolicy(AuthEndpoints.SignInLimit, http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -228,6 +229,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
+app.UseLanguage();
 if (config.GetValue("Http:TrustProxy", false)) app.UseForwardedHeaders();
 
 app.UseExceptionHandler(errors => errors.Run(async http =>
@@ -236,11 +238,13 @@ app.UseExceptionHandler(errors => errors.Run(async http =>
     if (error is BadHttpRequestException bad)
     {
         http.Response.StatusCode = bad.StatusCode;
-        await http.Response.WriteAsJsonAsync(new ApiError("bad_request", "The request couldn't be read."));
+        await http.Response.WriteAsJsonAsync(new ApiError("bad_request",
+            Words.T("The request couldn't be read.", "درخواست خوانده نشد.")));
         return;
     }
     http.Response.StatusCode = StatusCodes.Status500InternalServerError;
-    await http.Response.WriteAsJsonAsync(new ApiError("server_error", "Something went wrong on the server."));
+    await http.Response.WriteAsJsonAsync(new ApiError("server_error",
+        Words.T("Something went wrong on the server.", "مشکلی در سرور پیش آمد.")));
 }));
 
 app.UseSecurityHeaders();

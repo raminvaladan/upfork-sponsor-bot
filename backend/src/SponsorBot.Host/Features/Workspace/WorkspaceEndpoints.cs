@@ -33,7 +33,8 @@ public static class WorkspaceEndpoints
         {
             var errors = new FieldErrors()
                 .Check("name", WorkspaceSettings.CheckName(request.Name))
-                .Check("timeZone", TimeZones.IsValid(request.TimeZone) ? null : "Pick a time zone from the list.");
+                .Check("timeZone", TimeZones.IsValid(request.TimeZone) ? null : Words.T("Pick a time zone from the list.",
+                    "یک منطقهٔ زمانی از فهرست انتخاب کنید."));
             if (errors.Any) return errors.ToResult();
 
             var ct = http.RequestAborted;

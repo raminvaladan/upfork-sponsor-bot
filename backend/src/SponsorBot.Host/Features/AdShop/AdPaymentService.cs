@@ -7,6 +7,7 @@ using SponsorBot.Data;
 using SponsorBot.Host.Features.Bots;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
 using SponsorBot.Tron;
 
@@ -47,7 +48,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
             var zone = (await calendar.ContextAsync(ct)).Zone;
             var settings = await store.GetAsync(ct);
             await notices.SendAsync(first, MessageTexts.AdsPayHint, ct, ("due", AdShopText.Exact(first.Due)),
-                ("address", first.PayTo ?? settings.Address), ("deadline", first.PayBy is { } by ? AdShopText.When(by, zone) : ""));
+                ("address", first.PayTo ?? settings.Address), ("deadline", first.PayBy is { } by ? AdShopText.When(by, zone, profile.Lang) : ""));
             return true;
         }
 
@@ -167,7 +168,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         catch (TronGridException e)
         {
             logger.LogWarning("Couldn't look up a payment on TRON: {Error}", e.Message);
-            payment.Note = e.IsKeyRefused ? "TronGrid refused the API key. Check it under Payments." : "TRON couldn't be reached; trying again.";
+            payment.Note = e.IsKeyRefused ? Stored.KeyRefused.Write() : Stored.TronUnreachable.Write();
             payment.NextCheckAt = now + TimeSpan.FromSeconds(30);
             await db.SaveChangesAsync(ct);
             return null;
@@ -195,7 +196,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         switch (result.Verdict)
         {
             case PaymentVerdict.Wait:
-                payment.Note = result.Reason == PaymentReason.Confirming ? "Found on TRON; waiting for it to be confirmed." : "Not on TRON yet.";
+                payment.Note = result.Reason == PaymentReason.Confirming ? Stored.Confirming.Write() : Stored.NotOnTron.Write();
                 payment.NextCheckAt = now + PaymentRules.CheckEvery;
                 decided = false;
                 break;
@@ -281,9 +282,10 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
             order.PayBy = PaymentRules.PayBy(now, TimeSpan.FromHours(settings.GraceHours), firstTime);
             await calendar.SetOrderStateAsync(order.Id, BookingState.Payment, order.PayBy, ct);
         }
+        var lang = await notices.LangAsync(order, ct);
         await notices.SendAsync(order, MessageTexts.AdsPayPartial, ct,
             ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)), ("due", AdShopText.Exact(order.Due)),
-            ("deadline", AdShopText.When(order.PayBy!.Value, zone)), ("left", AdShopText.Left(order.PayBy.Value - now)),
+            ("deadline", AdShopText.When(order.PayBy!.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
             ("address", order.PayTo));
     }
 
@@ -311,15 +313,20 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
     public async Task CreditByHandAsync(Guid orderId, Guid paymentId, Guid? by, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var order = await LockAsync(orderId, ct) ?? throw new BotProblem(404, "not_found", "That order isn't here any more.");
+        var order = await LockAsync(orderId, ct) ?? throw new BotProblem(404, "not_found", Words.T("That order isn't here any more.",
+            "این سفارش دیگر اینجا نیست."));
         var payment = await db.AdPayments.SingleOrDefaultAsync(p => p.Id == paymentId && p.OrderId == orderId, ct)
-            ?? throw new BotProblem(404, "not_found", "That payment isn't on this order.");
+            ?? throw new BotProblem(404, "not_found", Words.T("That payment isn't on this order.",
+                "این پرداخت مال این سفارش نیست."));
         if (payment is not { State: PaymentState.Rejected, Problem: PaymentProblem.TooEarly } || payment.Amount <= 0)
-            throw new BotProblem(409, "invalid", "Only a payment sent before the approval can be counted by hand.");
+            throw new BotProblem(409, "invalid", Words.T("Only a payment sent before the approval can be counted by hand.",
+                "فقط پرداختی که پیش از تأیید فرستاده شده دستی حساب می‌شود."));
         if (order.Status != OrderStatus.Payment)
-            throw new BotProblem(409, "invalid", "This order isn't waiting for payment any more.");
+            throw new BotProblem(409, "invalid", Words.T("This order isn't waiting for payment any more.",
+                "این سفارش دیگر منتظر پرداخت نیست."));
         if (await db.AdPayments.AnyAsync(p => p.Txid == payment.Txid && p.Id != payment.Id && p.State != PaymentState.Rejected, ct))
-            throw new BotProblem(409, "used", "This transaction already counts towards an order.");
+            throw new BotProblem(409, "used", Words.T("This transaction already counts towards an order.",
+                "این تراکنش از قبل برای یک سفارش حساب شده است."));
         payment.Problem = null;
         payment.CreditedBy = by;
         await CreditAsync(order, payment, clock.GetUtcNow(), ct);

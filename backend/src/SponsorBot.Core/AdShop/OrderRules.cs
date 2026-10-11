@@ -102,11 +102,14 @@ public static class OrderRules
     public static int AnswerLimit(AdQuestion question) => question.Long ? MaxLongAnswer : MaxShortAnswer;
 
     public static string? CheckReason(string? reason) =>
-        string.IsNullOrWhiteSpace(reason) ? "Say why, in a sentence: the advertiser sees it." :
-        reason.Trim().Length > MaxReasonLength ? $"Keep it under {MaxReasonLength} characters." : null;
+        string.IsNullOrWhiteSpace(reason) ? Words.T("Say why, in a sentence: the advertiser sees it.",
+            "در یک جمله بگویید چرا: تبلیغ‌دهنده آن را می‌بیند.") :
+        reason.Trim().Length > MaxReasonLength ? Words.T($"Keep it under {MaxReasonLength} characters.",
+            $"کمتر از {MaxReasonLength} کاراکتر باشد.") : null;
 
     public static string? CheckReviewHours(int? hours) =>
-        hours is null or < 1 or > MaxReviewHours ? $"Between 1 and {MaxReviewHours} hours (a week)." : null;
+        hours is null or < 1 or > MaxReviewHours ? Words.T($"Between 1 and {MaxReviewHours} hours (a week).",
+            $"بین 1 تا {MaxReviewHours} ساعت (یک هفته).") : null;
 
     public static List<AdAnswer> ReadAnswers(string json) => JsonSerializer.Deserialize<List<AdAnswer>>(json, Json) ?? [];
 

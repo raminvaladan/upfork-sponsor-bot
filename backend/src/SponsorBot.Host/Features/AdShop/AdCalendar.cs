@@ -148,8 +148,10 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
     {
         var now = clock.GetUtcNow();
         var times = starts.Select(t => t.ToUniversalTime()).Distinct().Order().ToList();
-        if (times.Count == 0) throw new BotProblem(400, "invalid", "Pick at least one time.", "starts");
-        if (times[0] <= now) throw new BotProblem(400, "invalid", "Slots have to be in the future.", "starts");
+        if (times.Count == 0) throw new BotProblem(400, "invalid", Words.T("Pick at least one time.",
+            "دست‌کم یک زمان انتخاب کنید."), "starts");
+        if (times[0] <= now) throw new BotProblem(400, "invalid", Words.T("Slots have to be in the future.",
+            "جایگاه‌ها باید در آینده باشند."), "starts");
         var first = times[0];
         var last = times[^1];
         var near = await db.AdSlots.AsNoTracking()
@@ -181,12 +183,14 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
         bool restore, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        if (slot.StartsAt <= now) throw new BotProblem(400, "invalid", "This slot is past, so it can't change any more.");
+        if (slot.StartsAt <= now) throw new BotProblem(400, "invalid", Words.T("This slot is past, so it can't change any more.",
+            "زمان این جایگاه گذشته، پس دیگر تغییر نمی‌کند."));
         if (restore) slot.Removed = false;
         if (capacity is { } cap && cap != slot.Capacity)
         {
             if (cap < slot.Taken)
-                throw new BotProblem(400, "invalid", $"{slot.Taken} places are booked, so it can't take fewer than {slot.Taken}.", "capacity");
+                throw new BotProblem(400, "invalid", Words.T($"{slot.Taken} places are booked, so it can't take fewer than {slot.Taken}.",
+                    $"{slot.Taken} جا رزرو شده، پس ظرفیت نمی‌تواند کمتر از {slot.Taken} باشد."), "capacity");
             slot.Capacity = cap;
             slot.Edited = slot.PatternId is not null;
         }
@@ -200,9 +204,11 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
         var moved = slot;
         if (startsAt?.ToUniversalTime() is { } at && at != slot.StartsAt)
         {
-            if (at <= now) throw new BotProblem(400, "invalid", "Pick a time in the future.", "startsAt");
+            if (at <= now) throw new BotProblem(400, "invalid", Words.T("Pick a time in the future.",
+                "زمانی در آینده انتخاب کنید."), "startsAt");
             if (await db.AdBookings.AnyAsync(b => b.SlotId == slot.Id && b.ReleasedAt == null, ct))
-                throw new BotProblem(400, "invalid", "It has bookings, so it stays at its time. Free them first, or add another slot.", "startsAt");
+                throw new BotProblem(400, "invalid", Words.T("It has bookings, so it stays at its time. Free them first, or add another slot.",
+                    "رزرو دارد، پس در همان زمان می‌ماند. اول رزروها را آزاد کنید، یا جایگاه دیگری اضافه کنید."), "startsAt");
             if (slot.PatternId is null)
             {
                 slot.StartsAt = at;
@@ -231,14 +237,16 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
     /// </summary>
     public async Task RemoveSlotAsync(AdSlot slot, CancellationToken ct)
     {
-        if (slot.StartsAt <= clock.GetUtcNow()) throw new BotProblem(400, "invalid", "This slot is past; it stays as history.");
+        if (slot.StartsAt <= clock.GetUtcNow()) throw new BotProblem(400, "invalid", Words.T("This slot is past; it stays as history.",
+            "زمان این جایگاه گذشته است؛ به عنوان سابقه می‌ماند."));
         var done = slot.PatternId is null
             ? await db.AdSlots.Where(s => s.Id == slot.Id && s.Taken == 0).ExecuteDeleteAsync(ct)
             : await db.AdSlots.Where(s => s.Id == slot.Id && s.Taken == 0).ExecuteUpdateAsync(u => u
                 .SetProperty(s => s.Removed, true)
                 .SetProperty(s => s.UpdatedAt, clock.GetUtcNow()), ct);
         if (done == 0)
-            throw new BotProblem(409, "booked", "Something is booked in this slot. Free the bookings first, then remove it.");
+            throw new BotProblem(409, "booked", Words.T("Something is booked in this slot. Free the bookings first, then remove it.",
+                "چیزی در این جایگاه رزرو شده است. اول رزروها را آزاد کنید، بعد حذفش کنید."));
     }
 
     // ── Bookings ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -253,15 +261,20 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
         var (settings, _) = await ContextAsync(ct);
         var now = clock.GetUtcNow();
         var ids = slotIds.Distinct().ToList();
-        if (ids.Count == 0) throw new BotProblem(400, "invalid", "Pick at least one slot.");
+        if (ids.Count == 0) throw new BotProblem(400, "invalid", Words.T("Pick at least one slot.",
+            "دست‌کم یک جایگاه انتخاب کنید."));
         if (!byOwner && settings.MaxSlotsPerOrder is { } max && ids.Count > max)
-            throw new BotProblem(400, "invalid", $"At most {max} slots in one order.");
+            throw new BotProblem(400, "invalid", Words.T($"At most {max} slots in one order.",
+                $"حداکثر {max} جایگاه در یک سفارش."));
         var card = await db.RateCards.AsNoTracking().SingleOrDefaultAsync(c => c.Id == cardId, ct)
-                   ?? throw new BotProblem(404, "not_found", "That rate card doesn't exist any more.", "cardId");
-        if (!byOwner && !card.Active) throw new BotProblem(409, "inactive", "That rate card is switched off.");
+                   ?? throw new BotProblem(404, "not_found", Words.T("That rate card doesn't exist any more.",
+                       "این تعرفه دیگر وجود ندارد."), "cardId");
+        if (!byOwner && !card.Active) throw new BotProblem(409, "inactive", Words.T("That rate card is switched off.",
+            "این تعرفه خاموش است."));
 
         var slots = await db.AdSlots.AsNoTracking().Where(s => ids.Contains(s.Id)).ToListAsync(ct);
-        if (slots.Count != ids.Count) throw new BotProblem(404, "not_found", "That slot doesn't exist any more.");
+        if (slots.Count != ids.Count) throw new BotProblem(404, "not_found", Words.T("That slot doesn't exist any more.",
+            "این جایگاه دیگر وجود ندارد."));
         var first = slots.Min(s => s.StartsAt);
         var last = slots.Max(s => s.StartsAt);
         var blocks = await db.AdBlocks.AsNoTracking().Where(b => b.EndsAt > first && b.StartsAt <= last).ToListAsync(ct);
@@ -279,7 +292,8 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
                     .ExecuteUpdateAsync(u => u
                         .SetProperty(s => s.Taken, s => s.Taken + 1)
                         .SetProperty(s => s.UpdatedAt, now), ct);
-                if (took == 0) throw new BotProblem(409, "full", "Someone just took the last place in that slot.");
+                if (took == 0) throw new BotProblem(409, "full", Words.T("Someone just took the last place in that slot.",
+                    "کسی همین الان آخرین جای این جایگاه را گرفت."));
                 bookings.Add(new AdBooking
                 {
                     SlotId = slot.Id,
@@ -422,7 +436,8 @@ public sealed class AdCalendar(SponsorBotDbContext db, TimeProvider clock, ILogg
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
         {
-            throw new BotProblem(409, "booked", "Someone booked this slot just now. Look again and try once more.");
+            throw new BotProblem(409, "booked", Words.T("Someone booked this slot just now. Look again and try once more.",
+                "کسی همین الان این جایگاه را رزرو کرد. دوباره نگاه کنید و یک بار دیگر امتحان کنید."));
         }
     }
 }

@@ -33,7 +33,8 @@ public static class StatisticsEndpoints
             SponsorBotDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct) =>
         {
             if (!Tables.Contains(table))
-                return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "There's no such table to export.");
+                return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("There's no such table to export.",
+                    "چنین جدولی برای خروجی وجود ندارد."));
             var (first, last, error) = await RangeAsync(db, clock, from, to, ct);
             if (error is not null) return error;
 

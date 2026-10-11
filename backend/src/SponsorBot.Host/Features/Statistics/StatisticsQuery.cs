@@ -280,7 +280,8 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             var id = Guid.Parse(r.Key);
             return found.TryGetValue(id, out var c)
                 ? new ContentStat(id, c.Title, c.Code, c.Kind, c.Username, r.Opens, r.Gates, r.Deliveries, false)
-                : new ContentStat(id, "Removed content", null, null, null, r.Opens, r.Gates, r.Deliveries, true);
+                : new ContentStat(id, Words.T("Removed content",
+                    "محتوای حذف‌شده"), null, null, null, r.Opens, r.Gates, r.Deliveries, true);
         }).ToList();
     }
 
@@ -312,7 +313,7 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             var id = Guid.Parse(r.Key);
             return found.TryGetValue(id, out var c)
                 ? new ChannelStat(id, c.Title, c.Username, c.Bot, r.Value, false)
-                : new ChannelStat(id, "Removed channel", null, null, r.Value, true);
+                : new ChannelStat(id, Words.T("Removed channel", "کانال حذف‌شده"), null, null, r.Value, true);
         }).ToList();
     }
 
@@ -395,7 +396,8 @@ public sealed class StatisticsQuery(SponsorBotDbContext db, TimeProvider clock)
             {
                 var money = revenue.SingleOrDefault(r => r.CardId == id);
                 (string Name, AdKind Kind)? known = id is { } cardId && names.TryGetValue(cardId, out var n) ? n : null;
-                return new CardStat(id, known?.Name ?? "Removed order", known?.Kind, money?.Orders ?? 0, money?.Payments ?? 0,
+                return new CardStat(id, known?.Name ?? Words.T("Removed order",
+                    "سفارش حذف‌شده"), known?.Kind, money?.Orders ?? 0, money?.Payments ?? 0,
                     money?.Amount ?? 0, id is { } c ? soldBy.GetValueOrDefault(c) : 0);
             })
             .OrderByDescending(c => c.Revenue).ThenByDescending(c => c.Sold).ThenBy(c => c.Name, StringComparer.Ordinal)

@@ -11,6 +11,7 @@ using SponsorBot.Data;
 using SponsorBot.Host.Features.AdShop;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Infrastructure;
 using SponsorBot.Telegram;
 
 namespace SponsorBot.Host.Features.Broadcasts;
@@ -106,7 +107,8 @@ public sealed class BroadcastService(SponsorBotDbContext db, Outbox outbox, BotP
     {
         var running = await db.Bots.AsNoTracking().Where(b => broadcast.BotIds.Contains(b.Id) && b.Status == BotStatus.Active)
             .Select(b => b.Id).ToListAsync(ct);
-        if (running.Count == 0) return broadcast.BotIds.Length == 1 ? "Its bot isn't running." : "None of its bots is running.";
+        if (running.Count == 0)
+            return broadcast.BotIds.Length == 1 ? Stored.BroadcastBotNotRunning.Write() : Stored.NoBotRunning.Write();
 
         var now = clock.GetUtcNow();
         broadcast.Status = BroadcastStatus.Sending;
@@ -316,7 +318,7 @@ public sealed class BroadcastService(SponsorBotDbContext db, Outbox outbox, BotP
                 .OrderByDescending(o => o.Id).Select(o => o.Error).ToListAsync(ct);
             if (failures.Count >= 3)
             {
-                await PauseAsync(broadcast, $"Telegram didn't take its {broadcast.MediaKind}: {failures[0]}", ct);
+                await PauseAsync(broadcast, Stored.MediaRefused.Write(broadcast.MediaKind, failures[0]), ct);
                 return;
             }
             attach = true;

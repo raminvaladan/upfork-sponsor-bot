@@ -8,8 +8,9 @@ public sealed record WorkspaceSettings(string Name, string TimeZone)
 
     public static string? CheckName(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return "Give the workspace a name.";
-        if (name.Trim().Length > MaxNameLength) return $"Keep it under {MaxNameLength} characters.";
+        if (string.IsNullOrWhiteSpace(name)) return Words.T("Give the workspace a name.", "برای فضای کاری نامی بگذارید.");
+        if (name.Trim().Length > MaxNameLength) return Words.T($"Keep it under {MaxNameLength} characters.",
+            $"کمتر از {MaxNameLength} کاراکتر باشد.");
         return null;
     }
 }

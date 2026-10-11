@@ -16,8 +16,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { count } from "@/lib/format";
-import { demoToken, isTokenShaped, modeLabel, useBotAction, useBots, type BotMode, type Inspected } from "@/lib/bots";
-import { ltr, type Copy } from "@/lib/i18n";
+import { botLangName, demoToken, isTokenShaped, modeLabel, useBotAction, useBots, type BotMode, type Inspected } from "@/lib/bots";
+import { LANGS, ltr, type Copy, type Lang } from "@/lib/i18n";
 import { BotAvatar } from "./bot-avatar";
 
 const COPY: Copy<{
@@ -40,6 +40,8 @@ const COPY: Copy<{
   webhookText: string;
   pollingText: string;
   noPublicUrl: string;
+  speaks: string;
+  speaksText: (language: string) => string;
   where: string;
   steps: [React.ReactNode, React.ReactNode, React.ReactNode];
   cancel: string;
@@ -66,6 +68,9 @@ const COPY: Copy<{
     pollingText: "A worker asks Telegram for updates all the time. Works anywhere, without a public address.",
     noPublicUrl:
       "This server has no public HTTPS address set (PublicUrl), so Telegram can’t reach a webhook here. Use long polling.",
+    speaks: "The bot’s language",
+    speaksText: (language) =>
+      `It greets people, asks and answers in ${language}, with dates and its menu to match. Change it any time on the bot’s page; texts you rewrite stay yours.`,
     where: "Where do I get a token?",
     steps: [
       <>
@@ -103,6 +108,9 @@ const COPY: Copy<{
     webhookText: "تلگرام هر به‌روزرسانی را همان لحظه به این پنل می‌فرستد. برای ربات‌های پرکار بهترین است.",
     pollingText: "یک ورکر مدام از تلگرام به‌روزرسانی می‌گیرد. همه‌جا کار می‌کند، بدون نشانی عمومی.",
     noPublicUrl: `این سرور نشانی HTTPS عمومی ندارد (${ltr("PublicUrl")})، پس تلگرام اینجا به وب‌هوک نمی‌رسد. از لانگ‌پولینگ استفاده کنید.`,
+    speaks: "زبان ربات",
+    speaksText: (language) =>
+      `ربات به ${language} خوش‌آمد می‌گوید، می‌پرسد و جواب می‌دهد، و تاریخ‌ها و منویش هم به همین زبان است. هر وقت خواستید در صفحهٔ ربات عوضش کنید؛ متن‌هایی که خودتان بنویسید همان‌طور می‌مانند.`,
     where: "توکن را از کجا بگیرم؟",
     steps: [
       <>
@@ -172,6 +180,9 @@ export function ConnectBotDialog({ open, onOpenChange }: { open: boolean; onOpen
   const [token, setToken] = React.useState("");
   const [mode, setMode] = React.useState<BotMode | null>(null);
   const chosenMode: BotMode = mode ?? (webhookAvailable ? "webhook" : "polling");
+  // The bot speaks the panel's language unless picked otherwise.
+  const [botLang, setBotLang] = React.useState<Lang | null>(null);
+  const chosenLang: Lang = botLang ?? lang;
   const trimmed = token.trim();
   const debounced = useDebounced(trimmed, 350);
   const shaped = isTokenShaped(debounced);
@@ -186,12 +197,13 @@ export function ConnectBotDialog({ open, onOpenChange }: { open: boolean; onOpen
   });
 
   const connect = useBotAction<{ id: string }>(() =>
-    api<{ id: string }>("/bots", { method: "POST", body: { token: trimmed, mode: chosenMode } }),
+    api<{ id: string }>("/bots", { method: "POST", body: { token: trimmed, mode: chosenMode, language: chosenLang } }),
   );
 
   const reset = () => {
     setToken("");
     setMode(null);
+    setBotLang(null);
     connect.reset();
   };
 
@@ -334,6 +346,17 @@ export function ConnectBotDialog({ open, onOpenChange }: { open: boolean; onOpen
               </p>
             )}
             {modeError && <p className="text-[12.5px] text-rose-text">{modeError}</p>}
+          </div>
+
+          <div className="mt-6 grid gap-2">
+            <div className="text-[13px] font-medium">{t.speaks}</div>
+            <Segmented<Lang>
+              label={t.speaks}
+              value={chosenLang}
+              onChange={(l) => setBotLang(l)}
+              options={LANGS.map((value) => ({ value, label: <span lang={value}>{botLangName(value, value)}</span> }))}
+            />
+            <p className="text-[12.5px] leading-relaxed text-muted-foreground">{t.speaksText(botLangName(chosenLang, lang))}</p>
           </div>
 
           <div className="mt-6">

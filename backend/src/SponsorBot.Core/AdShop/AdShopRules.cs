@@ -55,57 +55,72 @@ public static class AdShopRules
     // ── Rate cards ────────────────────────────────────────────────────────────────────────────────────────────────
 
     public static string? CheckName(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? "Give it a name advertisers will understand, like “Post in @films, 24 h”." :
-        name.Trim().Length > MaxNameLength ? $"Keep it under {MaxNameLength} characters." : null;
+        string.IsNullOrWhiteSpace(name) ? Words.T("Give it a name advertisers will understand, like “Post in @films, 24 h”.",
+            "نامی بگذارید که تبلیغ‌دهنده‌ها بفهمند، مثل «پست در @films، 24 ساعت».") :
+        name.Trim().Length > MaxNameLength ? Words.T($"Keep it under {MaxNameLength} characters.",
+            $"کمتر از {MaxNameLength} کاراکتر باشد.") : null;
 
     public static string? CheckDescription(string? description) =>
         description is not null && description.Trim().Length > MaxDescriptionLength
-            ? $"Keep it under {MaxDescriptionLength} characters." : null;
+            ? Words.T($"Keep it under {MaxDescriptionLength} characters.",
+                $"کمتر از {MaxDescriptionLength} کاراکتر باشد.") : null;
 
     public static string? CheckPrice(decimal? price) =>
-        price is null ? "Set a price in USDT." :
-        price <= 0 ? "A price above zero." :
-        price > MaxPrice ? "That price is too large." :
-        decimal.Round(price.Value, 2) != price.Value ? "At most two decimals, like 12.50." : null;
+        price is null ? Words.T("Set a price in USDT.", "قیمت را به USDT تعیین کنید.") :
+        price <= 0 ? Words.T("A price above zero.", "قیمتی بیشتر از صفر.") :
+        price > MaxPrice ? Words.T("That price is too large.", "این قیمت خیلی زیاد است.") :
+        decimal.Round(price.Value, 2) != price.Value ? Words.T("At most two decimals, like 12.50.",
+            "حداکثر دو رقم اعشار، مثل 12.50.") : null;
 
     public static string? CheckStays(int? hours) =>
         hours is null ? null :
         hours < 1 || hours > MaxStaysHours
-            ? $"Between 1 and {MaxStaysHours} hours: Telegram lets bots delete only posts younger than 48 hours. Or let it stay."
+            ? Words.T($"Between 1 and {MaxStaysHours} hours: Telegram lets bots delete only posts younger than 48 hours. Or let it stay.",
+                $"بین 1 تا {MaxStaysHours} ساعت: تلگرام فقط به ربات‌ها اجازه می‌دهد پست‌های کمتر از 48 ساعت را پاک کنند. یا بگذارید بماند.")
             : null;
 
     public static string? CheckPin(int? pinHours, int? staysHours) =>
         pinHours is null ? null :
-        pinHours < 1 ? "At least an hour." :
-        staysHours is { } stays && pinHours > stays ? "It can't stay pinned longer than it stays up." :
-        pinHours > MaxPinHours ? $"At most a week ({MaxPinHours} hours)." : null;
+        pinHours < 1 ? Words.T("At least an hour.", "دست‌کم یک ساعت.") :
+        staysHours is { } stays && pinHours > stays ? Words.T("It can't stay pinned longer than it stays up.",
+            "نمی‌تواند بیشتر از مدتی که می‌ماند سنجاق بماند.") :
+        pinHours > MaxPinHours ? Words.T($"At most a week ({MaxPinHours} hours).",
+            $"حداکثر یک هفته ({MaxPinHours} ساعت).") : null;
 
     public static string? CheckSponsorship(int? days, int? joins) =>
-        days is null && joins is null ? "Give it a number of days or a number of joins." :
-        days is not null && joins is not null ? "Days or joins, not both." :
-        days is < 1 or > MaxDays ? $"Between 1 and {MaxDays} days." :
-        joins is < MinJoins or > MaxJoins ? $"Between {MinJoins} and {MaxJoins:N0} joins." : null;
+        days is null && joins is null ? Words.T("Give it a number of days or a number of joins.",
+            "تعداد روز یا تعداد عضویت را مشخص کنید.") :
+        days is not null && joins is not null ? Words.T("Days or joins, not both.", "روز یا عضویت، نه هر دو.") :
+        days is < 1 or > MaxDays ? Words.T($"Between 1 and {MaxDays} days.", $"بین 1 تا {MaxDays} روز.") :
+        joins is < MinJoins or > MaxJoins ? Words.T($"Between {MinJoins} and {MaxJoins:N0} joins.",
+            $"بین {MinJoins} تا {MaxJoins:N0} عضویت.") : null;
 
     public static string? CheckTextLimit(int limit, Need media) =>
-        limit < 1 ? "At least 1 character." :
+        limit < 1 ? Words.T("At least 1 character.", "دست‌کم 1 کاراکتر.") :
         media != Need.None && limit > CaptionLimit
-            ? $"With a photo or video the text is a caption: at most {CaptionLimit} characters." :
-        limit > MessageLimit ? $"Telegram messages hold at most {MessageLimit} characters." : null;
+            ? Words.T($"With a photo or video the text is a caption: at most {CaptionLimit} characters.",
+                $"با عکس یا ویدیو، متن کپشن است: حداکثر {CaptionLimit} کاراکتر.") :
+        limit > MessageLimit ? Words.T($"Telegram messages hold at most {MessageLimit} characters.",
+            $"پیام تلگرام حداکثر {MessageLimit} کاراکتر جا دارد.") : null;
 
     public static string? CheckMedia(Need media, bool photo, bool video) =>
-        media != Need.None && !photo && !video ? "Allow photos, videos or both." : null;
+        media != Need.None && !photo && !video ? Words.T("Allow photos, videos or both.",
+            "عکس، ویدیو یا هر دو را مجاز کنید.") : null;
 
     /// <summary>A post or a broadcast has to say something: text, a photo or video, or both.</summary>
     public static string? CheckContent(AdKind kind, Need text, Need media) =>
         kind != AdKind.GateSponsorship && text == Need.None && media == Need.None
-            ? "The ad needs text, a photo or video, or both." : null;
+            ? Words.T("The ad needs text, a photo or video, or both.", "تبلیغ متن، عکس یا ویدیو، یا هر دو لازم دارد.") : null;
 
     public static string? CheckQuestions(IReadOnlyList<AdQuestion> questions)
     {
-        if (questions.Count > MaxQuestions) return $"At most {MaxQuestions} questions.";
-        if (questions.Any(q => string.IsNullOrWhiteSpace(q.Label))) return "Every question needs its wording.";
-        if (questions.Any(q => q.Label.Trim().Length > MaxQuestionLength)) return $"Keep each question under {MaxQuestionLength} characters.";
-        if (questions.Select(q => q.Label.Trim().ToLowerInvariant()).Distinct().Count() != questions.Count) return "Two questions say the same.";
+        if (questions.Count > MaxQuestions) return Words.T($"At most {MaxQuestions} questions.", $"حداکثر {MaxQuestions} سؤال.");
+        if (questions.Any(q => string.IsNullOrWhiteSpace(q.Label))) return Words.T("Every question needs its wording.",
+            "هر سؤال متن خودش را لازم دارد.");
+        if (questions.Any(q => q.Label.Trim().Length > MaxQuestionLength)) return Words.T($"Keep each question under {MaxQuestionLength} characters.",
+            $"هر سؤال کمتر از {MaxQuestionLength} کاراکتر باشد.");
+        if (questions.Select(q => q.Label.Trim().ToLowerInvariant()).Distinct().Count() != questions.Count) return Words.T("Two questions say the same.",
+            "دو سؤال یک چیز را می‌پرسند.");
         return null;
     }
 
@@ -136,41 +151,51 @@ public static class AdShopRules
     // ── Patterns, slots and the shop's settings ──────────────────────────────────────────────────────────────────
 
     public static string? CheckWeekdays(IReadOnlyCollection<int>? weekdays) =>
-        weekdays is null || weekdays.Count == 0 ? "Pick at least one day." :
-        weekdays.Any(d => d is < 1 or > 7) ? "Days run from 1 (Monday) to 7 (Sunday)." : null;
+        weekdays is null || weekdays.Count == 0 ? Words.T("Pick at least one day.", "دست‌کم یک روز را انتخاب کنید.") :
+        weekdays.Any(d => d is < 1 or > 7) ? Words.T("Days run from 1 (Monday) to 7 (Sunday).",
+            "روزها از 1 (دوشنبه) تا 7 (یکشنبه) هستند.") : null;
 
     public static string? CheckTimes(IReadOnlyCollection<int>? times) =>
-        times is null || times.Count == 0 ? "Add at least one time." :
-        times.Distinct().Count() > MaxTimesPerPattern ? $"At most {MaxTimesPerPattern} times a day." :
-        times.Any(t => t is < 0 or >= 1440) ? "Times run from 00:00 to 23:55." :
-        times.Any(t => t % 5 != 0) ? "Times go in steps of 5 minutes." : null;
+        times is null || times.Count == 0 ? Words.T("Add at least one time.", "دست‌کم یک ساعت اضافه کنید.") :
+        times.Distinct().Count() > MaxTimesPerPattern ? Words.T($"At most {MaxTimesPerPattern} times a day.",
+            $"حداکثر {MaxTimesPerPattern} زمان در روز.") :
+        times.Any(t => t is < 0 or >= 1440) ? Words.T("Times run from 00:00 to 23:55.", "ساعت‌ها از 00:00 تا 23:55 هستند.") :
+        times.Any(t => t % 5 != 0) ? Words.T("Times go in steps of 5 minutes.", "ساعت‌ها در گام‌های 5 دقیقه‌ای هستند.") : null;
 
     public static string? CheckCapacity(int? capacity) =>
-        capacity is null or < 1 ? "At least 1 ad a slot." :
-        capacity > MaxCapacity ? $"At most {MaxCapacity} ads a slot." : null;
+        capacity is null or < 1 ? Words.T("At least 1 ad a slot.", "دست‌کم 1 تبلیغ در هر جایگاه.") :
+        capacity > MaxCapacity ? Words.T($"At most {MaxCapacity} ads a slot.",
+            $"حداکثر {MaxCapacity} تبلیغ در هر جایگاه.") : null;
 
     public static string? CheckCards(IReadOnlyCollection<Guid>? cards) =>
-        cards is null || cards.Count == 0 ? "Pick the rate cards it can be booked for." : null;
+        cards is null || cards.Count == 0 ? Words.T("Pick the rate cards it can be booked for.",
+            "تعرفه‌هایی را که می‌شود برایشان رزرو کرد انتخاب کنید.") : null;
 
     public static string? CheckPatternDates(DateOnly startsOn, DateOnly? endsOn) =>
-        endsOn is { } end && end < startsOn ? "It has to end on or after its first day." : null;
+        endsOn is { } end && end < startsOn ? Words.T("It has to end on or after its first day.",
+            "باید در روز اولش یا بعد از آن تمام شود.") : null;
 
     public static string? CheckHorizon(int? days) =>
-        days is null or < 1 or > MaxHorizonDays ? $"Between 1 day and a year ({MaxHorizonDays} days)." : null;
+        days is null or < 1 or > MaxHorizonDays ? Words.T($"Between 1 day and a year ({MaxHorizonDays} days).",
+            $"بین 1 روز تا یک سال ({MaxHorizonDays} روز).") : null;
 
     public static string? CheckLead(int? hours) =>
-        hours is null or < 0 or > MaxLeadHours ? $"Between 0 and {MaxLeadHours} hours (a week)." : null;
+        hours is null or < 0 or > MaxLeadHours ? Words.T($"Between 0 and {MaxLeadHours} hours (a week).",
+            $"بین 0 تا {MaxLeadHours} ساعت (یک هفته).") : null;
 
     public static string? CheckMaxPerOrder(int? slots) =>
-        slots is < 1 or > MaxSlotsPerOrder ? $"Between 1 and {MaxSlotsPerOrder}, or every free slot." : null;
+        slots is < 1 or > MaxSlotsPerOrder ? Words.T($"Between 1 and {MaxSlotsPerOrder}, or every free slot.",
+            $"بین 1 تا {MaxSlotsPerOrder}، یا همهٔ جایگاه‌های خالی.") : null;
 
     public static string? CheckNote(string? note) =>
-        note is not null && note.Trim().Length > MaxNoteLength ? $"Keep it under {MaxNoteLength} characters." : null;
+        note is not null && note.Trim().Length > MaxNoteLength ? Words.T($"Keep it under {MaxNoteLength} characters.",
+            $"کمتر از {MaxNoteLength} کاراکتر باشد.") : null;
 
     public static string? CheckBlock(DateTimeOffset? startsAt, DateTimeOffset? endsAt) =>
-        startsAt is null || endsAt is null ? "Give it a start and an end." :
-        endsAt <= startsAt ? "It has to end after it starts." :
-        (endsAt.Value - startsAt.Value).TotalDays > MaxBlockDays ? "At most a year at a time." : null;
+        startsAt is null || endsAt is null ? Words.T("Give it a start and an end.", "شروع و پایان را مشخص کنید.") :
+        endsAt <= startsAt ? Words.T("It has to end after it starts.", "پایان باید بعد از شروع باشد.") :
+        (endsAt.Value - startsAt.Value).TotalDays > MaxBlockDays ? Words.T("At most a year at a time.",
+            "هر بار حداکثر یک سال.") : null;
 
     /// <summary>1 for Monday through 7 for Sunday.</summary>
     public static int IsoWeekday(DateOnly day) => ((int)day.DayOfWeek + 6) % 7 + 1;
@@ -221,14 +246,17 @@ public static class AdShopRules
     public static string? WhyNotBookable(AdSlot slot, Guid cardId, IEnumerable<AdBlock> blocks, AdShopSettings settings,
         DateTimeOffset now, bool byOwner = false)
     {
-        if (slot.Removed) return "This slot was removed.";
-        if (!slot.RateCardIds.Contains(cardId)) return "This slot isn't for that rate card.";
-        if (slot.StartsAt <= now) return "This slot is already past.";
+        if (slot.Removed) return Words.T("This slot was removed.", "این جایگاه حذف شده است.");
+        if (!slot.RateCardIds.Contains(cardId)) return Words.T("This slot isn't for that rate card.",
+            "این جایگاه برای آن تعرفه نیست.");
+        if (slot.StartsAt <= now) return Words.T("This slot is already past.", "زمان این جایگاه گذشته است.");
         if (!byOwner && slot.StartsAt < LeadEnd(settings, now))
-            return $"It's too soon: bookings close {settings.LeadHours} hours before a slot.";
-        if (!byOwner && slot.StartsAt > HorizonEnd(settings, now)) return "It's beyond the booking horizon.";
-        if (blocks.Any(b => b.Covers(slot.StartsAt))) return "That time is blocked.";
-        if (slot.Free == 0) return "This slot is fully booked.";
+            return Words.T($"It's too soon: bookings close {settings.LeadHours} hours before a slot.",
+                $"خیلی نزدیک است: رزرو {settings.LeadHours} ساعت پیش از هر جایگاه بسته می‌شود.");
+        if (!byOwner && slot.StartsAt > HorizonEnd(settings, now)) return Words.T("It's beyond the booking horizon.",
+            "بیرون از بازهٔ رزرو است.");
+        if (blocks.Any(b => b.Covers(slot.StartsAt))) return Words.T("That time is blocked.", "این زمان مسدود است.");
+        if (slot.Free == 0) return Words.T("This slot is fully booked.", "این جایگاه کامل رزرو شده است.");
         return null;
     }
 }

@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, CheckCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
 import { useLang } from "@/components/i18n/lang-provider";
+import type { Lang } from "@/lib/i18n";
 import { TelegramText } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
@@ -47,8 +48,11 @@ export function ChatPreview({
   className,
   footer,
   subtitle,
+  botLang = "en",
 }: {
   bot: { id: string; name: string; username: string; hasPhoto: boolean };
+  /** The language of the bot's own texts: a Persian bot's get the server's direction marks. */
+  botLang?: Lang;
   /** Under the name: "bot", or a channel's members. */
   subtitle?: string;
   messages: PreviewMessage[];
@@ -94,8 +98,9 @@ export function ChatPreview({
                   <div dir="auto" className="overflow-hidden rounded-2xl rounded-es-md border border-border bg-card text-[13.5px] leading-relaxed whitespace-pre-wrap shadow-soft [overflow-wrap:anywhere]">
                     {message.image && <div className="grid place-items-center border-b border-border bg-white py-3">{message.image}</div>}
                     {message.media && <div className="overflow-hidden [&>*]:block [&>*]:max-h-[300px] [&>*]:w-full [&>*]:object-cover">{message.media}</div>}
-                    <div className={cn("px-3.5 py-2.5", message.media && !message.html && !message.text && "py-1")}>
-                      {message.html !== undefined ? <TelegramText template={message.html} values={message.values} /> : message.text}
+                    {/* Each paragraph takes the direction of its first letter, as in Telegram. */}
+                    <div className={cn("px-3.5 py-2.5 [unicode-bidi:plaintext]", message.media && !message.html && !message.text && "py-1")}>
+                      {message.html !== undefined ? <TelegramText template={message.html} values={message.values} botLang={botLang} /> : message.text}
                       <span className="float-end mt-1.5 ms-3 font-mono text-[10px] text-subtle">12:04</span>
                     </div>
                   </div>
@@ -140,7 +145,7 @@ export function ChatPreview({
                 animate={{ scale: 1, y: 0 }}
                 className="w-full max-w-[260px] overflow-hidden rounded-xl border border-border bg-card shadow-lift"
               >
-                <p dir="auto" className="px-4 py-3.5 text-[13.5px] leading-relaxed [overflow-wrap:anywhere]">{popup}</p>
+                <p dir="auto" className="px-4 py-3.5 text-[13.5px] leading-relaxed [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{popup}</p>
                 <div className="flex justify-end border-t border-border px-3 py-2 text-[13px] font-medium text-blue-text">
                   <span className="inline-flex items-center gap-1">
                     <Check className="size-3.5" /> {fa ? "باشه" : "OK"}

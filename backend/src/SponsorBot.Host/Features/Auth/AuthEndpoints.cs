@@ -61,13 +61,16 @@ public static class AuthEndpoints
         IPasswordHasher<PanelUser> hasher, TwoStep twoStep, TimeProvider clock)
     {
         var errors = new FieldErrors()
-            .Check("email", string.IsNullOrWhiteSpace(request.Email) ? "Enter your e-mail address." : null)
-            .Check("password", string.IsNullOrEmpty(request.Password) ? "Enter your password." : null);
+            .Check("email", string.IsNullOrWhiteSpace(request.Email) ? Words.T("Enter your e-mail address.",
+                "آدرس ایمیلتان را وارد کنید.") : null)
+            .Check("password", string.IsNullOrEmpty(request.Password) ? Words.T("Enter your password.",
+                "رمز عبورتان را وارد کنید.") : null);
         if (errors.Any) return errors.ToResult();
 
         var ct = http.RequestAborted;
         if (!await db.PanelUsers.AnyAsync(ct))
-            return ApiResults.Error(StatusCodes.Status409Conflict, "setup_required", "This workspace isn't set up yet.");
+            return ApiResults.Error(StatusCodes.Status409Conflict, "setup_required", Words.T("This workspace isn't set up yet.",
+                "این فضای کاری هنوز راه‌اندازی نشده است."));
 
         var now = clock.GetUtcNow();
         var normalized = PanelUser.Normalize(request.Email!);
@@ -116,7 +119,8 @@ public static class AuthEndpoints
     {
         var ct = http.RequestAborted;
         if (await twoStep.ReadChallengeAsync(request.Challenge, ct) is not { } found)
-            return ApiResults.Error(StatusCodes.Status401Unauthorized, "challenge_expired", "That took too long. Sign in again.");
+            return ApiResults.Error(StatusCodes.Status401Unauthorized, "challenge_expired", Words.T("That took too long. Sign in again.",
+                "خیلی طول کشید. دوباره وارد شوید."));
         var (user, remember) = found;
         if (await twoStep.TooManyFailuresAsync(user.Id, ct))
             return ApiResults.Error(StatusCodes.Status429TooManyRequests, "too_many_codes", TwoStep.TooManyMessage);
@@ -139,13 +143,14 @@ public static class AuthEndpoints
 
     private static IResult WrongPassword() =>
         ApiResults.Error(StatusCodes.Status401Unauthorized, "wrong_credentials",
-            "That e-mail and password don't match an account.");
+            Words.T("That e-mail and password don't match an account.", "این ایمیل و رمز عبور با هیچ حسابی جور نیست."));
 
     private static IResult Locked(PanelUser user) =>
         Results.Json(new
         {
             code = "locked",
-            message = "Too many wrong passwords. Try again in a few minutes.",
+            message = Words.T("Too many wrong passwords. Try again in a few minutes.",
+                "رمزهای اشتباه زیاد شد. چند دقیقهٔ دیگر دوباره امتحان کنید."),
             lockedUntil = user.LockedUntil,
         }, statusCode: StatusCodes.Status423Locked);
 }

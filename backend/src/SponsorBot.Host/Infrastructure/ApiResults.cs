@@ -9,7 +9,7 @@ public static class ApiResults
         Results.Json(new ApiError(code, message), statusCode: status);
 
     public static IResult Invalid(IReadOnlyDictionary<string, string> fields) =>
-        Results.Json(new ApiError("invalid", "Check the highlighted fields.", fields),
+        Results.Json(new ApiError("invalid", Words.T("Check the highlighted fields.", "فیلدهای مشخص‌شده را بررسی کنید."), fields),
             statusCode: StatusCodes.Status400BadRequest);
 }
 

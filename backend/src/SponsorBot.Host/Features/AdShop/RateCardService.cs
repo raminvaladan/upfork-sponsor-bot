@@ -26,20 +26,22 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
             .Check("price", AdShopRules.CheckPrice(input.Price));
         if (input.Kind is not { } kind)
         {
-            errors.Check("kind", "Pick what it sells.");
+            errors.Check("kind", Words.T("Pick what it sells.", "انتخاب کنید چه می‌فروشد."));
             return errors;
         }
         if (existing is not null && existing.Kind != kind &&
             (await db.AdBookings.AnyAsync(b => b.RateCardId == existing.Id, ct) ||
              await db.AdOrders.AnyAsync(o => o.RateCardId == existing.Id && o.Status != OrderStatus.Draft, ct)))
-            errors.Check("kind", "It has bookings, so what it sells can't change. Make a new card instead.");
+            errors.Check("kind", Words.T("It has bookings, so what it sells can't change. Make a new card instead.",
+                "رزرو دارد، پس چیزی که می‌فروشد تغییر نمی‌کند. به جایش تعرفهٔ تازه‌ای بسازید."));
         if (existing is null && await db.RateCards.CountAsync(ct) >= AdShopRules.MaxCards)
-            errors.Check("name", $"At most {AdShopRules.MaxCards} rate cards.");
+            errors.Check("name", Words.T($"At most {AdShopRules.MaxCards} rate cards.", $"حداکثر {AdShopRules.MaxCards} تعرفه."));
 
         var bots = input.Bots?.Distinct().ToArray() ?? [];
-        if (bots.Length == 0) errors.Check("bots", "Pick the bots whose shop sells it.");
+        if (bots.Length == 0) errors.Check("bots", Words.T("Pick the bots whose shop sells it.",
+            "ربات‌هایی را که فروشگاهشان آن را می‌فروشد انتخاب کنید."));
         else if (await db.Bots.CountAsync(b => bots.Contains(b.Id), ct) != bots.Length)
-            errors.Check("bots", "One of those bots isn't connected any more.");
+            errors.Check("bots", Words.T("One of those bots isn't connected any more.", "یکی از آن ربات‌ها دیگر وصل نیست."));
 
         switch (kind)
         {
@@ -68,23 +70,25 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
     /// <summary>A post goes in one of the owner's own channels, through a bot that may post (and delete, if it's timed) there.</summary>
     private async Task<string?> CheckChannelAsync(RateCardInput input, CancellationToken ct)
     {
-        if (input.ChannelId is not { } id) return "Pick the channel it posts in.";
+        if (input.ChannelId is not { } id) return Words.T("Pick the channel it posts in.",
+            "کانالی را که در آن پست می‌شود انتخاب کنید.");
         var channel = await db.Channels.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (channel is null) return "That channel isn't in the panel any more.";
-        if (channel.CampaignId is not null) return $"{channel.Title} is a sponsor's channel. Pick one of your own.";
+        if (channel is null) return Words.T("That channel isn't in the panel any more.", "این کانال دیگر در پنل نیست.");
+        if (channel.CampaignId is not null) return Words.T($"{channel.Title} is a sponsor's channel. Pick one of your own.",
+            $"{channel.Title} کانال یک اسپانسر است. یکی از کانال‌های خودتان را انتخاب کنید.");
         var bot = await db.Bots.Where(b => b.Id == channel.BotId).Select(b => b.Username).SingleAsync(ct);
-        return ChannelProblem(channel, bot, input.StaysHours is not null, input.PinHours is not null);
+        return Stored.Show(ChannelProblem(channel, bot, input.StaysHours is not null, input.PinHours is not null));
     }
 
-    /// <summary>What stops a bot from running posts in a channel, in words, or null when nothing does.</summary>
+    /// <summary>
+    /// What stops a bot from running posts in a channel, in words, or null when nothing does. In English, as an ad's
+    /// time stores it; <see cref="Stored.Show"/> puts it in the reader's language.
+    /// </summary>
     public static string? ChannelProblem(Channel channel, string botUsername, bool timed, bool pinned = false) =>
-        channel.Health == ChannelHealth.Gone ? $"@{botUsername} isn't in {channel.Title} any more." :
-        !channel.IsAdmin || !channel.CanPostMessages
-            ? $"@{botUsername} can't post in {channel.Title}. Make it an admin there with “Post messages”." :
-        timed && !channel.CanDeleteMessages
-            ? $"@{botUsername} can't delete posts in {channel.Title}, so timed posts couldn't come down. Give it “Delete messages”, or let posts stay." :
-        pinned && !channel.CanPinMessages
-            ? $"@{botUsername} can't pin posts in {channel.Title}. Give it “Edit messages of others”, or don't pin."
+        channel.Health == ChannelHealth.Gone ? Stored.BotLeftChannel.Write(botUsername, channel.Title) :
+        !channel.IsAdmin || !channel.CanPostMessages ? Stored.CantPost.Write(botUsername, channel.Title) :
+        timed && !channel.CanDeleteMessages ? Stored.CantDelete.Write(botUsername, channel.Title) :
+        pinned && !channel.CanPinMessages ? Stored.CantPin.Write(botUsername, channel.Title)
             : null;
 
     public async Task<RateCard> CreateAsync(RateCardInput input, CancellationToken ct)
@@ -151,7 +155,8 @@ public sealed class RateCardService(SponsorBotDbContext db, AdCalendar calendar,
     {
         if (await db.AdBookings.AnyAsync(b => b.RateCardId == card.Id, ct) ||
             await db.AdOrders.AnyAsync(o => o.RateCardId == card.Id && o.Status != OrderStatus.Draft, ct))
-            throw new BotProblem(409, "in_use", "It has bookings, so it stays for the record. Switch it off instead: it leaves the shop.");
+            throw new BotProblem(409, "in_use", Words.T("It has bookings, so it stays for the record. Switch it off instead: it leaves the shop.",
+                "رزرو دارد، پس برای سابقه می‌ماند. به جایش خاموشش کنید: از فروشگاه بیرون می‌رود."));
         // Orders still being put together for it just stop.
         await db.AdOrders.Where(o => o.RateCardId == card.Id && o.Status == OrderStatus.Draft).ExecuteDeleteAsync(ct);
         await calendar.ForgetCardAsync(card.Id, ct);

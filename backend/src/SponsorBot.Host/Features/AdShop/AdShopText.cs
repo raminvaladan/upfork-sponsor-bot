@@ -3,7 +3,10 @@ using SponsorBot.Core.AdShop;
 
 namespace SponsorBot.Host.Features.AdShop;
 
-/// <summary>How the shop writes prices, times and what a card sells in the bot's messages.</summary>
+/// <summary>
+/// How the shop writes prices, times and what a card sells in the bot's messages, in the bot's language. Numbers keep
+/// Western digits in Persian too, as the panel does; dates are Gregorian with Persian names (<see cref="PersianDates"/>).
+/// </summary>
 public static class AdShopText
 {
     private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
@@ -26,65 +29,94 @@ public static class AdShopText
         return text.Length - text.IndexOf('.') - 1 < 2 ? value.ToString("#,0.00", En) : text;
     }
 
-    /// <summary>"15 minutes", "2 hours", "1 day 6 hours": how long is left, rounded down, never below a minute.</summary>
-    public static string Left(TimeSpan span)
+    /// <summary>
+    /// "15 minutes", "2 hours", "1 day 6 hours" ("15 دقیقه", "1 روز و 6 ساعت"): how long is left, rounded down, never
+    /// below a minute.
+    /// </summary>
+    public static string Left(TimeSpan span, Lang lang = Lang.En)
     {
-        if (span < TimeSpan.FromMinutes(1)) return "1 minute";
-        if (span < TimeSpan.FromHours(1)) return Plural((int)span.TotalMinutes, "minute");
+        var fa = lang == Lang.Fa;
+        string Part(int n, string unit, string persian) => fa ? $"{n} {persian}" : Plural(n, unit);
+        var and = fa ? " و " : " ";
+        if (span < TimeSpan.FromMinutes(1)) return Part(1, "minute", "دقیقه");
+        if (span < TimeSpan.FromHours(1)) return Part((int)span.TotalMinutes, "minute", "دقیقه");
         if (span < TimeSpan.FromDays(1))
         {
             var minutes = span.Minutes;
-            return Plural((int)span.TotalHours, "hour") + (span < TimeSpan.FromHours(3) && minutes > 0 ? " " + Plural(minutes, "minute") : "");
+            return Part((int)span.TotalHours, "hour", "ساعت") +
+                   (span < TimeSpan.FromHours(3) && minutes > 0 ? and + Part(minutes, "minute", "دقیقه") : "");
         }
-        return Plural(span.Days, "day") + (span.Hours > 0 ? " " + Plural(span.Hours, "hour") : "");
+        return Part(span.Days, "day", "روز") + (span.Hours > 0 ? and + Part(span.Hours, "hour", "ساعت") : "");
     }
 
     private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
     /// <summary>How the bot names the network to pay on.</summary>
-    public static string Network(string network) => network == PaymentSettings.Nile ? "the TRON Nile testnet (TRC-20)" : "TRON (TRC-20)";
+    public static string Network(string network, Lang lang = Lang.En) => network == PaymentSettings.Nile
+        ? Words.In(lang, "the TRON Nile testnet (TRC-20)", "شبکهٔ آزمایشی Nile ترون (TRC-20)")
+        : Words.In(lang, "TRON (TRC-20)", "ترون (TRC-20)");
 
-    /// <summary>"Wed, Oct 14 · 10:00" in the workspace's zone.</summary>
-    public static string When(DateTimeOffset at, TimeZoneInfo zone)
+    /// <summary>"Wed, Oct 14 · 10:00" ("چهارشنبه 14 اکتبر · 10:00") in the workspace's zone.</summary>
+    public static string When(DateTimeOffset at, TimeZoneInfo zone, Lang lang = Lang.En)
     {
         var local = TimeZoneInfo.ConvertTime(at, zone);
-        return local.ToString("ddd, MMM d · HH:mm", En);
+        return lang == Lang.Fa
+            ? $"{PersianDates.Day(local.DateTime)} · {local.ToString("HH:mm", En)}"
+            : local.ToString("ddd, MMM d · HH:mm", En);
     }
 
     /// <summary>One line per time, sorted: "• Wed, Oct 14 · 10:00".</summary>
-    public static string Lines(IEnumerable<DateTimeOffset> times, TimeZoneInfo zone) =>
-        string.Join("\n", times.Order().Select(t => "• " + When(t, zone)));
+    public static string Lines(IEnumerable<DateTimeOffset> times, TimeZoneInfo zone, Lang lang = Lang.En) =>
+        string.Join("\n", times.Order().Select(t => "• " + When(t, zone, lang)));
 
-    /// <summary>A calendar day's button: "Wed 14 Oct".</summary>
-    public static string DayButton(DateOnly day) => day.ToString("ddd d MMM", En);
+    /// <summary>A calendar day's button: "Wed 14 Oct" ("چهارشنبه 14 اکتبر").</summary>
+    public static string DayButton(DateOnly day, Lang lang = Lang.En) =>
+        lang == Lang.Fa ? PersianDates.Day(day.ToDateTime(TimeOnly.MinValue)) : day.ToString("ddd d MMM", En);
+
+    /// <summary>Day buttons in a row: three in English, two of the longer Persian ones.</summary>
+    public static int DaysPerRow(Lang lang) => lang == Lang.Fa ? 2 : 3;
 
     public static string Clock(DateTimeOffset at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", En);
 
-    public static string Hours(int h) => h >= 48 && h % 24 == 0 ? $"{h / 24} days" : $"{h} h";
+    public static string Hours(int h, Lang lang = Lang.En) => h >= 48 && h % 24 == 0
+        ? Words.In(lang, $"{h / 24} days", $"{h / 24} روز")
+        : Words.In(lang, $"{h} h", $"{h} ساعت");
 
     /// <summary>"photo or video", "photo" or "video": what the card takes.</summary>
-    public static string MediaWord(RateCard card) =>
-        card.AllowPhoto && card.AllowVideo ? "photo or video" : card.AllowVideo ? "video" : "photo";
+    public static string MediaWord(RateCard card, Lang lang = Lang.En) =>
+        card.AllowPhoto && card.AllowVideo ? Words.In(lang, "photo or video", "عکس یا ویدیو")
+        : card.AllowVideo ? Words.In(lang, "video", "ویدیو")
+        : Words.In(lang, "photo", "عکس");
 
     /// <summary>What a card sells, a line each, as the bot shows it (the panel's preview says the same).</summary>
-    public static string Terms(RateCard card)
+    public static string Terms(RateCard card, Lang lang = Lang.En)
     {
+        string T(string en, string fa) => Words.In(lang, en, fa);
         IEnumerable<string> lines = card.Kind switch
         {
             AdKind.ChannelPost =>
             [
-                card.ChatUsername is { } u ? $"Posted in @{u}" : card.ChatTitle is { } t ? $"Posted in {t}" : "Posted in our channel",
-                card.StaysHours is { } stays ? $"Up for {Hours(stays)}, then deleted" : "Stays up for good",
-                card.PinHours is { } pin ? $"Pinned for {Hours(pin)}" : "Not pinned",
+                card.ChatUsername is { } u ? T($"Posted in @{u}", $"پست در @{u}")
+                    : card.ChatTitle is { } t ? T($"Posted in {t}", $"پست در {t}")
+                    : T("Posted in our channel", "پست در کانال ما"),
+                card.StaysHours is { } stays
+                    ? T($"Up for {Hours(stays)}, then deleted", $"{Hours(stays, lang)} می‌ماند، بعد پاک می‌شود")
+                    : T("Stays up for good", "برای همیشه می‌ماند"),
+                card.PinHours is { } pin ? T($"Pinned for {Hours(pin)}", $"{Hours(pin, lang)} سنجاق می‌شود") : T("Not pinned", "سنجاق نمی‌شود"),
             ],
             AdKind.GateSponsorship =>
             [
-                "Your channel in our gate",
-                card.Days is { } days ? (days == 1 ? "For a day" : $"For {days} days")
-                    : card.Joins is { } joins ? $"Until {Count(joins)} people join" : "For a set time",
-                "Every join counted, with a report page",
+                T("Your channel in our gate", "کانال شما در قفل عضویت ما"),
+                card.Days is { } days ? (days == 1 ? T("For a day", "به مدت یک روز") : T($"For {days} days", $"به مدت {days} روز"))
+                    : card.Joins is { } joins ? T($"Until {Count(joins)} people join", $"تا وقتی {Count(joins)} نفر عضو شوند")
+                    : T("For a set time", "برای مدتی مشخص"),
+                T("Every join counted, with a report page", "همهٔ عضویت‌ها شمرده می‌شود، با صفحهٔ گزارش"),
             ],
-            _ => ["Sent to everyone who started the bot", "At the time you book"],
+            _ =>
+            [
+                T("Sent to everyone who started the bot", "ارسال برای همهٔ کسانی که ربات را استارت کرده‌اند"),
+                T("At the time you book", "در زمانی که رزرو می‌کنید"),
+            ],
         };
         return string.Join("\n", lines.Select(l => "• " + l));
     }

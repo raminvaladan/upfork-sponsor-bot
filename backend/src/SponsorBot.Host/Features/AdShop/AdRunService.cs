@@ -12,6 +12,7 @@ using SponsorBot.Host.Features.Broadcasts;
 using SponsorBot.Host.Features.Campaigns;
 using SponsorBot.Host.Features.Gate;
 using SponsorBot.Host.Features.Queue;
+using SponsorBot.Host.Infrastructure;
 
 namespace SponsorBot.Host.Features.AdShop;
 
@@ -99,8 +100,8 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
         var order = await db.AdOrders.SingleAsync(o => o.Id == run.OrderId, ct);
         var card = await db.RateCards.AsNoTracking().SingleOrDefaultAsync(c => c.Id == order.RateCardId, ct);
         string? problem;
-        if (order.Status is not (OrderStatus.Paid or OrderStatus.Done)) problem = "Its order isn't paid.";
-        else if (card is null) problem = "Its rate card is gone.";
+        if (order.Status is not (OrderStatus.Paid or OrderStatus.Done)) problem = Stored.OrderNotPaid.Write();
+        else if (card is null) problem = Stored.CardGone.Write();
         else
             problem = run.Kind switch
             {
@@ -123,9 +124,9 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
     private async Task<string?> StartPostAsync(AdRun run, AdOrder order, RateCard card, DateTimeOffset now, CancellationToken ct)
     {
         var channel = card.ChannelId is { } id ? await db.Channels.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) : null;
-        if (channel is null) return card.ChatTitle is { } title ? $"{title} isn't in the panel any more." : "Its channel isn't in the panel any more.";
+        if (channel is null) return card.ChatTitle is { } title ? Stored.ChannelGoneNamed.Write(title) : Stored.ChannelGone.Write();
         var bot = await db.Bots.AsNoTracking().SingleAsync(b => b.Id == channel.BotId, ct);
-        if (bot.Status != BotStatus.Active) return $"@{bot.Username} isn't running.";
+        if (bot.Status != BotStatus.Active) return Stored.BotNotRunning.Write(bot.Username);
         if (RateCardService.ChannelProblem(channel, bot.Username, run.StaysHours is not null) is { } problem) return problem;
 
         var profile = await profiles.GetAsync(channel.BotId, ct);
@@ -145,7 +146,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
     /// <summary>Puts the advertiser's channel in the card's bots' gates as a campaign, from now.</summary>
     private async Task<string?> StartSponsorshipAsync(AdRun run, AdOrder order, RateCard card, DateTimeOffset now, CancellationToken ct)
     {
-        if (order.ChannelChatId is not { } chatId) return "The order has no channel.";
+        if (order.ChannelChatId is not { } chatId) return Stored.NoChannel.Write();
         var name = $"Order #{order.Number} · {order.ChannelTitle}";
         Campaign campaign;
         try
@@ -179,7 +180,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
     {
         var bots = await db.Bots.AsNoTracking().Where(b => card.BotIds.Contains(b.Id) && b.Status == BotStatus.Active)
             .Select(b => b.Id).ToListAsync(ct);
-        if (bots.Count == 0) return "None of its bots is running.";
+        if (bots.Count == 0) return Stored.NoBotRunning.Write();
         var broadcast = await broadcasts.StartForAdAsync(run, order, card.BotIds.Where(bots.Contains).ToArray(), ct);
         run.Audience = broadcast.Audience;
         run.StartedAt = now;
@@ -198,7 +199,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
         var order = await db.AdOrders.SingleAsync(o => o.Id == run.OrderId, ct);
         if (sent is null || sent.Status == OutboxStatus.Failed)
         {
-            run.Problem = Clip(sent?.Error is { } error ? $"Telegram refused the post: {error}" : "The post was lost on its way.");
+            run.Problem = Clip(sent?.Error is { } error ? Stored.PostRefused.Write(error) : Stored.PostLost.Write());
             await FailAsync(run, order, now, ct);
             return;
         }
@@ -318,7 +319,7 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
         order.RefundedAt = null;
         order.UpdatedAt = now;
         var zone = (await calendar.ContextAsync(ct)).Zone;
-        await notices.SendAsync(order, MessageTexts.AdsRunFailed, ct, ("time", AdShopText.When(run.StartsAt, zone)),
+        await notices.SendAsync(order, MessageTexts.AdsRunFailed, ct, ("time", AdShopText.When(run.StartsAt, zone, await notices.LangAsync(order, ct))),
             ("amount", AdShopText.Exact(order.Price)));
         logger.LogWarning("Order #{Number}'s run at {At} failed: {Problem}", order.Number, run.StartsAt, run.Problem);
     }
@@ -346,7 +347,8 @@ public sealed class AdRunService(SponsorBotDbContext db, Outbox outbox, AdNotice
     public async Task RetryAsync(AdRun run, CancellationToken ct)
     {
         if (run.State != RunState.Scheduled || run.StartsAt > clock.GetUtcNow())
-            throw new BotProblem(409, "invalid", "Only a time that's due and waiting can be tried again.");
+            throw new BotProblem(409, "invalid", Words.T("Only a time that's due and waiting can be tried again.",
+                "فقط زمانی که رسیده و منتظر است دوباره امتحان می‌شود."));
         await StartAsync(run, clock.GetUtcNow(), ct);
         await SaveAsync(ct);
     }

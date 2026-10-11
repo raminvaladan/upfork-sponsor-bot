@@ -41,12 +41,14 @@ public static class SessionCookie
         o.Events.OnRedirectToLogin = ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return ctx.Response.WriteAsJsonAsync(new ApiError("unauthenticated", "Sign in to continue."));
+            return ctx.Response.WriteAsJsonAsync(new ApiError("unauthenticated", Words.T("Sign in to continue.",
+                "برای ادامه وارد شوید.")));
         };
         o.Events.OnRedirectToAccessDenied = ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return ctx.Response.WriteAsJsonAsync(new ApiError("forbidden", "Your role can't do this."));
+            return ctx.Response.WriteAsJsonAsync(new ApiError("forbidden", Words.T("Your role can't do this.",
+                "نقش شما اجازهٔ این کار را ندارد.")));
         };
 
         o.Events.OnValidatePrincipal = async ctx =>

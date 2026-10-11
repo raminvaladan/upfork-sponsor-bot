@@ -1,8 +1,8 @@
 /*
  * The panel in two languages: English, left to right, and Persian (فارسی), right to left. Each person picks theirs
  * (the language switch in the user menu, Settings → Appearance and the sign-in pages); it's kept in a cookie, so the
- * server draws the page in it from the first byte, `<html lang dir>` included. Until someone picks, the browser's
- * own language decides: Persian for a browser set to Persian, English otherwise.
+ * server draws the page in it from the first byte, `<html lang dir>` included. Until someone picks, it's English
+ * (Ramin's call, 2026-10-11), whatever the browser's language. The API reads the same cookie and answers in it.
  *
  * Each component keeps its words in both languages next to its markup: an `en` object and an `fa` one of the same
  * shape (typed so, so a missing translation fails the build), or `t("…", "…")` pairs for lists.
@@ -27,15 +27,8 @@ export function parseLang(value: string | null | undefined): Lang | null {
   return value === "fa" || value === "en" ? value : null;
 }
 
-/** The language a browser asks for first, of the two: from an Accept-Language header or navigator.languages. */
-export function preferredLang(languages: readonly string[]): Lang {
-  for (const tag of languages) {
-    const primary = tag.trim().toLowerCase().split(/[-;]/)[0];
-    if (primary === "fa") return "fa";
-    if (primary === "en") return "en";
-  }
-  return "en";
-}
+/** The language for someone who hasn't picked one. */
+export const DEFAULT_LANG: Lang = "en";
 
 /** What both languages say, as a component keeps it. */
 export type Copy<T> = Record<Lang, T>;

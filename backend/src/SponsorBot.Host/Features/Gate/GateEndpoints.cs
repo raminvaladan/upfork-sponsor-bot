@@ -72,7 +72,8 @@ public static class GateEndpoints
         {
             var added = await service.AddAsync(Reference(request), request.Bots ?? [], ct);
             if (added.Count == 0)
-                throw new BotProblem(409, "already_added", "Every chosen bot already has this channel.", "query");
+                throw new BotProblem(409, "already_added", Words.T("Every chosen bot already has this channel.",
+                    "همهٔ ربات‌های انتخاب‌شده از قبل این کانال را دارند."), "query");
             Audit.Add(db, http, clock, "channel.add", target: added[0].ChatId.ToString(),
                 data: new { added[0].Title, Bots = added.Select(c => c.BotId) });
             await db.SaveChangesAsync(ct);
@@ -121,7 +122,8 @@ public static class GateEndpoints
         bot.MapPost("/channel-claims", async (Guid botId, SponsorBotDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var username = await db.Bots.Where(b => b.Id == botId).Select(b => b.Username).SingleOrDefaultAsync(ct);
-            if (username is null) return ApiResults.Error(404, "not_found", "That bot isn't connected any more.");
+            if (username is null) return ApiResults.Error(404, "not_found", Words.T("That bot isn't connected any more.",
+                "این ربات دیگر وصل نیست."));
             var claim = new ChannelClaim
             {
                 Code = ChannelClaims.NewCode(), BotId = botId, ExpiresAt = clock.GetUtcNow() + ChannelClaims.Lifetime,
@@ -140,7 +142,8 @@ public static class GateEndpoints
             CancellationToken ct) =>
         {
             var claim = await db.ChannelClaims.AsNoTracking().SingleOrDefaultAsync(c => c.Code == code && c.BotId == botId, ct);
-            if (claim is null) return ApiResults.Error(404, "not_found", "That link doesn't exist.");
+            if (claim is null) return ApiResults.Error(404, "not_found", Words.T("That link doesn't exist.",
+                "این لینک وجود ندارد."));
             return Results.Ok(new ClaimStatus(claim.OpenedBy is not null, claim.ExpiresAt <= clock.GetUtcNow() && claim.ChatId is null,
                 claim.ChatId, claim.ChatTitle, claim.ChatUsername, claim.ChatType));
         }).RequireAuthorization(manage);
@@ -156,9 +159,11 @@ public static class GateEndpoints
             if (!await db.Bots.AnyAsync(b => b.Id == botId, ct)) return BotNotFound();
             var errors = new FieldErrors()
                 .Check("perVisit", request.PerVisit is < 1 or > GateRules.MaxPerVisit
-                    ? $"Between 1 and {GateRules.MaxPerVisit}, or all of them." : null)
+                    ? Words.T($"Between 1 and {GateRules.MaxPerVisit}, or all of them.",
+                        $"بین 1 تا {GateRules.MaxPerVisit}، یا همه.") : null)
                 .Check("regateHours", request.RegateHours is < 1 or > GateRules.MaxRegateHours
-                    ? $"Between 1 and {GateRules.MaxRegateHours} hours: Telegram lets a bot delete messages for 48." : null);
+                    ? Words.T($"Between 1 and {GateRules.MaxRegateHours} hours: Telegram lets a bot delete messages for 48.",
+                        $"بین 1 تا {GateRules.MaxRegateHours} ساعت: تلگرام به ربات اجازه می‌دهد پیام‌ها را تا 48 ساعت پاک کند.") : null);
             if (errors.Any) return errors.ToResult();
 
             var settings = await SettingsAsync(db, botId, tracked: true, ct);
@@ -174,14 +179,14 @@ public static class GateEndpoints
         }).RequireAuthorization(manage);
 
         bot.MapGet("/texts", async (Guid botId, SponsorBotDbContext db, CancellationToken ct) =>
-            await db.Bots.AnyAsync(b => b.Id == botId, ct)
-                ? Results.Ok(Texts(await SettingsAsync(db, botId, tracked: false, ct)))
+            await LanguageAsync(db, botId, ct) is { } lang
+                ? Results.Ok(Texts(await SettingsAsync(db, botId, tracked: false, ct), lang))
                 : BotNotFound());
 
         bot.MapPut("/texts", async (Guid botId, TextsRequest request, SponsorBotDbContext db, AdCommands commands,
             Outbox outbox, HttpContext http, TimeProvider clock, CancellationToken ct) =>
         {
-            if (!await db.Bots.AnyAsync(b => b.Id == botId, ct)) return BotNotFound();
+            if (await LanguageAsync(db, botId, ct) is not { } lang) return BotNotFound();
             var settings = await SettingsAsync(db, botId, tracked: true, ct);
             var custom = BotProfiles.ParseTexts(settings.Texts);
             var errors = new FieldErrors();
@@ -190,16 +195,16 @@ public static class GateEndpoints
                 var spec = MessageTexts.Find(key);
                 if (spec is null)
                 {
-                    errors.Check(key, "There's no such text.");
+                    errors.Check(key, Words.T("There's no such text.", "چنین متنی وجود ندارد."));
                     continue;
                 }
                 var text = value?.Replace("\r\n", "\n").Trim();
-                if (string.IsNullOrEmpty(text) || text == spec.Default)
+                if (string.IsNullOrEmpty(text) || text == MessageTexts.DefaultIn(spec, lang))
                 {
                     custom.Remove(key);
                     continue;
                 }
-                if (errors.Check(key, MessageTexts.Check(spec, text)).Any) continue;
+                if (errors.Check(key, MessageTexts.Check(spec, text, lang)).Any) continue;
                 custom[key] = text;
             }
             if (errors.Any) return errors.ToResult();
@@ -215,7 +220,7 @@ public static class GateEndpoints
                 await db.SaveChangesAsync(ct);
                 await outbox.FlushAsync(ct);
             }
-            return Results.Ok(Texts(settings));
+            return Results.Ok(Texts(settings, lang));
         }).RequireAuthorization(manage);
     }
 
@@ -268,9 +273,10 @@ public static class GateEndpoints
         var errors = new FieldErrors()
             .Check("buttonText", buttonText is null ? null : MessageTexts.Check(MessageTexts.Spec(MessageTexts.JoinButton), buttonText))
             .Check("customJoinUrl", joinUrl is null ? null
-                : joinUrl.Length > 256 ? "That link is too long."
+                : joinUrl.Length > 256 ? Words.T("That link is too long.", "این لینک خیلی بلند است.")
                 : !Uri.TryCreate(joinUrl, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps
-                    ? "Join links start with https://, like https://t.me/+AbCdEf…"
+                    ? Words.T("Join links start with https://, like https://t.me/+AbCdEf…",
+                        "لینک عضویت با https:// شروع می‌شود، مثل https://t.me/+AbCdEf…")
                     : null);
         if (errors.Any) return errors.ToResult();
 
@@ -289,7 +295,8 @@ public static class GateEndpoints
         {
             // A sponsor's channel whose campaign is over becomes one of the owner's own: in the gate for good.
             var open = await db.Campaigns.AnyAsync(c => c.Id == detached && c.Status != CampaignStatus.Finished, ct);
-            if (open) return ApiResults.Error(400, "invalid", "Its campaign is still open. End the campaign first.");
+            if (open) return ApiResults.Error(400, "invalid", Words.T("Its campaign is still open. End the campaign first.",
+                "کمپین آن هنوز باز است. اول کمپین را تمام کنید."));
             channel.CampaignId = null;
             channel.CampaignLink = null;
         }
@@ -349,7 +356,7 @@ public static class GateEndpoints
             joins.TryGetValue(c.Id, out var j);
             return new ChannelRow(c.Id, c.BotId, usernames.GetValueOrDefault(c.BotId, ""), c.ChatId, c.Type, c.Title,
                 c.Username, c.MemberCount, c.HasPhoto, c.BotStatus, c.CanInviteUsers, c.CanPostMessages,
-                c.CanDeleteMessages, c.Health, c.HealthDetail, c.JoinUrl, c.InviteLink, c.CustomJoinUrl, c.ButtonText,
+                c.CanDeleteMessages, c.Health, Stored.Show(c.HealthDetail), c.JoinUrl, c.InviteLink, c.CustomJoinUrl, c.ButtonText,
                 c.InGate, c.Pinned, c.Position, c.AddedAt, c.CheckedAt, j?.Today ?? 0, j?.Week ?? 0, j?.Total ?? 0,
                 shown.GetValueOrDefault(c.Id), c.CountRequests,
                 c.CampaignId is { } campaignId ? campaigns.GetValueOrDefault(campaignId) : null);
@@ -377,18 +384,28 @@ public static class GateEndpoints
 
     private static GateSettingsDto ToDto(BotSettings s) => new(s.GateOn, s.PerVisit, s.Order, s.Regate, s.RegateHours);
 
-    private static List<TextRow> Texts(BotSettings settings)
+    /// <summary>The bot's language, or null when there's no such bot.</summary>
+    private static Task<Lang?> LanguageAsync(SponsorBotDbContext db, Guid botId, CancellationToken ct) =>
+        db.Bots.Where(b => b.Id == botId).Select(b => (Lang?)b.Language).SingleOrDefaultAsync(ct);
+
+    /// <summary>The bot's texts, with the defaults of its language.</summary>
+    private static List<TextRow> Texts(BotSettings settings, Lang lang)
     {
         var custom = BotProfiles.ParseTexts(settings.Texts);
-        return MessageTexts.All.Select(spec => new TextRow(spec.Key, spec.Name, spec.Hint, spec.Format, spec.Limit,
-                spec.Default, custom.GetValueOrDefault(spec.Key) ?? spec.Default, custom.ContainsKey(spec.Key),
-                spec.Variables.Select(v => new TextVariable(v, MessageTexts.VariableHints.GetValueOrDefault(v, v))).ToList()))
-            .ToList();
+        return MessageTexts.All.Select(spec =>
+        {
+            var fallback = MessageTexts.DefaultIn(spec, lang);
+            return new TextRow(spec.Key, spec.Name, spec.Hint, spec.Format, spec.Limit, fallback,
+                custom.GetValueOrDefault(spec.Key) ?? fallback, custom.ContainsKey(spec.Key),
+                spec.Variables.Select(v => new TextVariable(v, MessageTexts.VariableHints.GetValueOrDefault(v, v))).ToList());
+        }).ToList();
     }
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That channel isn't in the gate any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That channel isn't in the gate any more.",
+            "این کانال دیگر در قفل عضویت نیست."));
 
     private static IResult BotNotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That bot isn't connected any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That bot isn't connected any more.",
+            "این ربات دیگر وصل نیست."));
 }

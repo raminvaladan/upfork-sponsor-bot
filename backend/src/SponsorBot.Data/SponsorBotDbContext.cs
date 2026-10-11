@@ -178,6 +178,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Name).HasMaxLength(128);
             e.Property(x => x.TokenHint).HasMaxLength(8);
             e.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Language).HasConversion<string>().HasMaxLength(8);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.StatusDetail).HasMaxLength(500);
         });

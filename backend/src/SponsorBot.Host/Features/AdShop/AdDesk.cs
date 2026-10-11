@@ -84,7 +84,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
     {
         var profile = await profiles.GetAsync(botId, ct);
         var text = Tidy(profile.Text(MessageTexts.AdsCard, ("card", card.Name), ("price", AdShopText.Usdt(card.Price)),
-            ("terms", AdShopText.Terms(card)), ("description", card.Description)));
+            ("terms", AdShopText.Terms(card, profile.Lang)), ("description", card.Description)));
         Show(botId, user.Id, edit, text, new JsonArray(
             Row(Button(profile.Text(MessageTexts.AdsBookButton, ("price", AdShopText.Usdt(card.Price))), $"book:{card.Id:N}")),
             Row(Button(profile.Text(MessageTexts.AdsBackButton), "shop"))));
@@ -142,7 +142,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         string text;
         if (step == OrderRules.Channel) text = profile.Text(MessageTexts.AdsAskChannel);
         else if (step == OrderRules.Text) text = profile.Text(MessageTexts.AdsAskText, ("limit", AdShopText.Count(card.TextLimit)));
-        else if (step == OrderRules.Media) text = profile.Text(MessageTexts.AdsAskMedia, ("media", AdShopText.MediaWord(card)));
+        else if (step == OrderRules.Media) text = profile.Text(MessageTexts.AdsAskMedia, ("media", AdShopText.MediaWord(card, profile.Lang)));
         else if (step == OrderRules.Link) text = profile.Text(MessageTexts.AdsAskLink);
         else
         {
@@ -255,8 +255,9 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
 
         var missing = inspection.Bots.FirstOrDefault(b => b.Status is not ("administrator" or "creator") || !b.CanInviteUsers);
         if (missing is not null)
-            return profile.Text(MessageTexts.AdsBadChannel, ("problem",
-                $"@{missing.BotUsername} isn’t an admin of {inspection.Title} with “Invite users via link” yet."));
+            return profile.Text(MessageTexts.AdsBadChannel, ("problem", Words.In(profile.Lang,
+                $"@{missing.BotUsername} isn’t an admin of {inspection.Title} with “Invite users via link” yet.",
+                $"ربات @{missing.BotUsername} هنوز با دسترسی «دعوت کاربران با لینک» ادمین {inspection.Title} نیست.")));
         order.ChannelChatId = inspection.ChatId;
         order.ChannelTitle = inspection.Title;
         order.ChannelUsername = inspection.Username;
@@ -292,7 +293,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
     private static string? TakeMedia(AdOrder order, RateCard card, JsonElement message, BotProfile profile)
     {
         if (Media(card, message) is not { } media)
-            return profile.Text(MessageTexts.AdsNeedMedia, ("media", AdShopText.MediaWord(card)));
+            return profile.Text(MessageTexts.AdsNeedMedia, ("media", AdShopText.MediaWord(card, profile.Lang)));
         (order.MediaKind, order.MediaFileId, order.PreviewFileId) = media;
         // A caption on the picture is the ad's text when the text step hasn't given one.
         if (card.TextNeed != Need.None && string.IsNullOrEmpty(order.Text) &&
@@ -356,7 +357,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         var picked = free.Where(s => order.SlotIds.Contains(s.Id)).Select(s => s.StartsAt).ToList();
         var max = settings.MaxSlotsPerOrder ?? free.Count;
         var text = Tidy(profile.Text(MessageTexts.AdsAskSlots, ("max", max), ("zone", ZoneName(zone)),
-            ("picked", AdShopText.Lines(picked, zone)), ("card", card.Name)));
+            ("picked", AdShopText.Lines(picked, zone, profile.Lang)), ("card", card.Name)));
 
         var rows = new JsonArray();
         if (day is { } d && days.FirstOrDefault(g => g.Key == d) is { } times)
@@ -365,15 +366,15 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
                 rows.Add(new JsonArray(chunk.Select(s => (JsonNode?)Button(
                     (order.SlotIds.Contains(s.Id) ? "✓ " : "") + AdShopText.Clock(s.StartsAt, zone), $"slot:{s.Id:N}")).ToArray()));
             var back = days.FindIndex(g => g.Key == d) / DaysPerPage;
-            rows.Add(Row(Button($"{profile.Text(MessageTexts.AdsDaysButton)} · {AdShopText.DayButton(d)}", $"page:{back}")));
+            rows.Add(Row(Button($"{profile.Text(MessageTexts.AdsDaysButton)} · {AdShopText.DayButton(d, profile.Lang)}", $"page:{back}")));
         }
         else
         {
             var count = (days.Count + DaysPerPage - 1) / DaysPerPage;
             var at = Math.Clamp(page ?? 0, 0, count - 1);
-            foreach (var chunk in days.Skip(at * DaysPerPage).Take(DaysPerPage).Chunk(3))
+            foreach (var chunk in days.Skip(at * DaysPerPage).Take(DaysPerPage).Chunk(AdShopText.DaysPerRow(profile.Lang)))
                 rows.Add(new JsonArray(chunk.Select(g => (JsonNode?)Button(
-                    AdShopText.DayButton(g.Key) + (g.Any(s => order.SlotIds.Contains(s.Id)) ? " ✓" : ""),
+                    AdShopText.DayButton(g.Key, profile.Lang) + (g.Any(s => order.SlotIds.Contains(s.Id)) ? " ✓" : ""),
                     $"day:{g.Key:yyyyMMdd}")).ToArray()));
             if (count > 1)
             {
@@ -457,7 +458,8 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
                 ["text"] = profile.Text(MessageTexts.Gate, ("first_name", ""), ("title", "…"), ("count", 1)),
                 ["parse_mode"] = "HTML",
             };
-            var join = profile.Text(MessageTexts.JoinButton, ("channel", order.ChannelTitle ?? "your channel"));
+            var join = profile.Text(MessageTexts.JoinButton,
+                ("channel", order.ChannelTitle ?? Words.In(profile.Lang, "your channel", "کانال شما")));
             gate["reply_markup"] = new JsonObject
             {
                 ["inline_keyboard"] = new JsonArray(Row(order.ChannelUsername is { } u
@@ -531,7 +533,7 @@ public sealed partial class AdDesk(SponsorBotDbContext db, Outbox outbox, BotPro
         var lines = mine.Select(o =>
         {
             var times = o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>().Order().ToList();
-            var when = times.Count == 0 ? "" : AdShopText.When(times[0], zone) + (times.Count > 1 ? $" +{times.Count - 1}" : "");
+            var when = times.Count == 0 ? "" : AdShopText.When(times[0], zone, profile.Lang) + (times.Count > 1 ? $" +{times.Count - 1}" : "");
             return $"<b>#{o.Number}</b> · {BotTexts.H(o.CardName)}\n{BotTexts.H(when)}\n{BotTexts.H(profile.Text(StatusKey(o)))}";
         });
         var rows = new JsonArray();

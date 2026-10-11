@@ -37,6 +37,9 @@ public sealed class UpdateHandler(SponsorBotDbContext db, Outbox outbox, Deliver
         var update = raw.RootElement.Deserialize<TgUpdate>(TelegramJson.Options)
             ?? throw new InvalidDataException("The update was empty.");
 
+        // Everything the bot says while handling this update is in its own language, shared checks' words included.
+        Words.Current = (await profiles.GetAsync(claimed.BotId, ct)).Lang;
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         switch (claimed.Kind)
         {

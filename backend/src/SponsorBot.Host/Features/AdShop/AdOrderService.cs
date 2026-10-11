@@ -69,14 +69,17 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
     public async Task ApproveAsync(AdOrder order, Guid? by, CancellationToken ct)
     {
         if (order.Status != OrderStatus.Review)
-            throw new BotProblem(409, "invalid", "Only an order waiting for review can be approved.");
+            throw new BotProblem(409, "invalid", Words.T("Only an order waiting for review can be approved.",
+                "فقط سفارشی که منتظر بررسی است تأیید می‌شود."));
         var settings = await payments.GetAsync(ct);
         if (!settings.Ready)
-            throw new BotProblem(400, "no_payments", "Set the TRON address that takes payments first (Ad shop → Payments).");
+            throw new BotProblem(400, "no_payments", Words.T("Set the TRON address that takes payments first (Ad shop → Payments).",
+                "اول آدرس TRON دریافت پرداخت را تعیین کنید (فروشگاه تبلیغات ← پرداخت‌ها)."));
         var now = clock.GetUtcNow();
         var first = await FirstTimeAsync(order.SlotIds, ct);
         if (first is { } f && f - now < MinTimeToPay)
-            throw new BotProblem(409, "too_late", "Its first time is too close to pay for. Move it to a later time first.");
+            throw new BotProblem(409, "too_late", Words.T("Its first time is too close to pay for. Move it to a later time first.",
+                "اولین زمانش برای پرداخت خیلی نزدیک است. اول آن را به زمانی دیرتر ببرید."));
 
         order.PayBy = PaymentRules.PayBy(now, TimeSpan.FromMinutes(settings.WindowMinutes), first);
         order.PayTo = settings.Address;
@@ -97,7 +100,8 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
     public async Task RejectAsync(AdOrder order, string reason, Guid? by, CancellationToken ct)
     {
         if (order.Status is not (OrderStatus.Review or OrderStatus.Payment))
-            throw new BotProblem(409, "invalid", "This order isn't waiting for anything any more.");
+            throw new BotProblem(409, "invalid", Words.T("This order isn't waiting for anything any more.",
+                "این سفارش دیگر منتظر چیزی نیست."));
         var now = clock.GetUtcNow();
         await calendar.ReleaseOrderAsync(order.Id, ReleaseReason.Rejected, ct);
         order.Status = OrderStatus.Rejected;
@@ -116,7 +120,8 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
     /// </summary>
     public async Task WithdrawAsync(AdOrder order, CancellationToken ct)
     {
-        if (!CanWithdraw(order)) throw new BotProblem(409, "invalid", "Only an order in review, or not paid at all, can be withdrawn.");
+        if (!CanWithdraw(order)) throw new BotProblem(409, "invalid", Words.T("Only an order in review, or not paid at all, can be withdrawn.",
+            "فقط سفارشی که در حال بررسی است، یا اصلاً پرداخت نشده، پس گرفته می‌شود."));
         var now = clock.GetUtcNow();
         await calendar.ReleaseOrderAsync(order.Id, ReleaseReason.Cancelled, ct);
         order.Status = OrderStatus.Cancelled;
@@ -136,9 +141,11 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
     public async Task ChangeSlotsAsync(AdOrder order, IReadOnlyCollection<Guid> slotIds, CancellationToken ct)
     {
         if (order.Status != OrderStatus.Review)
-            throw new BotProblem(409, "invalid", "Only an order waiting for review can move to other times.");
+            throw new BotProblem(409, "invalid", Words.T("Only an order waiting for review can move to other times.",
+                "فقط سفارشی که منتظر بررسی است به زمان‌های دیگر منتقل می‌شود."));
         var wanted = slotIds.Distinct().ToList();
-        if (wanted.Count == 0) throw new BotProblem(400, "invalid", "Keep at least one time.", "slotIds");
+        if (wanted.Count == 0) throw new BotProblem(400, "invalid", Words.T("Keep at least one time.",
+            "دست‌کم یک زمان نگه دارید."), "slotIds");
         var held = await db.AdBookings.Where(b => b.OrderId == order.Id && b.ReleasedAt == null)
             .Select(b => new { b.Id, b.SlotId }).ToListAsync(ct);
         var (settings, _) = await calendar.ContextAsync(ct);
@@ -162,7 +169,8 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
     /// <summary>The owner sent a refund back: noted on the order, and the bot tells the advertiser.</summary>
     public async Task MarkRefundedAsync(AdOrder order, string? note, Guid? by, CancellationToken ct)
     {
-        if (!order.OwesRefund) throw new BotProblem(409, "invalid", "Nothing is owed back on this order.");
+        if (!order.OwesRefund) throw new BotProblem(409, "invalid", Words.T("Nothing is owed back on this order.",
+            "در این سفارش بازپرداختی مانده نیست."));
         var now = clock.GetUtcNow();
         order.RefundedAt = now;
         order.RefundedBy = by;
@@ -229,9 +237,10 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
             {
                 if (PaymentRules.ReminderDue(now, order.PayBy!.Value, order.Reminders, order.LastPaidAt) is not { } mark) continue;
                 order.Reminders = mark + 1;
+                var lang = await notices.LangAsync(order, ct);
                 await notices.SendAsync(order, MessageTexts.AdsPayReminder, ct,
                     ("due", AdShopText.Exact(order.Due)), ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)),
-                    ("deadline", AdShopText.When(order.PayBy.Value, zone)), ("left", AdShopText.Left(order.PayBy.Value - now)),
+                    ("deadline", AdShopText.When(order.PayBy.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
                     ("address", settings.Address));
             }
         }

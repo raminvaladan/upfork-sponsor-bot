@@ -142,13 +142,16 @@ public static class PaymentRules
     public static readonly TimeSpan UnassignedLifetime = TimeSpan.FromDays(1);
 
     public static string? CheckWindow(int minutes) =>
-        minutes is < MinWindowMinutes or > MaxWindowMinutes ? $"Between {MinWindowMinutes} minutes and 24 hours." : null;
+        minutes is < MinWindowMinutes or > MaxWindowMinutes ? Words.T($"Between {MinWindowMinutes} minutes and 24 hours.",
+            $"بین {MinWindowMinutes} دقیقه تا 24 ساعت.") : null;
 
     public static string? CheckGrace(int hours) =>
-        hours is < MinGraceHours or > MaxGraceHours ? $"Between {MinGraceHours} hour and 7 days." : null;
+        hours is < MinGraceHours or > MaxGraceHours ? Words.T($"Between {MinGraceHours} hour and 7 days.",
+            $"بین {MinGraceHours} ساعت تا 7 روز.") : null;
 
     public static string? CheckNetwork(string? network) =>
-        network is PaymentSettings.Mainnet or PaymentSettings.Nile ? null : "Pick mainnet or the Nile testnet.";
+        network is PaymentSettings.Mainnet or PaymentSettings.Nile ? null : Words.T("Pick mainnet or the Nile testnet.",
+            "شبکهٔ اصلی یا شبکهٔ آزمایشی Nile را انتخاب کنید.");
 
     /// <summary>
     /// When an approved order has to be paid by: the payment window from now, but never after its first time, since an

@@ -353,6 +353,46 @@ export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsern
   }
 }
 
+/**
+ * What a card sells as the bot itself lists it (AdShopText.Terms on the server), in the bot's language: the rate card
+ * dialog's preview of the shop. The bot speaks to the advertiser ("Your channel in our gate").
+ */
+export function botCardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">, botLang: Lang) {
+  const fa = botLang === "fa";
+  const h = (n: number) => (fa ? (n >= 48 && n % 24 === 0 ? `${n / 24} روز` : `${n} ساعت`) : hours(n, "en"));
+  const joins = (n: number) => n.toLocaleString("en-US");
+  switch (card.kind) {
+    case "channelPost":
+      return fa
+        ? [
+            card.chatUsername ? `پست در @${card.chatUsername}` : card.chatTitle ? `پست در ${card.chatTitle}` : "پست در کانال ما",
+            card.staysHours ? `${h(card.staysHours)} می‌ماند، بعد پاک می‌شود` : "برای همیشه می‌ماند",
+            card.pinHours ? `${h(card.pinHours)} سنجاق می‌شود` : "سنجاق نمی‌شود",
+          ]
+        : [
+            card.chatUsername ? `Posted in @${card.chatUsername}` : card.chatTitle ? `Posted in ${card.chatTitle}` : "Posted in our channel",
+            card.staysHours ? `Up for ${h(card.staysHours)}, then deleted` : "Stays up for good",
+            card.pinHours ? `Pinned for ${h(card.pinHours)}` : "Not pinned",
+          ];
+    case "gateSponsorship":
+      return fa
+        ? [
+            "کانال شما در قفل عضویت ما",
+            card.days ? (card.days === 1 ? "به مدت یک روز" : `به مدت ${card.days} روز`) : card.joins ? `تا وقتی ${joins(card.joins)} نفر عضو شوند` : "برای مدتی مشخص",
+            "همهٔ عضویت‌ها شمرده می‌شود، با صفحهٔ گزارش",
+          ]
+        : [
+            "Your channel in our gate",
+            card.days ? (card.days === 1 ? "For a day" : `For ${card.days} days`) : card.joins ? `Until ${joins(card.joins)} people join` : "For a set time",
+            "Every join counted, with a report page",
+          ];
+    case "broadcast":
+      return fa
+        ? ["ارسال برای همهٔ کسانی که ربات را استارت کرده‌اند", "در زمانی که رزرو می‌کنید"]
+        : ["Sent to everyone who started the bot", "At the time you book"];
+  }
+}
+
 /** What the advertiser hands over, as short phrases. */
 export function cardAsks(
   card: Pick<RateCard, "kind" | "textNeed" | "textLimit" | "mediaNeed" | "allowPhoto" | "allowVideo" | "linkNeed" | "questions">,

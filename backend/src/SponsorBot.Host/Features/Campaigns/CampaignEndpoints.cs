@@ -187,7 +187,8 @@ public static class CampaignEndpoints
     {
         var campaign = await db.Campaigns.AsNoTracking().SingleOrDefaultAsync(c => c.ReportToken == token, ct);
         if (campaign is null)
-            return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "This report link isn't valid any more.");
+            return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("This report link isn't valid any more.",
+                "این لینک گزارش دیگر معتبر نیست."));
         var workspace = await WorkspaceStore.GetAsync(db, ct);
         var now = clock.GetUtcNow();
         var (joins, _) = await SeriesAsync(db, campaign, workspace.TimeZone, now, ct);
@@ -216,7 +217,8 @@ public static class CampaignEndpoints
             var bots = c.BotIds.Select(botId =>
             {
                 var row = own.FirstOrDefault(ch => ch.BotId == botId);
-                return new CampaignBotRow(botId, usernames.GetValueOrDefault(botId, "removed bot"), row?.Id, row?.Health,
+                return new CampaignBotRow(botId, usernames.GetValueOrDefault(botId, Words.T("removed bot",
+                    "ربات حذف‌شده")), row?.Id, row?.Health,
                     row?.CampaignLink, row?.CountRequests ?? false);
             }).ToList();
             return new CampaignRow(c.Id, c.Name, c.ChatId, c.ChatTitle, c.ChatUsername,
@@ -287,5 +289,6 @@ public static class CampaignEndpoints
     });
 
     private static IResult NotFound() =>
-        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That campaign doesn't exist any more.");
+        ApiResults.Error(StatusCodes.Status404NotFound, "not_found", Words.T("That campaign doesn't exist any more.",
+            "این کمپین دیگر وجود ندارد."));
 }

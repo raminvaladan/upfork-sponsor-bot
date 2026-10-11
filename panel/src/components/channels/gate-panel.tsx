@@ -16,7 +16,7 @@ import { api, errorMessage } from "@/lib/api";
 import type { BotSummary } from "@/lib/bots";
 import { inGateNow, orderLabel, useGateMutation, useGateSettings, useTexts, type ChannelRow, type GateOrder, type GateSettings, type RegateMode } from "@/lib/channels";
 import { digits, ltr, type Copy, type Lang } from "@/lib/i18n";
-import { renderPlain, samples } from "@/lib/telegram-html";
+import { renderPlain, samplesFor } from "@/lib/telegram-html";
 import { cn } from "@/lib/utils";
 
 function SettingRow({ title, hint, children }: { title: string; hint: React.ReactNode; children: React.ReactNode }) {
@@ -215,16 +215,20 @@ export function GatePreview({ bot, channels }: { bot: BotSummary; channels: Chan
   const t = COPY[useLang()];
   const text = (key: string) => texts?.find((row) => row.key === key)?.value ?? "";
 
+  const botLang = bot.language;
   const ready = channels.filter(inGateNow);
   const sample = ready.length === 0;
   const pool = sample
-    ? [{ id: "a", title: "Cinema Club", buttonText: null, pinned: false }, { id: "b", title: "Film Facts", buttonText: null, pinned: false }]
+    ? botLang === "fa"
+      ? [{ id: "a", title: "باشگاه سینما", buttonText: null, pinned: false }, { id: "b", title: "دانستنی‌های فیلم", buttonText: null, pinned: false }]
+      : [{ id: "a", title: "Cinema Club", buttonText: null, pinned: false }, { id: "b", title: "Film Facts", buttonText: null, pinned: false }]
     : ready;
   const pinned = pool.filter((c) => c.pinned);
   const rest = pool.filter((c) => !c.pinned);
   const shown = [...pinned, ...(settings?.perVisit ? rest.slice(0, settings.perVisit) : rest)];
-  const label = (c: { title: string; buttonText: string | null }) => renderPlain(c.buttonText || text("join_button"), { channel: c.title });
-  const values = { ...samples, count: String(shown.length), bot: bot.username };
+  const label = (c: { title: string; buttonText: string | null }) =>
+    renderPlain(c.buttonText || text("join_button"), { channel: c.title }, botLang);
+  const values: Record<string, string> = { ...samplesFor(botLang), count: String(shown.length), bot: bot.username };
 
   const gateMessage: PreviewMessage = {
     key: "gate",
@@ -233,7 +237,7 @@ export function GatePreview({ bot, channels }: { bot: BotSummary; channels: Chan
     values,
     buttons: [
       ...shown.map((c) => ({ key: c.id, text: label(c), url: true })),
-      { key: "joined", text: renderPlain(text("joined_button")) },
+      { key: "joined", text: renderPlain(text("joined_button"), undefined, botLang) },
     ],
   };
   const first = shown[0];
@@ -246,14 +250,14 @@ export function GatePreview({ bot, channels }: { bot: BotSummary; channels: Chan
             key: "regate",
             from: "bot",
             html: text(settings?.regate === "remove" ? "regate_removed" : "regate"),
-            values: { ...values, channel: first?.title ?? "Cinema Club" },
+            values: { ...values, channel: first?.title ?? values.channel },
             buttons: first ? [{ key: first.id, text: label(first), url: true }] : [],
           },
         ]
       : [{ key: "start", from: "user", text: "/start" }, gateMessage];
   const popup =
     scene === "early" && shown.length > 0
-      ? renderPlain(text("not_joined"), { missing: shown.slice(-1).map((c) => c.title).join(", "), count: "1" })
+      ? renderPlain(text("not_joined"), { missing: shown.slice(-1).map((c) => c.title).join(botLang === "fa" ? "، " : ", "), count: "1" }, botLang)
       : null;
 
   if (!texts || !settings) return <Skeleton className="h-[420px] rounded-2xl" />;
@@ -280,6 +284,7 @@ export function GatePreview({ bot, channels }: { bot: BotSummary; channels: Chan
       </div>
       <ChatPreview
         bot={bot}
+        botLang={botLang}
         messages={messages}
         popup={popup}
         className={cn(!settings.gateOn && "opacity-60")}

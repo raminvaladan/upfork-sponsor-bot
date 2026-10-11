@@ -3,8 +3,9 @@ namespace SponsorBot.Core.AdShop;
 /// <summary>
 /// How the shop takes payment: USDT (TRC-20) to the owner's own TRON address, on mainnet or the Nile testnet, checked
 /// through TronGrid with the owner's key (kept encrypted), and, when <see cref="AcceptTrx"/>, TRX (TRON's own coin) to the
-/// same address: an order under a dollar isn't worth a USDT transfer's fee. Prices stay in USDT; an order approved while
-/// TRX is taken locks a rate (<see cref="AdOrder.TrxRate"/>), the market's or the owner's fixed <see cref="TrxRate"/>.
+/// same address: an order under a dollar isn't worth a USDT transfer's fee. A card is priced in either coin; an order
+/// approved while TRX is taken (or priced in it) locks a rate (<see cref="AdOrder.TrxRate"/>), the market's or the owner's
+/// fixed <see cref="TrxRate"/>, and is quoted in the other coin at it.
 /// An approved order has <see cref="WindowMinutes"/> to pay; once part of it is paid, the rest may follow within
 /// <see cref="GraceHours"/>.
 /// </summary>

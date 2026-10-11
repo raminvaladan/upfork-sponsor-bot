@@ -90,7 +90,7 @@ const COPY: Copy<{
     coins: "Coins",
     acceptTrx: "Take TRX too",
     acceptTrxHint:
-      "TRON’s own coin, sent to the same address. Its fee is tiny, so it suits small orders. Prices stay in USDT: each order is quoted in TRX as well, at the rate when it’s approved, and keeps that rate.",
+      "TRON’s own coin, sent to the same address. Its fee is tiny, so it suits small orders. Cards priced in USDT are then quoted in TRX as well, at the rate when an order is approved, which it keeps. Cards priced in TRX always take TRX, and USDT at that rate.",
     trxPrice: "TRX price",
     market: "Market",
     fixed: "Fixed",
@@ -137,7 +137,7 @@ const COPY: Copy<{
     coins: "ارزها",
     acceptTrx: "TRX هم پذیرفته شود",
     acceptTrxHint:
-      "ارز خود ترون، به همان آدرس. کارمزدش ناچیز است، پس برای سفارش‌های کوچک مناسب است. قیمت‌ها به USDT می‌مانند: هر سفارش با نرخ لحظهٔ تأیید به TRX هم اعلام می‌شود و همان نرخ را نگه می‌دارد.",
+      "ارز خود ترون، به همان آدرس. کارمزدش ناچیز است، پس برای سفارش‌های کوچک مناسب است. تعرفه‌های USDT آن‌وقت به TRX هم اعلام می‌شوند، با نرخ لحظهٔ تأیید سفارش، که همان را نگه می‌دارد. تعرفه‌های TRX همیشه TRX می‌گیرند، و USDT را هم با همان نرخ.",
     trxPrice: "قیمت TRX",
     market: "قیمت بازار",
     fixed: "نرخ ثابت",

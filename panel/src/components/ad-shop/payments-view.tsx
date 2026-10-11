@@ -3,7 +3,7 @@
 import { ArrowUpRight, Copy, Inbox, ReceiptText, Settings2, ShieldCheck, Wallet } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { ActivityChart } from "@/components/overview/activity-chart";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +17,15 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
 import { usdt } from "@/lib/ad-shop";
-import { plural } from "@/lib/format";
+import { dayOf, formatDay } from "@/lib/calendar";
+import { copyText } from "@/lib/clipboard";
+import { count, plural } from "@/lib/format";
+import { digits, type Copy as Words } from "@/lib/i18n";
 import {
-  networkLabels,
-  paymentStateLabels,
+  networkLabel,
+  paymentStateLabel,
   paymentStateTones,
-  problemLabels,
+  problemLabel,
   shortHash,
   usdtExact,
   usePayments,
@@ -39,12 +42,179 @@ import { PaymentSettingsDialog } from "./payment-settings-dialog";
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
 const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
-export function copy(text: string, what: string) {
-  navigator.clipboard.writeText(text).then(
-    () => toast.success(`${what} copied`),
-    () => toast.error("Couldn't copy; select it and copy by hand."),
-  );
-}
+const COPY: Words<{
+  empty: Record<PaymentTab, string>;
+  stats: {
+    received: string;
+    counted: (n: number) => string;
+    allTime: string;
+    /** The server's month is the Gregorian one, so Persian names the day it began on: "از ۹ مهر". */
+    thisMonth: (since: string) => string;
+    last30: (amount: string) => string;
+    sinceFirst: string;
+    awaiting: string;
+    owedOn: (n: number) => string;
+    nothingUnpaid: string;
+    refunds: string;
+    toSendBack: (n: number) => string;
+    sentBack: (amount: string) => string;
+    nothingOwed: string;
+  };
+  taking: (network: string) => string;
+  notSetUp: string;
+  title: string;
+  description: string;
+  export: string;
+  exportTitle: string;
+  orders: string;
+  settings: string;
+  setUp: string;
+  dayByDay: string;
+  last30Days: string;
+  noPayments: string;
+  noPaymentsText: string;
+  whereTheyPay: string;
+  change: string;
+  qrLabel: string;
+  copyAddress: string;
+  address: string;
+  onTronscan: string;
+  network: string;
+  token: string;
+  timeToPay: string;
+  windows: (minutes: number, hours: number) => string;
+  key: string;
+  noKey: string;
+  nileNote: string;
+  setUpToApprove: string;
+  setUpText: string;
+  steps: string[];
+  show: string;
+  tabs: Record<PaymentTab, string>;
+  checks: string;
+  noneHere: string;
+  head: { transaction: string; order: string; from: string; amount: string; status: string };
+  countedByHand: string;
+}> = {
+  en: {
+    empty: {
+      all: "When an advertiser sends the bot their transaction hash, it’s checked on TRON and listed here.",
+      credited: "Payments counted towards orders show here, each with its transaction on Tronscan.",
+      rejected: "Payments that couldn’t count (the wrong address, not USDT, sent before approval) show here with the reason.",
+      checking: "Nothing is being looked up on TRON right now.",
+    },
+    stats: {
+      received: "Received",
+      counted: (n) => `${plural(n, "payment", undefined, "en")} counted`,
+      allTime: "All time",
+      thisMonth: () => "This month",
+      last30: (amount) => `${amount} USDT in the last 30 days`,
+      sinceFirst: "Since the 1st",
+      awaiting: "Awaiting payment",
+      owedOn: (n) => `Still owed on ${plural(n, "approved order", undefined, "en")}`,
+      nothingUnpaid: "Nothing approved is unpaid",
+      refunds: "Refunds due",
+      toSendBack: (n) => `To send back on ${plural(n, "order", undefined, "en")}`,
+      sentBack: (amount) => `${amount} USDT sent back so far`,
+      nothingOwed: "Nothing owed back",
+    },
+    taking: (network) => `Taking USDT on the ${network}`,
+    notSetUp: "Not set up yet",
+    title: "Payments",
+    description:
+      "Approved orders are paid in USDT on TRON, straight to your own address. The bot checks every transaction hash on the chain, adds up part payments, and books the order once it’s paid in full.",
+    export: "Export CSV",
+    exportTitle: "Every payment as CSV",
+    orders: "Orders",
+    settings: "Settings",
+    setUp: "Set up payments",
+    dayByDay: "Received, day by day",
+    last30Days: "last 30 days",
+    noPayments: "No payments yet",
+    noPaymentsText: "Each day’s USDT shows here once advertisers pay.",
+    whereTheyPay: "Where they pay",
+    change: "Change",
+    qrLabel: "QR code of your TRON address",
+    copyAddress: "Copy the address",
+    address: "Address",
+    onTronscan: "On Tronscan",
+    network: "Network",
+    token: "Token",
+    timeToPay: "Time to pay",
+    windows: (minutes, hours) => `${minutes} min, then ${hours} h for the rest`,
+    key: "TronGrid key",
+    noKey: "None: checks are slow",
+    nileNote: "On the Nile testnet, test USDT pays. Switch to mainnet before real advertisers order.",
+    setUpToApprove: "Set up payments to approve orders",
+    setUpText: "Add the TRON address that receives USDT and a TronGrid key. Until then orders wait in review: approving one sends its payment details.",
+    steps: ["Your TRON wallet’s address", "A free TronGrid API key", "How long they have to pay"],
+    show: "Show",
+    tabs: { all: "All", credited: "Counted", rejected: "Turned down", checking: "Checking" },
+    checks: "Confirmed on TRON, the right token, your address, after approval, used once",
+    noneHere: "No payments here",
+    head: { transaction: "Transaction", order: "Order", from: "From", amount: "Amount", status: "Status" },
+    countedByHand: "Counted by hand",
+  },
+  fa: {
+    empty: {
+      all: "وقتی تبلیغ‌دهنده هش تراکنشش را برای ربات بفرستد، روی TRON بررسی و اینجا فهرست می‌شود.",
+      credited: "پرداخت‌هایی که برای سفارش‌ها حساب شده‌اند اینجا هستند، هر کدام با تراکنشش در Tronscan.",
+      rejected: "پرداخت‌هایی که حساب نشدند (آدرس اشتباه، غیر از USDT، پیش از تأیید) اینجا با دلیلشان هستند.",
+      checking: "الان چیزی روی TRON در حال استعلام نیست.",
+    },
+    stats: {
+      received: "دریافت‌شده",
+      counted: (n) => `${count(n, "fa")} پرداخت حساب شد`,
+      allTime: "از ابتدا",
+      thisMonth: (since) => `از ${since}`,
+      last30: (amount) => `${amount} USDT در ۳۰ روز گذشته`,
+      sinceFirst: "از ابتدای ماه میلادی",
+      awaiting: "در انتظار پرداخت",
+      owedOn: (n) => `هنوز روی ${count(n, "fa")} سفارش تأییدشده مانده`,
+      nothingUnpaid: "سفارش تأییدشدهٔ پرداخت‌نشده‌ای نیست",
+      refunds: "بازپرداخت‌های مانده",
+      toSendBack: (n) => `برای برگرداندن در ${count(n, "fa")} سفارش`,
+      sentBack: (amount) => `تا اینجا ${amount} USDT برگردانده شده`,
+      nothingOwed: "چیزی برای برگرداندن نیست",
+    },
+    taking: (network) => `دریافت USDT روی ${network}`,
+    notSetUp: "هنوز راه‌اندازی نشده",
+    title: "پرداخت‌ها",
+    description:
+      "سفارش‌های تأییدشده به USDT روی TRON، مستقیم به آدرس خود شما پرداخت می‌شوند. ربات هش هر تراکنش را روی زنجیره بررسی می‌کند، پرداخت‌های ناقص را جمع می‌زند و وقتی کامل پرداخت شد، سفارش را رزرو می‌کند.",
+    export: "خروجی CSV",
+    exportTitle: "همهٔ پرداخت‌ها به صورت CSV",
+    orders: "سفارش‌ها",
+    settings: "تنظیمات",
+    setUp: "راه‌اندازی پرداخت",
+    dayByDay: "دریافتی، روز به روز",
+    last30Days: "۳۰ روز گذشته",
+    noPayments: "هنوز پرداختی نیست",
+    noPaymentsText: "USDT هر روز، وقتی تبلیغ‌دهنده‌ها پرداخت کنند، اینجا دیده می‌شود.",
+    whereTheyPay: "محل پرداخت",
+    change: "تغییر",
+    qrLabel: "کد QR آدرس TRON شما",
+    copyAddress: "کپی آدرس",
+    address: "آدرس",
+    onTronscan: "در Tronscan",
+    network: "شبکه",
+    token: "توکن",
+    timeToPay: "مهلت پرداخت",
+    windows: (minutes, hours) => `${digits("fa", minutes)} دقیقه، سپس ${digits("fa", hours)} ساعت برای بقیه`,
+    key: "کلید TronGrid",
+    noKey: "ندارد: بررسی‌ها کند است",
+    nileNote: "روی شبکهٔ آزمایشی Nile، USDT آزمایشی پرداخت می‌شود. پیش از سفارش تبلیغ‌دهنده‌های واقعی به شبکهٔ اصلی بروید.",
+    setUpToApprove: "برای تأیید سفارش‌ها، پرداخت را راه‌اندازی کنید",
+    setUpText: "آدرس TRON که USDT را دریافت می‌کند و یک کلید TronGrid اضافه کنید. تا آن موقع سفارش‌ها در بررسی می‌مانند: تأیید هر سفارش جزئیات پرداختش را می‌فرستد.",
+    steps: ["آدرس کیف پول TRON شما", "یک کلید رایگان API از TronGrid", "مدتی که برای پرداخت دارند"],
+    show: "نمایش",
+    tabs: { all: "همه", credited: "حساب‌شده", rejected: "پذیرفته‌نشده", checking: "در حال استعلام" },
+    checks: "تأییدشده روی TRON، توکن درست، آدرس شما، پس از تأیید، فقط یک بار",
+    noneHere: "پرداختی اینجا نیست",
+    head: { transaction: "تراکنش", order: "سفارش", from: "از", amount: "مبلغ", status: "وضعیت" },
+    countedByHand: "دستی حساب شد",
+  },
+};
 
 function useNow() {
   const [now, setNow] = React.useState(() => Date.now());
@@ -67,14 +237,9 @@ function Cell({ title, aside, children, className }: { title: string; aside?: Re
   );
 }
 
-const ledgerEmpty: Record<PaymentTab, string> = {
-  all: "When an advertiser sends the bot their transaction hash, it’s checked on TRON and listed here.",
-  credited: "Payments counted towards orders show here, each with its transaction on Tronscan.",
-  rejected: "Payments that couldn’t count (the wrong address, not USDT, sent before approval) show here with the reason.",
-  checking: "Nothing is being looked up on TRON right now.",
-};
-
 export function PaymentsView() {
+  const lang = useLang();
+  const t = COPY[lang];
   const { data: me } = useMe();
   const { data: settings, isLoading: loadingSettings } = usePaymentSettings();
   const { data: revenue } = useRevenue();
@@ -84,21 +249,24 @@ export function PaymentsView() {
   const now = useNow();
   const timeZone = me?.workspace.timeZone ?? "UTC";
   const canManage = !!me?.user.can.everything;
-  const amount = (n: number | undefined) => (n === undefined ? "–" : usdt(n).replace(" USDT", ""));
+  const amount = (n: number | undefined) => (n === undefined ? "–" : usdt(n, lang).replace(" USDT", ""));
+  // The first of this (Gregorian) month in the workspace's time, as the server counts "this month".
+  const today = dayOf(new Date(now), timeZone);
+  const monthStart = formatDay({ year: today.year, month: today.month, day: 1 }, { day: "numeric", month: "long" }, lang);
 
   const stats = [
-    { label: "Received", value: amount(revenue?.received), hint: revenue ? `${plural(revenue.payments, "payment")} counted` : "All time", tone: "green" as const },
-    { label: "This month", value: amount(revenue?.thisMonth), hint: revenue ? `${amount(revenue.last30)} USDT in the last 30 days` : "Since the 1st", tone: "blue" as const },
+    { label: t.stats.received, value: amount(revenue?.received), hint: revenue ? t.stats.counted(revenue.payments) : t.stats.allTime, tone: "green" as const },
+    { label: t.stats.thisMonth(monthStart), value: amount(revenue?.thisMonth), hint: revenue ? t.stats.last30(amount(revenue.last30)) : t.stats.sinceFirst, tone: "blue" as const },
     {
-      label: "Awaiting payment",
+      label: t.stats.awaiting,
       value: amount(revenue?.awaiting),
-      hint: revenue?.awaitingOrders ? `Still owed on ${plural(revenue.awaitingOrders, "approved order")}` : "Nothing approved is unpaid",
+      hint: revenue?.awaitingOrders ? t.stats.owedOn(revenue.awaitingOrders) : t.stats.nothingUnpaid,
       tone: "violet" as const,
     },
     {
-      label: "Refunds due",
+      label: t.stats.refunds,
       value: amount(revenue?.refundsDue),
-      hint: revenue?.refundOrders ? `To send back on ${plural(revenue.refundOrders, "order")}` : revenue?.refunded ? `${amount(revenue.refunded)} USDT sent back so far` : "Nothing owed back",
+      hint: revenue?.refundOrders ? t.stats.toSendBack(revenue.refundOrders) : revenue?.refunded ? t.stats.sentBack(amount(revenue.refunded)) : t.stats.nothingOwed,
       tone: (revenue?.refundsDue ? "rose" : "neutral") as "rose" | "neutral",
     },
   ];
@@ -109,23 +277,23 @@ export function PaymentsView() {
         eyebrow={
           settings ? (
             <Badge tone={settings.ready ? (settings.network === "nile" ? "amber" : "green") : "outline"} dot={settings.ready}>
-              {settings.ready ? `Taking USDT on the ${networkLabels[settings.network]}` : "Not set up yet"}
+              {settings.ready ? t.taking(networkLabel(settings.network, lang)) : t.notSetUp}
             </Badge>
           ) : undefined
         }
-        title="Payments"
-        description="Approved orders are paid in USDT on TRON, straight to your own address. The bot checks every transaction hash on the chain, adds up part payments, and books the order once it’s paid in full."
+        title={t.title}
+        description={t.description}
         actions={
           <>
-            <ExportButton href={listExportUrl("payments")} label="Export CSV" variant="secondary" title="Every payment as CSV" />
+            <ExportButton href={listExportUrl("payments")} label={t.export} variant="secondary" title={t.exportTitle} />
             <Button asChild variant="secondary">
               <Link href="/ad-shop/orders">
-                <Inbox /> Orders
+                <Inbox /> {t.orders}
               </Link>
             </Button>
             {canManage && settings && (
               <Button variant={settings.ready ? "secondary" : "primary"} onClick={() => setEditing(true)}>
-                <Settings2 /> {settings.ready ? "Settings" : "Set up payments"}
+                <Settings2 /> {settings.ready ? t.settings : t.setUp}
               </Button>
             )}
           </>
@@ -149,7 +317,7 @@ export function PaymentsView() {
                 value={
                   <>
                     {stat.value}
-                    <span className="ms-1.5 hidden font-sans text-sm font-normal tracking-normal text-muted-foreground sm:inline">USDT</span>
+                    <span className="ms-1.5 hidden font-sans text-sm font-normal tracking-normal text-muted-foreground sm:inline-block">USDT</span>
                   </>
                 }
               />
@@ -162,13 +330,13 @@ export function PaymentsView() {
         <div className="relative">
           <Corners />
           <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <Cell title="Received, day by day" aside={<span className="font-mono text-[11px] text-subtle">last 30 days</span>}>
+            <Cell title={t.dayByDay} aside={<span className="font-mono text-[11px] text-subtle">{t.last30Days}</span>}>
               {revenue ? (
                 <ActivityChart
                   series={revenue.days.map((d) => ({ day: d.day, count: d.amount }))}
                   unit={["USDT", "USDT"]}
-                  emptyTitle="No payments yet"
-                  emptyText="Each day’s USDT shows here once advertisers pay."
+                  emptyTitle={t.noPayments}
+                  emptyText={t.noPaymentsText}
                 />
               ) : (
                 <Skeleton className="h-[220px]" />
@@ -176,11 +344,11 @@ export function PaymentsView() {
             </Cell>
 
             <Cell
-              title="Where they pay"
+              title={t.whereTheyPay}
               aside={
                 settings?.ready && canManage ? (
                   <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-                    <Settings2 /> Change
+                    <Settings2 /> {t.change}
                   </Button>
                 ) : undefined
               }
@@ -190,48 +358,48 @@ export function PaymentsView() {
               ) : settings.ready && settings.address ? (
                 <div className="grid gap-4">
                   <div className="flex items-start gap-4">
-                    <Qr value={settings.address} size={112} className="shrink-0 border border-border p-1" label="QR code of your TRON address" />
+                    <Qr value={settings.address} size={112} className="shrink-0 border border-border p-1" label={t.qrLabel} />
                     <div className="min-w-0">
                       <button
                         type="button"
-                        onClick={() => copy(settings.address!, "Address")}
+                        onClick={() => copyText(settings.address!, t.address)}
                         className="focus-ring group block w-full rounded-md text-start font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere] hover:text-blue-text"
-                        title="Copy the address"
+                        title={t.copyAddress}
                       >
-                        {settings.address}
+                        <span dir="ltr">{settings.address}</span>
                         <Copy className="ms-1.5 inline size-3.5 text-subtle group-hover:text-blue-text" />
                       </button>
                       {settings.addressUrl && (
                         <a href={settings.addressUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-blue-text hover:underline">
-                          On Tronscan <ArrowUpRight className="size-3" />
+                          {t.onTronscan} <ArrowUpRight className="size-3" />
                         </a>
                       )}
                     </div>
                   </div>
                   <dl className="grid gap-2 border-t border-border pt-4 text-[13px]">
                     <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Network</dt>
-                      <dd>{networkLabels[settings.network]}</dd>
+                      <dt className="text-muted-foreground">{t.network}</dt>
+                      <dd>{networkLabel(settings.network, lang)}</dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Token</dt>
-                      <dd className="font-mono text-[12px]" title={settings.usdtContract}>
+                      <dt className="text-muted-foreground">{t.token}</dt>
+                      <dd dir="ltr" className="font-mono text-[12px]" title={settings.usdtContract}>
                         USDT · {shortHash(settings.usdtContract, 5, 4)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Time to pay</dt>
-                      <dd>{settings.windowMinutes} min, then {settings.graceHours} h for the rest</dd>
+                      <dt className="text-muted-foreground">{t.timeToPay}</dt>
+                      <dd>{t.windows(settings.windowMinutes, settings.graceHours)}</dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">TronGrid key</dt>
-                      <dd className={cn("font-mono text-[12px]", !settings.hasKey && "font-sans text-amber-text")}>{settings.hasKey ? settings.keyHint : "None: checks are slow"}</dd>
+                      <dt className="text-muted-foreground">{t.key}</dt>
+                      <dd dir={settings.hasKey ? "ltr" : undefined} className={cn("font-mono text-[12px]", !settings.hasKey && "font-sans text-amber-text")}>
+                        {settings.hasKey ? settings.keyHint : t.noKey}
+                      </dd>
                     </div>
                   </dl>
                   {settings.network === "nile" && (
-                    <p className="rounded-xl border border-amber/25 bg-amber-soft px-3.5 py-3 text-[12.5px] text-amber-text">
-                      On the Nile testnet, test USDT pays. Switch to mainnet before real advertisers order.
-                    </p>
+                    <p className="rounded-xl border border-amber/25 bg-amber-soft px-3.5 py-3 text-[12.5px] text-amber-text">{t.nileNote}</p>
                   )}
                 </div>
               ) : (
@@ -240,22 +408,20 @@ export function PaymentsView() {
                     <Wallet className="size-5" />
                   </div>
                   <div>
-                    <div className="font-display text-[22px] leading-tight font-medium">Set up payments to approve orders</div>
-                    <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-                      Add the TRON address that receives USDT and a TronGrid key. Until then orders wait in review: approving one sends its payment details.
-                    </p>
+                    <div className="font-display text-[22px] leading-tight font-medium">{t.setUpToApprove}</div>
+                    <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t.setUpText}</p>
                   </div>
                   <ol className="grid gap-2 text-[13px]">
-                    {["Your TRON wallet’s address", "A free TronGrid API key", "How long they have to pay"].map((step, i) => (
+                    {t.steps.map((step, i) => (
                       <li key={step} className="flex items-center gap-2.5">
-                        <span className="grid size-5 place-items-center rounded-full bg-muted font-mono text-[11px]">{i + 1}</span>
+                        <span className="grid size-5 place-items-center rounded-full bg-muted font-mono text-[11px]">{digits(lang, i + 1)}</span>
                         {step}
                       </li>
                     ))}
                   </ol>
                   {canManage && (
                     <Button className="justify-self-start" onClick={() => setEditing(true)}>
-                      <Settings2 /> Set up payments
+                      <Settings2 /> {t.setUp}
                     </Button>
                   )}
                 </div>
@@ -269,19 +435,19 @@ export function PaymentsView() {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="max-w-full overflow-x-auto">
             <Segmented<PaymentTab>
-              label="Show"
+              label={t.show}
               value={tab}
               onChange={setTab}
               options={[
-                { value: "all", label: "All" },
-                { value: "credited", label: "Counted" },
-                { value: "rejected", label: "Turned down" },
-                { value: "checking", label: "Checking" },
+                { value: "all", label: t.tabs.all },
+                { value: "credited", label: t.tabs.credited },
+                { value: "rejected", label: t.tabs.rejected },
+                { value: "checking", label: t.tabs.checking },
               ]}
             />
           </div>
           <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-            <ShieldCheck className="size-3.5" /> Confirmed on TRON, the right token, your address, after approval, used once
+            <ShieldCheck className="size-3.5" /> {t.checks}
           </span>
         </div>
         <div className={cn("relative border border-border transition-opacity", isPlaceholderData && "opacity-60")}>
@@ -293,15 +459,15 @@ export function PaymentsView() {
               ))}
             </div>
           ) : payments.length === 0 ? (
-            <EmptyState className="py-14" icon={<ReceiptText />} title="No payments here" description={ledgerEmpty[tab]} />
+            <EmptyState className="py-14" icon={<ReceiptText />} title={t.noneHere} description={t.empty[tab]} />
           ) : (
             <Table>
               <THead>
-                <TH>Transaction</TH>
-                <TH className="hidden sm:table-cell">Order</TH>
-                <TH className="hidden lg:table-cell">From</TH>
-                <TH align="right">Amount</TH>
-                <TH className="hidden md:table-cell">Status</TH>
+                <TH>{t.head.transaction}</TH>
+                <TH className="hidden sm:table-cell">{t.head.order}</TH>
+                <TH className="hidden lg:table-cell">{t.head.from}</TH>
+                <TH align="right">{t.head.amount}</TH>
+                <TH className="hidden md:table-cell">{t.head.status}</TH>
               </THead>
               <tbody>
                 {payments.map((p) => (
@@ -316,28 +482,30 @@ export function PaymentsView() {
                           className="inline-flex items-center gap-1 font-mono text-[12.5px] hover:text-blue-text"
                           title={p.txid}
                         >
-                          {shortHash(p.txid, 10, 6)} <ArrowUpRight className="size-3 text-subtle" />
+                          <span dir="ltr">{shortHash(p.txid, 10, 6)}</span> <ArrowUpRight className="size-3 text-subtle" />
                         </a>
-                        <span className="text-[11.5px] text-muted-foreground" title={dateTime(p.submittedAt, timeZone)}>
-                          {fromNow(p.decidedAt ?? p.submittedAt, now)}
+                        <span className="text-[11.5px] text-muted-foreground" title={dateTime(p.submittedAt, timeZone, lang)}>
+                          {fromNow(p.decidedAt ?? p.submittedAt, now, lang)}
                           {p.network === "nile" && <span className="text-amber-text"> · Nile</span>}
                         </span>
                       </span>
                     </TD>
                     <TD className="hidden sm:table-cell">
-                      {p.orderNumber ? <span className="font-mono text-[12.5px]">#{p.orderNumber}</span> : <span className="text-subtle">—</span>}
+                      {p.orderNumber ? <span className="font-mono text-[12.5px]">#{digits(lang, p.orderNumber)}</span> : <span className="text-subtle">—</span>}
                     </TD>
-                    <TD className="hidden font-mono text-[12px] text-muted-foreground lg:table-cell">{p.fromAddress ? shortHash(p.fromAddress, 6, 6) : "—"}</TD>
+                    <TD className="hidden font-mono text-[12px] text-muted-foreground lg:table-cell">
+                      {p.fromAddress ? <span dir="ltr">{shortHash(p.fromAddress, 6, 6)}</span> : "—"}
+                    </TD>
                     <TD align="right" className={cn("font-display tabular text-[17px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
-                      {p.amount > 0 ? usdtExact(p.amount) : "—"}
+                      {p.amount > 0 ? usdtExact(p.amount, lang) : "—"}
                     </TD>
                     <TD className="hidden md:table-cell">
                       <span className="grid justify-items-start gap-1">
                         <Badge tone={paymentStateTones[p.state]} dot pulse={p.state === "checking"}>
-                          {paymentStateLabels[p.state]}
+                          {paymentStateLabel(p.state, lang)}
                         </Badge>
                         <span className="max-w-[28ch] truncate text-[11.5px] text-muted-foreground">
-                          {p.problem ? problemLabels[p.problem] : p.state === "checking" ? p.note : p.byHand ? "Counted by hand" : ""}
+                          {p.problem ? problemLabel(p.problem, lang) : p.state === "checking" ? <bdi>{p.note}</bdi> : p.byHand ? t.countedByHand : ""}
                         </span>
                       </span>
                     </TD>

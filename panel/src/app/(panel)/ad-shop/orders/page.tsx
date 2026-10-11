@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { OrdersView } from "@/components/ad-shop/orders-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Orders" };
+export const generateMetadata = () => pageTitle("Orders", "سفارش‌ها");
 
 export default function Page() {
   return <OrdersView />;

@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { PaymentsView } from "@/components/ad-shop/payments-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Payments" };
+export const generateMetadata = () => pageTitle("Payments", "پرداخت‌ها");
 
 export default function Page() {
   return <PaymentsView />;

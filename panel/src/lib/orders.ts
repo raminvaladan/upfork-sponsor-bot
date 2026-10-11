@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adShopKey, type AdKind, type BookingState } from "./ad-shop";
 import { api } from "./api";
+import { pageLang, type Copy, type Lang } from "./i18n";
 import type { PaymentRow } from "./payments";
 
 export type OrderStatus = "review" | "payment" | "paid" | "rejected" | "cancelled" | "expired" | "done";
@@ -173,15 +174,31 @@ export function useOrderMutation<V>(fn: (vars: V) => Promise<OrderDetail>) {
   });
 }
 
-export const orderStatusLabels: Record<OrderStatus, string> = {
-  review: "In review",
-  payment: "Awaiting payment",
-  paid: "Paid, booked",
-  rejected: "Rejected",
-  cancelled: "Withdrawn",
-  expired: "Expired",
-  done: "Done",
+const ORDER_STATUS_LABELS: Copy<Record<OrderStatus, string>> = {
+  en: {
+    review: "In review",
+    payment: "Awaiting payment",
+    paid: "Paid, booked",
+    rejected: "Rejected",
+    cancelled: "Withdrawn",
+    expired: "Expired",
+    done: "Done",
+  },
+  fa: {
+    review: "در حال بررسی",
+    payment: "در انتظار پرداخت",
+    paid: "پرداخت‌شده، رزروشده",
+    rejected: "ردشده",
+    cancelled: "پس‌گرفته‌شده",
+    expired: "منقضی‌شده",
+    done: "انجام‌شده",
+  },
 };
+
+/** An order's status in the page's language. */
+export function orderStatusLabel(status: OrderStatus, lang: Lang = pageLang()) {
+  return ORDER_STATUS_LABELS[lang][status];
+}
 
 export const orderStatusTones: Record<OrderStatus, "amber" | "blue" | "green" | "rose" | "neutral"> = {
   review: "amber",
@@ -194,17 +211,20 @@ export const orderStatusTones: Record<OrderStatus, "amber" | "blue" | "green" | 
 };
 
 /** A row's label: an order awaiting payment that's part paid says so. */
-export function statusLabel(order: Pick<OrderRow, "status" | "paid">) {
-  return order.status === "payment" && order.paid > 0 ? "Part paid" : orderStatusLabels[order.status];
+export function statusLabel(order: Pick<OrderRow, "status" | "paid">, lang: Lang = pageLang()) {
+  if (order.status === "payment" && order.paid > 0) return lang === "fa" ? "بخشی پرداخت‌شده" : "Part paid";
+  return orderStatusLabel(order.status, lang);
 }
 
-export const runStateLabels: Record<RunState, string> = {
-  scheduled: "Scheduled",
-  posting: "Posting",
-  live: "Running",
-  done: "Ran",
-  failed: "Failed",
+const RUN_STATE_LABELS: Copy<Record<RunState, string>> = {
+  en: { scheduled: "Scheduled", posting: "Posting", live: "Running", done: "Ran", failed: "Failed" },
+  fa: { scheduled: "زمان‌بندی‌شده", posting: "در حال انتشار", live: "در حال اجرا", done: "اجرا شد", failed: "ناموفق" },
 };
+
+/** A booked time's state as it runs. */
+export function runStateLabel(state: RunState, lang: Lang = pageLang()) {
+  return RUN_STATE_LABELS[lang][state];
+}
 
 export const runStateTones: Record<RunState, "amber" | "blue" | "green" | "rose" | "neutral"> = {
   scheduled: "neutral",
@@ -219,10 +239,22 @@ export function owesRefund(order: Pick<OrderRow, "refundDue" | "refundedAt">) {
   return (order.refundDue ?? 0) > 0 && !order.refundedAt;
 }
 
-/** Reasons the owner can start from, edited before sending. */
-export const quickReasons = [
-  "Those times are already promised to someone else. Any other week works.",
-  "This isn’t a fit for our audience.",
-  "The ad breaks our rules: no gambling, scams or adult content.",
-  "The link doesn’t open. Send it again with a working one.",
-];
+/**
+ * Reasons the owner can start from, edited before sending. They're the owner's words to the advertiser, so they come in
+ * the language the owner reads the panel in.
+ */
+export function quickReasons(lang: Lang = pageLang()) {
+  return lang === "fa"
+    ? [
+        "این زمان‌ها قبلاً به کس دیگری قول داده شده‌اند. هر هفتهٔ دیگری مناسب است.",
+        "این تبلیغ با مخاطبان ما جور نیست.",
+        "این تبلیغ قوانین ما را زیر پا می‌گذارد: قمار، کلاهبرداری و محتوای بزرگسالان ممنوع است.",
+        "لینک باز نمی‌شود. لطفاً دوباره با یک لینک سالم بفرستید.",
+      ]
+    : [
+        "Those times are already promised to someone else. Any other week works.",
+        "This isn’t a fit for our audience.",
+        "The ad breaks our rules: no gambling, scams or adult content.",
+        "The link doesn’t open. Send it again with a working one.",
+      ];
+}

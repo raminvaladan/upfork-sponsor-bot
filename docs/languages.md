@@ -13,8 +13,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Done 2026-10-11 |
 | 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Done 2026-10-11 |
 | 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Done 2026-10-11 |
-| 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Next            |
-| 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts |                |
+| 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Done 2026-10-11 |
+| 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts | Next           |
 | 7     | Team, the audit log, the rest of Settings, the UI kit                                  |                 |
 | 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) |  |
 | 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    |                 |
@@ -97,6 +97,10 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Block / blocked              | مسدود کردن / مسدود         | Reserve by hand            | رزرو دستی               |
 | Booking rules / window       | قوانین رزرو / بازهٔ رزرو    | Coming up                  | پیش رو                  |
 | Gate sponsorship             | اسپانسری قفل عضویت        | Required / optional        | الزامی / اختیاری         |
+| Approve / reject / withdrawn | تأیید / رد / پس‌گرفته‌شده   | Part paid                  | بخشی پرداخت‌شده          |
+| Refund due / refunded        | بازپرداخت مانده / بازپرداخت‌شده | Transaction hash      | هش تراکنش               |
+| Counted / turned down (a payment) | حساب شد / پذیرفته نشد | Checking (on TRON)         | در حال استعلام          |
+| TRON mainnet / Nile testnet  | شبکهٔ اصلی TRON / شبکهٔ آزمایشی Nile | Advertiser        | تبلیغ‌دهنده             |
 
 - **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
   addresses, hashes, ports and @usernames keep Western digits.
@@ -181,6 +185,30 @@ The same English word gets the same Persian one everywhere. Add to this list whe
   pages, its margin on the far side; the unit is now an `inline-block` (Overview, Campaigns, Rate cards, Calendar,
   Orders).
 
+## Phase 5: done (2026-10-11)
+
+- The Orders list (stats, tabs, the refunds and set-up banners, the table), an order's page (the ad as it will run,
+  the advertiser's answers, review by, refund, payment and its transactions, running, times, advertiser), the reject
+  and change-times dialogs, the Payments page (stats, the day-by-day chart, where they pay, the ledger) and the payment
+  settings dialog, in both languages; their titles.
+- `lib/orders.ts` and `lib/payments.ts` hand out words by language: `orderStatusLabel`, `statusLabel` (Part paid),
+  `runStateLabel`, `quickReasons`, `networkLabel`, `paymentStateLabel`, `problemLabel`; the old `*Labels` records are
+  gone (a user's profile keeps calling `statusLabel`).
+- **The ad on an order's page is laid out like Telegram** (the bot's message on the left) in either language, each text
+  in its own direction; only the caption under it follows the page. Its Join and link buttons are the bot's words.
+- **The ready reject reasons** are the owner's words to the advertiser, so they come in the panel's language: a Persian
+  owner starts from Persian reasons.
+- **"This month" on Payments** is the server's Gregorian month in the workspace's time; in Persian the stat is named by
+  the day it began on ("از ۹ مهر"), so it never pretends to be a Persian month.
+- Hashes, addresses, @usernames and the TronGrid key keep left to right (`dir="ltr"` on an inner span, or on the
+  field); "2 × 15 USDT" reads left to right like the sum it is. The API's own messages (a run's problem, a payment's
+  check note) stay English until phase 8, in a `<bdi>` so their punctuation stays put. Persian placeholders in the
+  monospace hash and key fields use the sans face (mono spreads Persian letters apart).
+- Not seen in a browser: the change-times dialog (no order in review in the demo data); its words are in place and
+  `tsc` checks them.
+- **A screenshot trap**: Puppeteer's full-page screenshot of a right-to-left page shorter than the window comes out
+  shifted sideways (the sidebar cut off); a viewport screenshot of the same page is right. It's the tool, not the page.
+
 ## Questions for Ramin
 
 1. **Dates**: Persian is in the Solar Hijri calendar (مهر ۱۴۰۵) today. Gregorian in Persian digits instead is one line
@@ -191,3 +219,5 @@ The same English word gets the same Persian one everywhere. Add to this list whe
    Persian?
 4. **The working week** in the calendar's quick picks for Persian: "شنبه تا چهارشنبه" and "پنجشنبه و جمعه" (as built), or
    Saturday to Thursday with Friday alone?
+5. **"This month" on Payments** counts the Gregorian month (from 1 October, shown as "از ۹ مهر" in Persian). Should a
+   Persian workspace count from the 1st of the Persian month instead? That's a server change (phase 8).

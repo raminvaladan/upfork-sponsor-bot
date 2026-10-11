@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adShopKey } from "./ad-shop";
 import { api } from "./api";
-import { LOCALE, pageLang, type Lang } from "./i18n";
+import { LOCALE, pageLang, type Copy, type Lang } from "./i18n";
 
 export type Network = "mainnet" | "nile";
 export type PaymentState = "unassigned" | "checking" | "credited" | "rejected";
@@ -106,14 +106,23 @@ export function shortHash(value: string, head = 6, tail = 4) {
   return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
-export const networkLabels: Record<Network, string> = { mainnet: "TRON mainnet", nile: "Nile testnet" };
-
-export const paymentStateLabels: Record<PaymentState, string> = {
-  unassigned: "Which order?",
-  checking: "Checking",
-  credited: "Counted",
-  rejected: "Turned down",
+const NETWORK_LABELS: Copy<Record<Network, string>> = {
+  en: { mainnet: "TRON mainnet", nile: "Nile testnet" },
+  fa: { mainnet: "شبکهٔ اصلی TRON", nile: "شبکهٔ آزمایشی Nile" },
 };
+
+export function networkLabel(network: Network, lang: Lang = pageLang()) {
+  return NETWORK_LABELS[lang][network];
+}
+
+const PAYMENT_STATE_LABELS: Copy<Record<PaymentState, string>> = {
+  en: { unassigned: "Which order?", checking: "Checking", credited: "Counted", rejected: "Turned down" },
+  fa: { unassigned: "کدام سفارش؟", checking: "در حال استعلام", credited: "حساب شد", rejected: "پذیرفته نشد" },
+};
+
+export function paymentStateLabel(state: PaymentState, lang: Lang = pageLang()) {
+  return PAYMENT_STATE_LABELS[lang][state];
+}
 
 export const paymentStateTones: Record<PaymentState, "amber" | "blue" | "green" | "rose" | "neutral"> = {
   unassigned: "amber",
@@ -122,14 +131,30 @@ export const paymentStateTones: Record<PaymentState, "amber" | "blue" | "green" 
   rejected: "rose",
 };
 
-/** Why a payment was turned down, in a few words. */
-export const problemLabels: Record<PaymentProblem, string> = {
-  notOnTron: "Not on TRON",
-  neverConfirmed: "Never confirmed",
-  failed: "Failed on the chain",
-  noUsdt: "Not USDT",
-  wrongAddress: "Sent to another address",
-  tooEarly: "Sent before approval",
-  used: "Already used",
-  closed: "Order had closed: owed back",
+const PROBLEM_LABELS: Copy<Record<PaymentProblem, string>> = {
+  en: {
+    notOnTron: "Not on TRON",
+    neverConfirmed: "Never confirmed",
+    failed: "Failed on the chain",
+    noUsdt: "Not USDT",
+    wrongAddress: "Sent to another address",
+    tooEarly: "Sent before approval",
+    used: "Already used",
+    closed: "Order had closed: owed back",
+  },
+  fa: {
+    notOnTron: "روی TRON نیست",
+    neverConfirmed: "هیچ‌وقت تأیید نشد",
+    failed: "روی زنجیره ناموفق بود",
+    noUsdt: "USDT نیست",
+    wrongAddress: "به آدرس دیگری فرستاده شده",
+    tooEarly: "پیش از تأیید فرستاده شده",
+    used: "قبلاً استفاده شده",
+    closed: "سفارش بسته شده بود: باید برگردانده شود",
+  },
 };
+
+/** Why a payment was turned down, in a few words. */
+export function problemLabel(problem: PaymentProblem, lang: Lang = pageLang()) {
+  return PROBLEM_LABELS[lang][problem];
+}

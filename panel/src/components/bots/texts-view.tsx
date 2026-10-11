@@ -30,7 +30,7 @@ const groups: { title: Copy<string>; keys: string[] }[] = [
   { title: { en: "The gate", fa: "قفل عضویت" }, keys: ["gate", "join_button", "joined_button", "not_joined"] },
   { title: { en: "Getting content", fa: "گرفتن محتوا" }, keys: ["welcome", "not_available", "timed_note"] },
   { title: { en: "Leaving a channel", fa: "ترک کانال" }, keys: ["regate", "regate_removed"] },
-  { title: { en: "Banned people", fa: "افراد مسدود" }, keys: ["banned"] },
+  { title: { en: "Banned people", fa: "افراد محروم" }, keys: ["banned"] },
   {
     title: { en: "Ad shop: ordering", fa: "فروشگاه تبلیغات: سفارش" },
     keys: [

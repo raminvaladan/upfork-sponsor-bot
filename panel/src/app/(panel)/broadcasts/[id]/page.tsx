@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { BroadcastPage } from "@/components/broadcasts/broadcast-page";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Broadcast" };
+export const generateMetadata = () => pageTitle("Broadcast", "ارسال همگانی");
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

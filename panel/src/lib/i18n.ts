@@ -46,10 +46,11 @@ export function inLang(lang: Lang) {
 }
 
 /**
- * The calendar each language shows its dates and month grids in: the Persian (Solar Hijri) calendar for Persian. Set
- * fa to "gregory" for Gregorian dates in Persian digits instead; everything follows (LOCALE, lib/calendar-system.ts).
+ * The calendar each language shows its dates and month grids in. Persian shows Gregorian dates too, in Persian digits
+ * and month names ("۱۱ اکتبر ۲۰۲۶"; Ramin's call, 2026-10-11), with weeks from Saturday. Set fa to "persian" for the
+ * Solar Hijri calendar ("۱۹ مهر ۱۴۰۵") instead; everything follows (LOCALE, lib/calendar-system.ts, lib/calendar.ts).
  */
-export const CALENDAR: Record<Lang, "gregory" | "persian"> = { en: "gregory", fa: "persian" };
+export const CALENDAR: Record<Lang, "gregory" | "persian"> = { en: "gregory", fa: "gregory" };
 
 /** The locale each language formats numbers and dates in: Persian digits for Persian, in its calendar. */
 export const LOCALE: Record<Lang, string> = { en: "en-US", fa: CALENDAR.fa === "persian" ? "fa-IR" : "fa-IR-u-ca-gregory" };

@@ -20,7 +20,7 @@ import { usdt } from "@/lib/ad-shop";
 import { dayOf, formatDay } from "@/lib/calendar";
 import { copyText } from "@/lib/clipboard";
 import { count, plural } from "@/lib/format";
-import { digits, type Copy as Words } from "@/lib/i18n";
+import { CALENDAR, digits, type Copy as Words } from "@/lib/i18n";
 import {
   networkLabel,
   paymentStateLabel,
@@ -48,7 +48,7 @@ const COPY: Words<{
     received: string;
     counted: (n: number) => string;
     allTime: string;
-    /** The server's month is the Gregorian one, so Persian names the day it began on: "از ۹ مهر". */
+    /** The server's month is the Gregorian one: in the Persian calendar, Persian names the day it began on ("از ۹ مهر"). */
     thisMonth: (since: string) => string;
     last30: (amount: string) => string;
     sinceFirst: string;
@@ -166,7 +166,7 @@ const COPY: Words<{
       received: "دریافت‌شده",
       counted: (n) => `${count(n, "fa")} پرداخت حساب شد`,
       allTime: "از ابتدا",
-      thisMonth: (since) => `از ${since}`,
+      thisMonth: (since) => (CALENDAR.fa === "persian" ? `از ${since}` : "این ماه"),
       last30: (amount) => `${amount} USDT در ۳۰ روز گذشته`,
       sinceFirst: "از ابتدای ماه میلادی",
       awaiting: "در انتظار پرداخت",

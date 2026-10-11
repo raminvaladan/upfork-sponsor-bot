@@ -2,6 +2,8 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, upload } from "./api";
+import { count } from "./format";
+import { digits, ltr, pageLang, type Copy, type Lang } from "./i18n";
 
 export type BroadcastStatus = "draft" | "scheduled" | "sending" | "paused" | "done" | "cancelled";
 export type BroadcastTab = "all" | "active" | "scheduled" | "drafts" | "done";
@@ -134,14 +136,15 @@ export const uploadMedia = (id: string, file: File) => {
 };
 export const removeMedia = (id: string) => api<BroadcastDetail>(`/broadcasts/${id}/media`, { method: "DELETE" });
 
-export const statusLabels: Record<BroadcastStatus, string> = {
-  draft: "Draft",
-  scheduled: "Scheduled",
-  sending: "Sending",
-  paused: "Paused",
-  done: "Sent",
-  cancelled: "Cancelled",
+const STATUS_LABELS: Copy<Record<BroadcastStatus, string>> = {
+  en: { draft: "Draft", scheduled: "Scheduled", sending: "Sending", paused: "Paused", done: "Sent", cancelled: "Cancelled" },
+  fa: { draft: "پیش‌نویس", scheduled: "زمان‌بندی‌شده", sending: "در حال ارسال", paused: "متوقف", done: "ارسال‌شده", cancelled: "لغوشده" },
 };
+
+/** A broadcast's status in the page's language. */
+export function broadcastStatusLabel(status: BroadcastStatus, lang: Lang = pageLang()) {
+  return STATUS_LABELS[lang][status];
+}
 
 export const statusTones: Record<BroadcastStatus, "neutral" | "blue" | "green" | "amber" | "rose" | "outline"> = {
   draft: "outline",
@@ -152,11 +155,52 @@ export const statusTones: Record<BroadcastStatus, "neutral" | "blue" | "green" |
   cancelled: "rose",
 };
 
-export const mediaLabels: Record<MediaKind, string> = { photo: "Picture", video: "Video", animation: "GIF" };
+const MEDIA_LABELS: Copy<Record<MediaKind, string>> = {
+  en: { photo: "Picture", video: "Video", animation: "GIF" },
+  fa: { photo: "تصویر", video: "ویدیو", animation: "GIF" },
+};
 
-/** The segment in a few words: "everyone", or its filters. */
-export function segmentLine(segment: Segment, contentTitles: Record<string, string> = {}) {
+export function mediaLabel(kind: MediaKind, lang: Lang = pageLang()) {
+  return MEDIA_LABELS[lang][kind];
+}
+
+/** The name a preview puts in {first_name}: a Persian one when the message is in Persian, else an English one. */
+export function sampleName(text: string | null | undefined) {
+  return /[؀-ۿ]/.test(text ?? "") ? "سارا" : "Sara";
+}
+
+/** No filters: the broadcast goes to everyone. */
+export function isEveryone(segment: Segment) {
+  return (
+    !segment.joinedWithinDays &&
+    !segment.activeWithinDays &&
+    !segment.inactiveForDays &&
+    !segment.sources?.length &&
+    !segment.languages?.length &&
+    !segment.contentIds?.length &&
+    !segment.premiumOnly
+  );
+}
+
+/** The segment in a few words: "Everyone", or its filters ("همه"، "در ۷ روز گذشته آمده‌اند"…). */
+export function segmentLine(segment: Segment, contentTitles: Record<string, string> = {}, lang: Lang = pageLang()) {
   const parts: string[] = [];
+  const n = (value: number) => digits(lang, value);
+  if (lang === "fa") {
+    if (segment.joinedWithinDays) parts.push(`در ${n(segment.joinedWithinDays)} روز گذشته آمده‌اند`);
+    if (segment.activeWithinDays) parts.push(`در ${n(segment.activeWithinDays)} روز گذشته فعال بوده‌اند`);
+    if (segment.inactiveForDays) parts.push(`بیش از ${n(segment.inactiveForDays)} روز است نیامده‌اند`);
+    if (segment.sources?.length) parts.push(`از ${segment.sources.map((s) => (s ? ltr(s) : "لینک بدون برچسب")).join("، ")} آمده‌اند`);
+    if (segment.languages?.length) parts.push(`زبانشان ${segment.languages.map(ltr).join("، ")} است`);
+    if (segment.contentIds?.length)
+      parts.push(
+        segment.contentIds.length === 1
+          ? `${contentTitles[segment.contentIds[0]] ?? "یک محتوا"} را گرفته‌اند`
+          : `یکی از ${count(segment.contentIds.length, lang)} محتوا را گرفته‌اند`,
+      );
+    if (segment.premiumOnly) parts.push("تلگرام پریمیوم دارند");
+    return parts.length === 0 ? "همه" : parts.join(" · ");
+  }
   if (segment.joinedWithinDays) parts.push(`new in the last ${segment.joinedWithinDays} days`);
   if (segment.activeWithinDays) parts.push(`active in the last ${segment.activeWithinDays} days`);
   if (segment.inactiveForDays) parts.push(`away for ${segment.inactiveForDays}+ days`);

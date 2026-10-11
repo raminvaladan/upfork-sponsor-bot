@@ -14,8 +14,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Done 2026-10-11 |
 | 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Done 2026-10-11 |
 | 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Done 2026-10-11 |
-| 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts | Next           |
-| 7     | Team, the audit log, the rest of Settings, the UI kit                                  |                 |
+| 6     | Statistics (its range picker on the page's calendar), users, broadcasts, channel posts | Done 2026-10-11 |
+| 7     | Team, the audit log, the rest of Settings, the UI kit                                  | Next            |
 | 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) |  |
 | 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    |                 |
 
@@ -36,13 +36,15 @@ Each phase: translate its pages, check them in both languages at desktop and pho
   Persian string fails the build; `t("…", "…")` pairs (`inLang`) for lists. Sentences with numbers are functions
   (`(n) => …`), since Persian puts the words around a number differently and keeps nouns singular after it.
 - **Numbers and dates** follow the page: `lib/format.ts` and `lib/time.ts` take an optional `lang` (default
-  `pageLang()`, what `<html lang>` says): Persian digits, the Persian (Solar Hijri) calendar (`fa-IR`), "۳ ساعت پیش".
-  Parsing (`partsIn`, `wallClock`) always stays in English. `usdt`, `usdtExact` and `money` too (IRT shows as تومان).
-  `CALENDAR.fa = "gregory"` in lib/i18n.ts would switch Persian to Gregorian dates in Persian digits everywhere.
-- **Month grids**: `lib/calendar-system.ts` gives the date pickers their calendar: Gregorian, Monday first in English;
-  Persian months, Saturday first in Persian, from the browser's own `persian` calendar (checked for every month of
-  1390–1420, leap years included). Days still go in and out as Gregorian dates. The ad shop's calendar uses it since
-  phase 4; phase 6 moves the statistics range picker onto it.
+  `pageLang()`, what `<html lang>` says): Persian digits and month names, "۳ ساعت پیش". **Dates are Gregorian in
+  both languages** ("۱۱ اکتبر ۲۰۲۶"; Ramin's call, 2026-10-11): `CALENDAR.fa = "gregory"` in lib/i18n.ts, so `LOCALE.fa`
+  is `fa-IR-u-ca-gregory`. Setting it to `"persian"` brings back the Solar Hijri calendar (مهر ۱۴۰۵) everywhere: the
+  code for it stays and was checked in phases 1 and 4. Parsing (`partsIn`, `wallClock`) always stays in English.
+  `usdt`, `usdtExact` and `money` follow the page too (IRT shows as تومان).
+- **Month grids**: `lib/calendar-system.ts` gives every month grid its calendar (the date pickers, the ad shop's
+  calendar since phase 4, the statistics range picker since phase 6): Monday first in English, Saturday first and
+  right to left in Persian, in the language's calendar (with `"persian"`, the browser's own `persian` calendar data,
+  checked for every month of 1390–1420, leap years included). Days still go in and out as Gregorian dates.
 - **Right to left**: every physical side class became a logical one (`ms-/me-`, `ps-/pe-`, `inset-s-/inset-e-`,
   `text-start/end`, `border-s/e`, `rounded-s/e…`; 262 in 57 files, the same in English). Centring
   (`left-1/2 -translate-x-1/2`) stays physical. Arrows and chevrons (`lucide-arrow-*`, `chevron-*`, `log-out`…) turn
@@ -98,6 +100,10 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Booking rules / window       | قوانین رزرو / بازهٔ رزرو    | Coming up                  | پیش رو                  |
 | Gate sponsorship             | اسپانسری قفل عضویت        | Required / optional        | الزامی / اختیاری         |
 | Approve / reject / withdrawn | تأیید / رد / پس‌گرفته‌شده   | Part paid                  | بخشی پرداخت‌شده          |
+| Ban / banned (by you)        | محروم کردن / محروم        | Blocked the bot (by them)  | ربات را مسدود کرده      |
+| Draft / sent / cancelled     | پیش‌نویس / ارسال‌شده / لغوشده | Duplicate (a broadcast)  | تکثیر                   |
+| Source tag                   | برچسب منبع                | Audience                   | مخاطبان                 |
+| The gate funnel              | قیف قفل عضویت             | Busy hours                 | ساعت‌های شلوغ           |
 | Refund due / refunded        | بازپرداخت مانده / بازپرداخت‌شده | Transaction hash      | هش تراکنش               |
 | Counted / turned down (a payment) | حساب شد / پذیرفته نشد | Checking (on TRON)         | در حال استعلام          |
 | TRON mainnet / Nile testnet  | شبکهٔ اصلی TRON / شبکهٔ آزمایشی Nile | Advertiser        | تبلیغ‌دهنده             |
@@ -209,15 +215,44 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 - **A screenshot trap**: Puppeteer's full-page screenshot of a right-to-left page shorter than the window comes out
   shifted sideways (the sidebar cut off); a viewport screenshot of the same page is right. It's the tool, not the page.
 
+## Phase 6: done (2026-10-11)
+
+- Statistics (the headline with its changes, day by day, the gate funnel, sources, busy hours, top content, gate joins
+  by channel, sponsor campaigns, ad shop occupancy and revenue, the roll-up note), its range picker, Users and a
+  person's page (with the ban and message dialogs), Broadcasts, a broadcast's page and the broadcast editor (with the
+  test dialog), Channel posts and the post dialog, in both languages; their titles.
+- **Dates are Gregorian in Persian too**, Ramin's answer to the first open question: one line in lib/i18n.ts, and the
+  ad shop's calendar, the date pickers and every date followed ("اکتبر ۲۰۲۶", "۱ اکتبر", weeks still from Saturday).
+  The statistics presets (this month, last month, this year) are Gregorian in both languages to match.
+- **The range picker** draws its months from `calendarFor(lang)` like the date pickers (`RangeMonth`); `presetLabel`,
+  `rangeLabel(range, lang)` ("۱۲ سپتامبر تا ۱۱ اکتبر ۲۰۲۶") and `change(now, before, lang)` ("جدید", "بدون تغییر")
+  in lib/statistics.ts.
+- **Busy hours** keep the hours running left to right (like the Overview's day), with the rows in the week's order
+  (Saturday first in Persian); the values still come Monday first from the server. A person's 30-day strip runs left
+  to right too, today on the right.
+- **"·" on Persian pages**: beside Persian digits the middle dot the panel puts between words looks exactly like a
+  Persian zero ("۲۰۲۶ · ۳۰" read "۲۰۲۶ ۰ ۳۰"). Persian pages now draw it as Geist's own bullet "•", from a one-glyph
+  font (`panel/src/app/fonts/separator-fa.woff2`, 988 bytes, built by `scripts/separator-font.py`) put first in the
+  three font stacks under `html:lang(fa)` in globals.css. Nothing else changes, English pages never load it, and it
+  fixes every page from phase 1 on at once.
+- **Ban and block are different words now**: blocking the bot (what a person does in Telegram) is «مسدود», as
+  Telegram says it; banning (what you do) is «محروم». Phase 2's "Banned" bot text is now named «محروم».
+- `lib/broadcasts.ts`: `broadcastStatusLabel`, `mediaLabel`, `segmentLine(segment, titles, lang)` (its Persian parts
+  are clauses that also read after «کسانی که»), `isEveryone` (the editor used to compare `segmentLine` with
+  "Everyone"), `sampleName` (a preview's {first_name} is «سارا» for a Persian message, "Sara" otherwise: it follows the
+  message, not the panel). `lib/channel-posts.ts`: `postStatusLabel`. The old `*Labels` records are gone.
+- **The channel's words stay the channel's**: a post's default text and its "▶️ Watch" button are English like the
+  bot's texts (phase 8's question); the panel around them is Persian.
+- Fixed on the way: the language codes' placeholder ("en, fa, ru…") and button links keep left to right; a person's
+  @username, bot names and ids read left to right inside Persian rows.
+
 ## Questions for Ramin
 
-1. **Dates**: Persian is in the Solar Hijri calendar (مهر ۱۴۰۵) today. Gregorian in Persian digits instead is one line
-   (`CALENDAR` in lib/i18n.ts).
+1. ~~**Dates**~~: answered 2026-10-11: Gregorian, in Persian digits and month names (phase 6).
 2. **The bot's own texts** (what visitors and advertisers read in Telegram): today English defaults, each editable per
    bot. Phase 8 could add Persian defaults (picked per bot when it's connected). Wanted?
 3. **The default language** for someone who hasn't chosen: their browser's (as built), or always English, or always
    Persian?
 4. **The working week** in the calendar's quick picks for Persian: "شنبه تا چهارشنبه" and "پنجشنبه و جمعه" (as built), or
    Saturday to Thursday with Friday alone?
-5. **"This month" on Payments** counts the Gregorian month (from 1 October, shown as "از ۹ مهر" in Persian). Should a
-   Persian workspace count from the 1st of the Persian month instead? That's a server change (phase 8).
+5. ~~**"This month" on Payments**~~: settled with the first: Gregorian months everywhere, so it reads «این ماه».

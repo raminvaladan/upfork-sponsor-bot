@@ -7,8 +7,9 @@ import { wallClock, zonedInstant } from "./time";
  * browser's); instants go in and out through the zone, so "Monday 10:00" means 10:00 where the workspace is.
  *
  * Days are Gregorian dates everywhere in code. What people see follows their language (lib/calendar-system.ts): weeks
- * from Monday and Gregorian months in English, weeks from Saturday and Persian months in Persian. Weekdays are ISO
- * numbers (1 for Monday through 7 for Sunday), as the server keeps them; only their order on screen changes.
+ * from Monday in English, from Saturday in Persian, in the language's calendar (Gregorian for both today; CALENDAR in
+ * lib/i18n.ts). Weekdays are ISO numbers (1 for Monday through 7 for Sunday), as the server keeps them; only their
+ * order on screen changes.
  */
 export interface Day {
   year: number;

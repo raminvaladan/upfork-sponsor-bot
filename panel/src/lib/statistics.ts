@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { AdKind } from "./ad-shop";
 import { api } from "./api";
 import type { CampaignStatus } from "./campaigns";
+import { LOCALE, digits, pageLang, type Copy, type Lang } from "./i18n";
 
 export interface StatsTotals {
   newUsers: number;
@@ -174,9 +175,10 @@ export function daysBetween(from: string, to: string) {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000) + 1;
 }
 
-export function dayLabel(day: string, withYear = false) {
+/** "Oct 9", "Oct 9, 2026" (۹ اکتبر ۲۰۲۶). */
+export function dayLabel(day: string, withYear = false, lang: Lang = pageLang()) {
   const { year, month, day: d } = parseDay(day);
-  return new Date(Date.UTC(year, month - 1, d)).toLocaleDateString("en-US", {
+  return new Date(Date.UTC(year, month - 1, d)).toLocaleDateString(LOCALE[lang], {
     month: "short",
     day: "numeric",
     ...(withYear ? { year: "numeric" } : {}),
@@ -184,25 +186,43 @@ export function dayLabel(day: string, withYear = false) {
   });
 }
 
-/** "Sep 10 – Oct 9, 2026", or "Oct 9, 2026" for one day. */
-export function rangeLabel({ from, to }: StatsRange) {
-  if (from === to) return dayLabel(from, true);
+/** "Sep 10 – Oct 9, 2026", or "Oct 9, 2026" for one day ("۱۰ سپتامبر تا ۹ اکتبر ۲۰۲۶"). */
+export function rangeLabel({ from, to }: StatsRange, lang: Lang = pageLang()) {
+  if (from === to) return dayLabel(from, true, lang);
   const sameYear = from.slice(0, 4) === to.slice(0, 4);
-  return `${dayLabel(from, !sameYear)} – ${dayLabel(to, true)}`;
+  return `${dayLabel(from, !sameYear, lang)} ${lang === "fa" ? "تا" : "–"} ${dayLabel(to, true, lang)}`;
 }
 
 export type Preset = "today" | "7d" | "30d" | "90d" | "month" | "last-month" | "year" | "12m";
 
-export const presetLabels: Record<Preset, string> = {
-  today: "Today",
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "90d": "Last 90 days",
-  month: "This month",
-  "last-month": "Last month",
-  year: "This year",
-  "12m": "Last 12 months",
+export const presets: Preset[] = ["today", "7d", "30d", "90d", "month", "last-month", "year", "12m"];
+
+const PRESET_LABELS: Copy<Record<Preset, string>> = {
+  en: {
+    today: "Today",
+    "7d": "Last 7 days",
+    "30d": "Last 30 days",
+    "90d": "Last 90 days",
+    month: "This month",
+    "last-month": "Last month",
+    year: "This year",
+    "12m": "Last 12 months",
+  },
+  fa: {
+    today: "امروز",
+    "7d": "۷ روز گذشته",
+    "30d": "۳۰ روز گذشته",
+    "90d": "۹۰ روز گذشته",
+    month: "این ماه",
+    "last-month": "ماه گذشته",
+    year: "امسال",
+    "12m": "۱۲ ماه گذشته",
+  },
 };
+
+export function presetLabel(preset: Preset, lang: Lang = pageLang()) {
+  return PRESET_LABELS[lang][preset];
+}
 
 /** The range a preset means, ending today (the workspace's today). */
 export function presetRange(preset: Preset, today: string): StatsRange {
@@ -231,19 +251,19 @@ export function presetRange(preset: Preset, today: string): StatsRange {
 
 /** Which preset a range is, if any. */
 export function presetOf(range: StatsRange, today: string): Preset | null {
-  return (Object.keys(presetLabels) as Preset[]).find((p) => {
+  return presets.find((p) => {
     const r = presetRange(p, today);
     return r.from === range.from && r.to === range.to;
   }) ?? null;
 }
 
-/** "+12%", "−8%", "new" or "same" against the range before. */
-export function change(now: number, before: number): { value: string; direction: "up" | "down" | "flat" } | undefined {
+/** "+12%", "−8%", "new" or "same" against the range before (Persian: "۱۲٪", "جدید", "بدون تغییر"). */
+export function change(now: number, before: number, lang: Lang = pageLang()): { value: string; direction: "up" | "down" | "flat" } | undefined {
   if (now === 0 && before === 0) return undefined;
-  if (before === 0) return { value: "new", direction: "up" };
+  if (before === 0) return { value: lang === "fa" ? "جدید" : "new", direction: "up" };
   const pct = Math.round(((now - before) / before) * 100);
-  if (pct === 0) return { value: "same", direction: "flat" };
-  return { value: `${Math.abs(pct)}%`, direction: pct > 0 ? "up" : "down" };
+  if (pct === 0) return { value: lang === "fa" ? "بدون تغییر" : "same", direction: "flat" };
+  return { value: digits(lang, `${Math.abs(pct)}%`), direction: pct > 0 ? "up" : "down" };
 }
 
 export function percent(part: number, whole: number) {

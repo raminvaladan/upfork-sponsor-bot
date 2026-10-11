@@ -59,7 +59,7 @@ const key = (d: GDay) => d.year * 10_000 + d.month * 100 + d.day;
 
 /**
  * A month's header (name and arrows) over its days, in the page's calendar (lib/calendar-system.ts): Gregorian and
- * Monday first in English, the Persian calendar and Saturday first in Persian. Shared by the date-time and the day
+ * Monday first in English, Saturday first in Persian (in Persian months when CALENDAR.fa is "persian"). Shared by the date-time and the day
  * pickers; days go in and out as Gregorian dates.
  */
 function MonthDays({

@@ -1,10 +1,11 @@
 import { CALENDAR, LOCALE, digits, type Lang } from "@/lib/i18n";
 
 /*
- * The month grids people pick days from, in the page's calendar: Gregorian in English (Monday first), the Persian
- * Solar Hijri calendar in Persian (Saturday first, months from Farvardin to Esfand). Days are always handed in and out
- * as Gregorian dates, so nothing outside the grid changes; the Persian months come from the browser's own calendar
- * data (Intl's "persian" calendar), so leap years are its business, not ours.
+ * The month grids people pick days from, in the page's calendar (CALENDAR in lib/i18n.ts): Gregorian, Monday first in
+ * English and Saturday first in Persian; or, with CALENDAR.fa = "persian", the Solar Hijri calendar in Persian (months
+ * from Farvardin to Esfand). Days are always handed in and out as Gregorian dates, so nothing outside the grid changes;
+ * the Persian months come from the browser's own calendar data (Intl's "persian" calendar), so leap years are its
+ * business, not ours.
  */
 
 /** A day of the Gregorian calendar, as the rest of the panel keeps days. */

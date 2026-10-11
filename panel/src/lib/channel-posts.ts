@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, upload } from "./api";
+import { pageLang, type Copy, type Lang } from "./i18n";
 
 export type PostStatus = "scheduled" | "sending" | "posted" | "failed" | "cancelled";
 export type PostTab = "all" | "scheduled" | "posted" | "failed";
@@ -93,13 +94,15 @@ export const updatePost = (id: string, input: PostInput) => api<ChannelPost>(`/c
 export const cancelPost = (id: string) => api<ChannelPost>(`/channel-posts/${id}/cancel`, { method: "POST" });
 export const deletePost = (id: string) => api<void>(`/channel-posts/${id}`, { method: "DELETE" });
 
-export const postStatusLabels: Record<PostStatus, string> = {
-  scheduled: "Scheduled",
-  sending: "Going up",
-  posted: "Posted",
-  failed: "Failed",
-  cancelled: "Cancelled",
+const POST_STATUS_LABELS: Copy<Record<PostStatus, string>> = {
+  en: { scheduled: "Scheduled", sending: "Going up", posted: "Posted", failed: "Failed", cancelled: "Cancelled" },
+  fa: { scheduled: "زمان‌بندی‌شده", sending: "در حال انتشار", posted: "منتشرشده", failed: "ناموفق", cancelled: "لغوشده" },
 };
+
+/** A channel post's status in the page's language. */
+export function postStatusLabel(status: PostStatus, lang: Lang = pageLang()) {
+  return POST_STATUS_LABELS[lang][status];
+}
 
 export const postStatusTones: Record<PostStatus, "blue" | "green" | "amber" | "rose" | "neutral"> = {
   scheduled: "blue",
@@ -115,7 +118,7 @@ export function tagFor(username: string | null, title: string) {
   return raw.length === 0 ? "post" : raw.slice(0, 32);
 }
 
-/** The post a content gets by default: its title, and where the button leads. */
+/** The post a content gets by default: its title, and where the button leads. It's the channel's words, so English (as the bot's). */
 export function defaultPostText(title: string, botUsername: string) {
   const escaped = title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return `<b>${escaped}</b>\n\nTap Watch to get it from @${botUsername}.`;

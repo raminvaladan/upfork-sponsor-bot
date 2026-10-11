@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { UsersView } from "@/components/users/users-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Users" };
+export const generateMetadata = () => pageTitle("Users", "کاربران");
 
 export default function Page() {
   return <UsersView />;

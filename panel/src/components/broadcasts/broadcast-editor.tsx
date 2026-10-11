@@ -7,6 +7,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { ChatPreview } from "@/components/bots/chat-preview";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,8 +27,10 @@ import {
   broadcastAction,
   broadcastsKey,
   createBroadcast,
-  mediaLabels,
+  isEveryone,
+  mediaLabel,
   removeMedia,
+  sampleName,
   segmentLine,
   sendBroadcast,
   testBroadcast,
@@ -42,17 +45,333 @@ import {
 } from "@/lib/broadcasts";
 import { useContentPage } from "@/lib/content";
 import { count, plural } from "@/lib/format";
+import { digits, ltr, type Copy, type Lang } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { dateTime } from "@/lib/time";
 import { displayName, useUsers } from "@/lib/users";
 import { cn } from "@/lib/utils";
 
-const speeds = [
-  { value: "5", label: "Gentle · 5 a second" },
-  { value: "10", label: "Steady · 10 a second" },
-  { value: "20", label: "Normal · 20 a second" },
-  { value: "25", label: "Fastest · 25 a second" },
-];
+const COPY: Copy<{
+  speeds: [string, string][];
+  days: string;
+  daysLabel: (label: string) => string;
+  noTag: string;
+  remove: (what: string) => string;
+  test: {
+    title: string;
+    description: string;
+    through: string;
+    to: string;
+    toHint: string;
+    search: string;
+    pick: string;
+    noMatch: string;
+    sent: string;
+    send: string;
+  };
+  cancel: string;
+  buttonProblem: string;
+  saved: string;
+  checkFields: string;
+  scheduledFor: (when: string) => string;
+  goingOut: string;
+  broadcasts: string;
+  draft: string;
+  new: string;
+  unsaved: string;
+  newTitle: string;
+  description: string;
+  unschedule: string;
+  saveDraft: string;
+  s1: { title: string; description: string; name: string; namePlaceholder: string; bots: string; people: (n: number) => string; notRunning: string };
+  s2: {
+    title: string;
+    description: string;
+    now: (n: number) => string;
+    who: string;
+    everyone: string;
+    some: string;
+    joined: [string, string];
+    active: [string, string];
+    away: [string, string];
+    sources: string;
+    sourcesHint: string;
+    sourcesPlaceholder: string;
+    content: string;
+    contentHint: string;
+    aPiece: string;
+    addContent: string;
+    searchTitles: string;
+    speaking: string;
+    speakingHint: string;
+    premium: string;
+    eachOnce: string;
+  };
+  s3: {
+    title: string;
+    withMedia: string;
+    withoutMedia: string;
+    message: string;
+    placeholder: string;
+    media: string;
+    replace: string;
+    removeMedia: string;
+    drop: string;
+  };
+  s4: { title: string; description: string; add: string; none: string; text: string; textLabel: (n: string) => string; linkLabel: (n: string) => string; remove: string };
+  s5: { title: string; speed: string; speedHint: string; silent: string; silentHint: string; protect: string; protectHint: string };
+  sendTest: string;
+  later: string;
+  schedule: string;
+  sendNow: string;
+  preview: string;
+  previewEmpty: string;
+  button: string;
+  goesTo: (name: string, segment: string, people: string | null) => React.ReactNode;
+  confirm: { title: string; description: (n: number, rate: number) => string; notYet: string; sendTo: (n: number) => string };
+}> = {
+  en: {
+    speeds: [
+      ["5", "Gentle · 5 a second"],
+      ["10", "Steady · 10 a second"],
+      ["20", "Normal · 20 a second"],
+      ["25", "Fastest · 25 a second"],
+    ],
+    days: "days",
+    daysLabel: (label) => `${label}: days`,
+    noTag: "no tag",
+    remove: (what) => `Remove ${what}`,
+    test: {
+      title: "Send a test",
+      description: "To one person, straight away, with their name. It doesn’t count towards the broadcast. Start the bot from your own Telegram to test on yourself.",
+      through: "Through",
+      to: "To",
+      toHint: "Search by name, @username or Telegram id.",
+      search: "Search people",
+      pick: "Pick a person",
+      noMatch: "Nobody matches.",
+      sent: "Test sent",
+      send: "Send the test",
+    },
+    cancel: "Cancel",
+    buttonProblem: "Every button needs its text and a link starting with https://, http:// or tg://.",
+    saved: "Saved",
+    checkFields: "Check the highlighted parts.",
+    scheduledFor: (when) => `Scheduled for ${when}`,
+    goingOut: "It’s going out",
+    broadcasts: "Broadcasts",
+    draft: "Draft",
+    new: "New",
+    unsaved: "Unsaved changes",
+    newTitle: "New broadcast",
+    description: "Pick the bots and who should get it, write it, test it on yourself, then send it now or later.",
+    unschedule: "Unschedule",
+    saveDraft: "Save draft",
+    s1: {
+      title: "Name and bots",
+      description: "The name is only for you. Each person hears it once, through the first of these bots they use.",
+      name: "Name",
+      namePlaceholder: "What it’s about, for your list",
+      bots: "Bots",
+      people: (n) => `${count(n, "en")} people`,
+      notRunning: "Not running",
+    },
+    s2: {
+      title: "Who gets it",
+      description: "Never anyone who blocked the bot or whom you banned.",
+      now: (n) => `${n === 1 ? "person" : "people"} now`,
+      who: "Who",
+      everyone: "Everyone",
+      some: "Some of them",
+      joined: ["New in the last", "days"],
+      active: ["Active in the last", "days"],
+      away: ["Away for at least", "days"],
+      sources: "Came from these source tags",
+      sourcesHint: "The tag after a content link’s code (t.me/bot?start=code-tag). “no tag” takes everyone else.",
+      sourcesPlaceholder: "Type a tag and press Enter",
+      content: "Took this content",
+      contentHint: "Pick one bot to choose from its content.",
+      aPiece: "A piece of content",
+      addContent: "Add a piece of content",
+      searchTitles: "Search titles",
+      speaking: "Speaking",
+      speakingHint: "Telegram’s language code for their app.",
+      premium: "Only Telegram Premium users",
+      eachOnce: " · each person once",
+    },
+    s3: {
+      title: "The message",
+      withMedia: "With a picture or video the text is its caption: 1,024 characters.",
+      withoutMedia: "Up to 4,096 characters. {first_name} becomes each person’s first name.",
+      message: "Message",
+      placeholder: "Hi {first_name}! …",
+      media: "Picture, video or GIF",
+      replace: "Replace",
+      removeMedia: "Remove the picture or video",
+      drop: "Drop a picture (10 MB), an MP4 or a GIF (20 MB), or click to choose",
+    },
+    s4: {
+      title: "Buttons",
+      description: "Link buttons under the message, one per row.",
+      add: "Add a button",
+      none: "No buttons: just the message.",
+      text: "Button text",
+      textLabel: (n) => `Button ${n} text`,
+      linkLabel: (n) => `Button ${n} link`,
+      remove: "Remove the button",
+    },
+    s5: {
+      title: "How it goes out",
+      speed: "Speed",
+      speedHint: "Per bot. Replies to people using the bot always go first; Telegram allows about 30 messages a second.",
+      silent: "Arrive without a sound",
+      silentHint: "Good for late hours.",
+      protect: "Protect it",
+      protectHint: "No forwarding or saving the picture or video.",
+    },
+    sendTest: "Send a test",
+    later: "Later: pick a time",
+    schedule: "Schedule",
+    sendNow: "Send now",
+    preview: "Preview",
+    previewEmpty: "<i>Your message shows here.</i>",
+    button: "Button",
+    goesTo: (name, segment, people) => (
+      <>
+        {"{first_name}"} shows as “{name}” here. Goes to: {segment.toLowerCase()}
+        {people ? `, ${people} right now` : ""}.
+      </>
+    ),
+    confirm: {
+      title: "Send it now?",
+      description: (n, rate) => `It starts going out at once to ${plural(n, "person", "people", "en")}, ${rate} a second per bot. You can pause or cancel it while it goes.`,
+      notYet: "Not yet",
+      sendTo: (n) => `Send to ${count(n, "en")}`,
+    },
+  },
+  fa: {
+    speeds: [
+      ["5", "آرام · ۵ در ثانیه"],
+      ["10", "یکنواخت · ۱۰ در ثانیه"],
+      ["20", "معمولی · ۲۰ در ثانیه"],
+      ["25", "سریع‌ترین · ۲۵ در ثانیه"],
+    ],
+    days: "روز",
+    daysLabel: (label) => `${label}: روز`,
+    noTag: "بدون برچسب",
+    remove: (what) => `حذف ${what}`,
+    test: {
+      title: "ارسال آزمایشی",
+      description: "به یک نفر، همین حالا، با نامش. جزو ارسال شمرده نمی‌شود. برای آزمایش روی خودتان، ربات را از تلگرام خودتان استارت کنید.",
+      through: "از طریق",
+      to: "به",
+      toHint: "با نام، نام کاربری یا شناسهٔ تلگرام جستجو کنید.",
+      search: "جستجوی افراد",
+      pick: "یک نفر را انتخاب کنید",
+      noMatch: "کسی پیدا نشد.",
+      sent: "پیام آزمایشی فرستاده شد",
+      send: "ارسال آزمایشی",
+    },
+    cancel: "انصراف",
+    buttonProblem: `هر دکمه به متن و لینکی نیاز دارد که با ${ltr("https://")}، ${ltr("http://")} یا ${ltr("tg://")} شروع شود.`,
+    saved: "ذخیره شد",
+    checkFields: "بخش‌های مشخص‌شده را بررسی کنید.",
+    scheduledFor: (when) => `زمان‌بندی‌شده برای ${when}`,
+    goingOut: "در حال ارسال است",
+    broadcasts: "ارسال همگانی",
+    draft: "پیش‌نویس",
+    new: "جدید",
+    unsaved: "تغییرهای ذخیره‌نشده",
+    newTitle: "ارسال همگانی جدید",
+    description: "ربات‌ها و گیرنده‌ها را انتخاب کنید، پیام را بنویسید، روی خودتان امتحانش کنید، و بعد همین حالا یا بعداً بفرستید.",
+    unschedule: "لغو زمان‌بندی",
+    saveDraft: "ذخیرهٔ پیش‌نویس",
+    s1: {
+      title: "نام و ربات‌ها",
+      description: "نام فقط برای خود شماست. هر نفر پیام را یک بار می‌گیرد، از اولین رباتی که از میان این‌ها استفاده می‌کند.",
+      name: "نام",
+      namePlaceholder: "دربارهٔ چیست، برای فهرست خودتان",
+      bots: "ربات‌ها",
+      people: (n) => `${count(n, "fa")} نفر`,
+      notRunning: "در حال اجرا نیست",
+    },
+    s2: {
+      title: "گیرنده‌ها",
+      description: "هیچ‌وقت به کسی که ربات را مسدود کرده یا شما محرومش کرده‌اید.",
+      now: () => "نفر، همین حالا",
+      who: "چه کسانی",
+      everyone: "همه",
+      some: "بعضی از آن‌ها",
+      joined: ["آمده در", "روز گذشته"],
+      active: ["فعال در", "روز گذشته"],
+      away: ["نیامده دست‌کم", "روز"],
+      sources: "با این برچسب‌های منبع آمده‌اند",
+      sourcesHint: `برچسبِ بعد از کد لینک محتوا (${ltr("t.me/bot?start=code-tag")}). «بدون برچسب» بقیه را می‌گیرد.`,
+      sourcesPlaceholder: "یک برچسب بنویسید و Enter بزنید",
+      content: "این محتوا را گرفته‌اند",
+      contentHint: "برای انتخاب از محتوای یک ربات، فقط یک ربات را انتخاب کنید.",
+      aPiece: "یک محتوا",
+      addContent: "افزودن محتوا",
+      searchTitles: "جستجوی عنوان‌ها",
+      speaking: "زبان",
+      speakingHint: "کد زبان اپ تلگرامشان.",
+      premium: "فقط کاربران تلگرام پریمیوم",
+      eachOnce: " · هر نفر یک بار",
+    },
+    s3: {
+      title: "پیام",
+      withMedia: "با تصویر یا ویدیو، متن زیرنویس آن است: ۱٬۰۲۴ کاراکتر.",
+      withoutMedia: "تا ۴٬۰۹۶ کاراکتر. {first_name} به نام کوچک هر نفر تبدیل می‌شود.",
+      message: "پیام",
+      placeholder: "سلام {first_name}! …",
+      media: "تصویر، ویدیو یا GIF",
+      replace: "جایگزینی",
+      removeMedia: "حذف تصویر یا ویدیو",
+      drop: "یک تصویر (۱۰ مگابایت)، یک MP4 یا GIF (۲۰ مگابایت) را اینجا رها کنید، یا برای انتخاب کلیک کنید",
+    },
+    s4: {
+      title: "دکمه‌ها",
+      description: "دکمه‌های لینک زیر پیام، هر کدام در یک ردیف.",
+      add: "افزودن دکمه",
+      none: "بدون دکمه: فقط پیام.",
+      text: "متن دکمه",
+      textLabel: (n) => `متن دکمهٔ ${n}`,
+      linkLabel: (n) => `لینک دکمهٔ ${n}`,
+      remove: "حذف دکمه",
+    },
+    s5: {
+      title: "نحوهٔ ارسال",
+      speed: "سرعت",
+      speedHint: "برای هر ربات. پاسخ به کسانی که با ربات کار می‌کنند همیشه جلوتر است؛ تلگرام حدود ۳۰ پیام در ثانیه اجازه می‌دهد.",
+      silent: "بی‌صدا برسد",
+      silentHint: "برای ساعت‌های دیروقت خوب است.",
+      protect: "محافظتش کن",
+      protectHint: "بدون امکان فوروارد یا ذخیرهٔ تصویر و ویدیو.",
+    },
+    sendTest: "ارسال آزمایشی",
+    later: "بعداً: یک زمان انتخاب کنید",
+    schedule: "زمان‌بندی",
+    sendNow: "ارسال همین حالا",
+    preview: "پیش‌نمایش",
+    previewEmpty: "<i>پیام شما اینجا نشان داده می‌شود.</i>",
+    button: "دکمه",
+    goesTo: (name, segment, people) => (
+      <>
+        {"{first_name}"} اینجا «{name}» نشان داده می‌شود. گیرنده‌ها: {segment}
+        {people ? `، ${people} همین حالا` : ""}.
+      </>
+    ),
+    confirm: {
+      title: "همین حالا فرستاده شود؟",
+      description: (n, rate) =>
+        `بلافاصله برای ${count(n, "fa")} نفر فرستاده می‌شود، ${digits("fa", rate)} پیام در ثانیه برای هر ربات. در حین ارسال می‌توانید متوقف یا لغوش کنید.`,
+      notYet: "هنوز نه",
+      sendTo: (n) => `ارسال به ${count(n, "fa")} نفر`,
+    },
+  },
+};
+
+const handle = (username: string, lang: Lang) => (lang === "fa" ? ltr(`@${username}`) : `@${username}`);
 
 function emptyInput(botIds: string[]): BroadcastInput {
   return { name: "", bots: botIds, segment: {}, text: "", buttons: [], protect: false, silent: false, rate: 20 };
@@ -83,11 +402,12 @@ function useSettled<T>(value: T, ms = 400) {
 }
 
 function Section({ step, title, description, children, aside }: { step: number; title: string; description?: string; children: React.ReactNode; aside?: React.ReactNode }) {
+  const lang = useLang();
   return (
     <section className="grid gap-4 border-b border-border px-6 py-7 last:border-b-0 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-baseline gap-3">
-          <span className="font-mono text-[11px] text-subtle">0{step}</span>
+          <span className="font-mono text-[11px] text-subtle">{digits(lang, `0${step}`)}</span>
           <div>
             <h2 className="font-display text-[21px] leading-tight font-medium">{title}</h2>
             {description && <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>}
@@ -101,7 +421,8 @@ function Section({ step, title, description, children, aside }: { step: number; 
 }
 
 /** A number of days that can be switched on and off: "Active in the last [14] days". */
-function DaysFilter({ label, value, onChange, fallback }: { label: string; value: number | null | undefined; onChange: (days: number | null) => void; fallback: number }) {
+function DaysFilter({ label, unit, value, onChange, fallback }: { label: string; unit: string; value: number | null | undefined; onChange: (days: number | null) => void; fallback: number }) {
+  const t = COPY[useLang()];
   const on = value != null;
   return (
     <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 transition-colors", on ? "border-blue/40 bg-blue-soft" : "border-border")}>
@@ -116,9 +437,9 @@ function DaysFilter({ label, value, onChange, fallback }: { label: string; value
           disabled={!on}
           onChange={(e) => onChange(Math.max(1, Math.min(3650, Number(e.target.value) || 1)))}
           className="h-8 w-20 text-end tabular"
-          aria-label={`${label}: days`}
+          aria-label={t.daysLabel(label)}
         />
-        <span className="text-[12.5px] text-muted-foreground">days</span>
+        <span className="text-[12.5px] text-muted-foreground">{unit}</span>
       </div>
     </div>
   );
@@ -126,6 +447,8 @@ function DaysFilter({ label, value, onChange, fallback }: { label: string; value
 
 /** Words typed and turned into chips: source tags, languages. */
 function ChipsInput({ values, onChange, placeholder, suggestions = [], clean }: { values: string[]; onChange: (values: string[]) => void; placeholder: string; suggestions?: string[]; clean: (raw: string) => string }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const [draft, setDraft] = React.useState("");
   const add = (raw: string) => {
     const value = clean(raw);
@@ -138,8 +461,8 @@ function ChipsInput({ values, onChange, placeholder, suggestions = [], clean }: 
       <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 focus-within:border-blue focus-within:ring-4 focus-within:ring-(--ring)">
         {values.map((v) => (
           <span key={v || "none"} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pe-1 ps-2 font-mono text-[12px]">
-            {v || <span className="font-sans text-muted-foreground">no tag</span>}
-            <button type="button" aria-label={`Remove ${v || "no tag"}`} onClick={() => onChange(values.filter((x) => x !== v))} className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground">
+            {v || <span className="font-sans text-muted-foreground">{t.noTag}</span>}
+            <button type="button" aria-label={t.remove(v || t.noTag)} onClick={() => onChange(values.filter((x) => x !== v))} className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground">
               <X className="size-3" />
             </button>
           </span>
@@ -160,11 +483,21 @@ function ChipsInput({ values, onChange, placeholder, suggestions = [], clean }: 
       </div>
       {suggestions.filter((s) => !values.includes(s)).length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {suggestions.filter((s) => !values.includes(s)).map((s) => (
-            <button key={s || "none"} type="button" onClick={() => onChange([...values, s])} className="focus-ring h-6 rounded-md border border-dashed border-border-strong px-2 font-mono text-[11.5px] text-muted-foreground hover:border-blue hover:text-blue-text">
-              + {s || "no tag"}
-            </button>
-          ))}
+          {suggestions
+            .filter((s) => !values.includes(s))
+            .map((s) => (
+              <button
+                key={s || "none"}
+                type="button"
+                onClick={() => onChange([...values, s])}
+                className={cn(
+                  "focus-ring h-6 rounded-md border border-dashed border-border-strong px-2 text-[11.5px] text-muted-foreground hover:border-blue hover:text-blue-text",
+                  (s || lang === "en") && "font-mono",
+                )}
+              >
+                + {s || t.noTag}
+              </button>
+            ))}
         </div>
       )}
     </div>
@@ -172,6 +505,8 @@ function ChipsInput({ values, onChange, placeholder, suggestions = [], clean }: 
 }
 
 function TestDialog({ id, bots, open, onOpenChange }: { id: string; bots: { id: string; username: string }[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const [botId, setBotId] = React.useState(bots[0]?.id ?? "");
   const [search, setSearch] = React.useState("");
   const [userId, setUserId] = React.useState<string | undefined>();
@@ -181,26 +516,33 @@ function TestDialog({ id, bots, open, onOpenChange }: { id: string; bots: { id: 
   const options = (data?.users ?? []).filter((u) => !u.blockedAt).map((u) => ({
     value: String(u.userId),
     label: displayName(u),
-    hint: u.username ? `@${u.username}` : String(u.userId),
+    hint: u.username ? handle(u.username, lang) : String(u.userId),
   }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Send a test" description="To one person, straight away, with their name. It doesn’t count towards the broadcast. Start the bot from your own Telegram to test on yourself.">
+      <DialogContent title={t.test.title} description={t.test.description}>
         <div className="grid gap-4">
           {bots.length > 1 && (
-            <Field label="Through">
-              <Select value={botId} onValueChange={(v) => { setBotId(v); setUserId(undefined); }} options={bots.map((b) => ({ value: b.id, label: `@${b.username}` }))} />
+            <Field label={t.test.through}>
+              <Select
+                value={botId}
+                onValueChange={(v) => {
+                  setBotId(v);
+                  setUserId(undefined);
+                }}
+                options={bots.map((b) => ({ value: b.id, label: handle(b.username, lang) }))}
+              />
             </Field>
           )}
-          <Field label="To" hint="Search by name, @username or Telegram id." error={test.error instanceof ApiError ? test.error.fields.userId : undefined}>
+          <Field label={t.test.to} hint={t.test.toHint} error={test.error instanceof ApiError ? test.error.fields.userId : undefined}>
             <div className="grid gap-2">
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people" />
-              <Combobox value={userId} onValueChange={setUserId} options={options} placeholder="Pick a person" emptyText="Nobody matches." />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.test.search} />
+              <Combobox value={userId} onValueChange={setUserId} options={options} placeholder={t.test.pick} emptyText={t.test.noMatch} />
             </div>
           </Field>
           <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t.cancel}
             </Button>
             <Button
               variant="blue"
@@ -209,7 +551,7 @@ function TestDialog({ id, bots, open, onOpenChange }: { id: string; bots: { id: 
               onClick={() =>
                 test.mutate(undefined, {
                   onSuccess: () => {
-                    toast.success("Test sent");
+                    toast.success(t.test.sent);
                     onOpenChange(false);
                   },
                   onError: (e) => {
@@ -218,7 +560,7 @@ function TestDialog({ id, bots, open, onOpenChange }: { id: string; bots: { id: 
                 })
               }
             >
-              <FlaskConical /> Send the test
+              <FlaskConical /> {t.test.send}
             </Button>
           </DialogFooter>
         </div>
@@ -227,11 +569,19 @@ function TestDialog({ id, bots, open, onOpenChange }: { id: string; bots: { id: 
   );
 }
 
+/** A file's size, rounded the way people say it: "340 KB", "4.2 MB". */
+function fileSize(bytes: number, lang: Lang) {
+  const text = bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return lang === "fa" ? digits(lang, text.replace("KB", "کیلوبایت").replace("MB", "مگابایت")) : text;
+}
+
 /**
  * Writing a broadcast: its bots, who gets it, the message (with a picture or video and buttons), how fast, and then
  * a test, a time, or now. The preview on the right is the message as people will see it.
  */
 export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetail; onCreated?: (id: string) => void }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const client = useQueryClient();
   const { data: me } = useMe();
   const { data: list } = useBots();
@@ -249,7 +599,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
   const [testing, setTesting] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
   const [at, setAt] = React.useState<Date | null>(detail?.broadcast.scheduledAt ? new Date(detail.broadcast.scheduledAt) : null);
-  const [who, setWho] = React.useState<"everyone" | "some">(() => (detail && segmentLine(detail.broadcast.segment) !== "Everyone" ? "some" : "everyone"));
+  const [who, setWho] = React.useState<"everyone" | "some">(() => (detail && !isEveryone(detail.broadcast.segment) ? "some" : "everyone"));
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   // A new broadcast starts with every running bot, once they've loaded.
@@ -273,7 +623,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
 
   const limit = media ? 1024 : 4096;
   const textProblem = htmlProblem(input.text ?? "", limit, ["first_name"], !!media);
-  const buttonProblem = input.buttons.find((b) => !b.text.trim() || !/^(https?|tg):\/\//i.test(b.url.trim())) ? "Every button needs its text and a link starting with https://, http:// or tg://." : null;
+  const buttonProblem = input.buttons.find((b) => !b.text.trim() || !/^(https?|tg):\/\//i.test(b.url.trim())) ? t.buttonProblem : null;
   const ready = !!input.name.trim() && input.bots.length > 0 && (!!input.text?.trim() || !!media) && !textProblem && !buttonProblem;
 
   /** Saves (creating it the first time) and returns its id, or null when the server said no. */
@@ -288,12 +638,12 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
         onCreated?.(saved.broadcast.id);
       }
       client.invalidateQueries({ queryKey: broadcastsKey });
-      if (!quiet) toast.success("Saved");
+      if (!quiet) toast.success(t.saved);
       return saved.broadcast.id;
     } catch (error) {
       if (error instanceof ApiError && Object.keys(error.fields).length) {
         setErrors(error.fields);
-        toast.error("Check the highlighted parts.");
+        toast.error(t.checkFields);
       } else toast.error(errorMessage(error));
       return null;
     }
@@ -329,7 +679,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
       if (!saved) return;
       try {
         const sent = await sendBroadcast(saved, when ? when.toISOString() : null);
-        toast.success(sent.broadcast.status === "scheduled" ? `Scheduled for ${dateTime(sent.broadcast.scheduledAt!, timeZone)}` : "It’s going out");
+        toast.success(sent.broadcast.status === "scheduled" ? t.scheduledFor(dateTime(sent.broadcast.scheduledAt!, timeZone, lang)) : t.goingOut);
         setConfirm(false);
         // The page follows the broadcast: a sending one shows its progress.
         await client.invalidateQueries({ queryKey: broadcastsKey });
@@ -348,21 +698,21 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
         eyebrow={
           <>
             <Link href="/broadcasts" className="inline-flex items-center gap-1.5 hover:text-foreground">
-              <ArrowLeft className="size-3.5" /> Broadcasts
+              <ArrowLeft className="size-3.5" /> {t.broadcasts}
             </Link>
             <span className="text-border-strong">/</span>
             {scheduled ? (
               <Badge tone="blue" dot>
-                Scheduled for {dateTime(detail!.broadcast.scheduledAt!, timeZone)}
+                {t.scheduledFor(dateTime(detail!.broadcast.scheduledAt!, timeZone, lang))}
               </Badge>
             ) : (
-              <Badge tone="outline">{id ? "Draft" : "New"}</Badge>
+              <Badge tone="outline">{id ? t.draft : t.new}</Badge>
             )}
-            {dirty && id && <span className="text-[12px] text-subtle">Unsaved changes</span>}
+            {dirty && id && <span className="text-[12px] text-subtle">{t.unsaved}</span>}
           </>
         }
-        title={input.name.trim() || "New broadcast"}
-        description="Pick the bots and who should get it, write it, test it on yourself, then send it now or later."
+        title={input.name.trim() || t.newTitle}
+        description={t.description}
         actions={
           canManage ? (
             <>
@@ -379,11 +729,11 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                     )
                   }
                 >
-                  <X /> Unschedule
+                  <X /> {t.unschedule}
                 </Button>
               )}
               <Button variant="secondary" loading={busy === "save"} disabled={!dirty} onClick={() => run("save", async () => void (await save()))}>
-                <Save /> Save draft
+                <Save /> {t.saveDraft}
               </Button>
             </>
           ) : undefined
@@ -394,12 +744,12 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
           <div className="relative border border-border">
             <Corners />
-            <Section step={1} title="Name and bots" description="The name is only for you. Each person hears it once, through the first of these bots they use.">
-              <Field label="Name" error={errors.name}>
-                <Input value={input.name} onChange={(e) => update({ name: e.target.value })} placeholder="What it’s about, for your list" maxLength={80} />
+            <Section step={1} title={t.s1.title} description={t.s1.description}>
+              <Field label={t.s1.name} error={errors.name}>
+                <Input value={input.name} onChange={(e) => update({ name: e.target.value })} placeholder={t.s1.namePlaceholder} maxLength={80} />
               </Field>
               <div className="grid gap-2">
-                <span className="text-[13px] font-medium">Bots</span>
+                <span className="text-[13px] font-medium">{t.s1.bots}</span>
                 <div className="flex flex-wrap gap-2">
                   {bots.map((bot) => {
                     const on = input.bots.includes(bot.id);
@@ -416,8 +766,10 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                       >
                         <BotAvatar bot={bot} size={28} />
                         <span>
-                          <span className="block text-[13px] font-medium text-foreground">@{bot.username}</span>
-                          <span className="block text-[11.5px]">{bot.status === "active" ? `${count(bot.users)} people` : "Not running"}</span>
+                          <span className="block text-[13px] font-medium text-foreground">
+                            <span dir="ltr">@{bot.username}</span>
+                          </span>
+                          <span className="block text-[11.5px]">{bot.status === "active" ? t.s1.people(bot.users) : t.s1.notRunning}</span>
                         </span>
                         <span className={cn("ms-1 grid size-5 place-items-center rounded-full border", on ? "border-foreground bg-foreground text-background" : "border-border-strong")}>
                           {on && <Check className="size-3" strokeWidth={3} />}
@@ -432,8 +784,8 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
 
             <Section
               step={2}
-              title="Who gets it"
-              description="Never anyone who blocked the bot or whom you banned."
+              title={t.s2.title}
+              description={t.s2.description}
               aside={
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
                   <Users className="size-4 text-muted-foreground" />
@@ -441,46 +793,51 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                     <Spinner className="size-4" />
                   ) : (
                     <span className="text-[13px]">
-                      <span className="font-display tabular text-[18px] font-medium">{count(audience.data?.count ?? 0)}</span>{" "}
-                      <span className="text-muted-foreground">{(audience.data?.count ?? 0) === 1 ? "person" : "people"} now</span>
+                      <span className="font-display tabular text-[18px] font-medium">{count(audience.data?.count ?? 0, lang)}</span>{" "}
+                      <span className="text-muted-foreground">{t.s2.now(audience.data?.count ?? 0)}</span>
                     </span>
                   )}
                 </div>
               }
             >
               <Segmented<"everyone" | "some">
-                label="Who"
+                label={t.s2.who}
                 value={who}
                 onChange={(value) => {
                   setWho(value);
                   setDirty(true);
                 }}
                 options={[
-                  { value: "everyone", label: "Everyone" },
-                  { value: "some", label: "Some of them" },
+                  { value: "everyone", label: t.s2.everyone },
+                  { value: "some", label: t.s2.some },
                 ]}
               />
               {who === "some" && (
                 <div className="grid gap-2.5">
-                  <DaysFilter label="New in the last" value={input.segment.joinedWithinDays} onChange={(v) => setSegment({ joinedWithinDays: v })} fallback={7} />
-                  <DaysFilter label="Active in the last" value={input.segment.activeWithinDays} onChange={(v) => setSegment({ activeWithinDays: v })} fallback={14} />
-                  <DaysFilter label="Away for at least" value={input.segment.inactiveForDays} onChange={(v) => setSegment({ inactiveForDays: v })} fallback={30} />
-                  <Field label="Came from these source tags" hint="The tag after a content link’s code (t.me/bot?start=code-tag). “no tag” takes everyone else.">
+                  <DaysFilter label={t.s2.joined[0]} unit={t.s2.joined[1]} value={input.segment.joinedWithinDays} onChange={(v) => setSegment({ joinedWithinDays: v })} fallback={7} />
+                  <DaysFilter label={t.s2.active[0]} unit={t.s2.active[1]} value={input.segment.activeWithinDays} onChange={(v) => setSegment({ activeWithinDays: v })} fallback={14} />
+                  <DaysFilter label={t.s2.away[0]} unit={t.s2.away[1]} value={input.segment.inactiveForDays} onChange={(v) => setSegment({ inactiveForDays: v })} fallback={30} />
+                  <Field label={t.s2.sources} hint={t.s2.sourcesHint}>
                     <ChipsInput
                       values={input.segment.sources ?? []}
                       onChange={(sources) => setSegment({ sources })}
-                      placeholder="Type a tag and press Enter"
+                      placeholder={t.s2.sourcesPlaceholder}
                       suggestions={[""]}
                       clean={(raw) => raw.trim().replace(/[^A-Za-z0-9_]/g, "").slice(0, 32)}
                     />
                   </Field>
-                  <Field label="Took this content" hint={input.bots.length === 1 ? undefined : "Pick one bot to choose from its content."}>
+                  <Field label={t.s2.content} hint={input.bots.length === 1 ? undefined : t.s2.contentHint}>
                     <div className="grid gap-2">
                       <div className="flex flex-wrap gap-1.5">
                         {(input.segment.contentIds ?? []).map((c) => (
                           <span key={c} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pe-1 ps-2 text-[12.5px]">
-                            {contentTitles[c] ?? "A piece of content"}
-                            <button type="button" aria-label="Remove" onClick={() => setSegment({ contentIds: (input.segment.contentIds ?? []).filter((x) => x !== c) })} className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground">
+                            <bdi>{contentTitles[c] ?? t.s2.aPiece}</bdi>
+                            <button
+                              type="button"
+                              aria-label={t.remove(contentTitles[c] ?? t.s2.aPiece)}
+                              onClick={() => setSegment({ contentIds: (input.segment.contentIds ?? []).filter((x) => x !== c) })}
+                              className="focus-ring grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground"
+                            >
                               <X className="size-3" />
                             </button>
                           </span>
@@ -491,22 +848,22 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                         disabled={input.bots.length !== 1}
                         onValueChange={(c) => setSegment({ contentIds: [...new Set([...(input.segment.contentIds ?? []), c])] })}
                         options={(contentPage?.items ?? []).map((c) => ({ value: c.id, label: c.title, hint: c.code }))}
-                        placeholder="Add a piece of content"
-                        searchPlaceholder="Search titles"
+                        placeholder={t.s2.addContent}
+                        searchPlaceholder={t.s2.searchTitles}
                       />
                     </div>
                   </Field>
-                  <Field label="Speaking" hint="Telegram’s language code for their app.">
+                  <Field label={t.s2.speaking} hint={t.s2.speakingHint}>
                     <ChipsInput
                       values={input.segment.languages ?? []}
                       onChange={(languages) => setSegment({ languages })}
-                      placeholder="en, fa, ru…"
+                      placeholder={lang === "fa" ? ltr("en, fa, ru…") : "en, fa, ru…"}
                       suggestions={["en", "fa", "ar", "ru", "tr"]}
                       clean={(raw) => raw.trim().toLowerCase().replace(/[^a-z]/g, "").slice(0, 3)}
                     />
                   </Field>
                   <label className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">
-                    <span className="text-[13.5px]">Only Telegram Premium users</span>
+                    <span className="text-[13.5px]">{t.s2.premium}</span>
                     <Switch checked={!!input.segment.premiumOnly} onCheckedChange={(premiumOnly) => setSegment({ premiumOnly })} />
                   </label>
                   {errors.segment && <p className="text-[12.5px] text-rose-text">{errors.segment}</p>}
@@ -514,26 +871,26 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
               )}
               {audience.data && input.bots.length > 1 && (
                 <p className="text-[12.5px] text-muted-foreground">
-                  {audience.data.perBot.map((p) => `@${bots.find((b) => b.id === p.botId)?.username}: ${count(p.count)}`).join(" · ")}
-                  {" "}· each person once
+                  {audience.data.perBot.map((p) => `${handle(bots.find((b) => b.id === p.botId)?.username ?? "", lang)}: ${count(p.count, lang)}`).join(" · ")}
+                  {t.s2.eachOnce}
                 </p>
               )}
             </Section>
 
-            <Section step={3} title="The message" description={media ? "With a picture or video the text is its caption: 1,024 characters." : "Up to 4,096 characters. {first_name} becomes each person’s first name."}>
+            <Section step={3} title={t.s3.title} description={media ? t.s3.withMedia : t.s3.withoutMedia}>
               <HtmlEditor
-                label="Message"
+                label={t.s3.message}
                 value={input.text ?? ""}
                 onChange={(text) => update({ text })}
                 limit={limit}
                 variables={["first_name"]}
                 optional={!!media}
                 error={errors.text}
-                placeholder="Hi {first_name}! …"
+                placeholder={t.s3.placeholder}
                 rows={7}
               />
               <div className="grid gap-2">
-                <span className="text-[13px] font-medium">Picture, video or GIF</span>
+                <span className="text-[13px] font-medium">{t.s3.media}</span>
                 <input
                   ref={fileInput}
                   type="file"
@@ -556,18 +913,20 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13.5px] font-medium">{media.fileName}</div>
+                      <div className="truncate text-[13.5px] font-medium">
+                        <bdi>{media.fileName}</bdi>
+                      </div>
                       <div className="text-[12px] text-muted-foreground">
-                        {mediaLabels[media.kind]} · {media.bytes < 1024 * 1024 ? `${Math.max(1, Math.round(media.bytes / 1024))} KB` : `${(media.bytes / 1024 / 1024).toFixed(1)} MB`}
+                        {mediaLabel(media.kind, lang)} · {fileSize(media.bytes, lang)}
                       </div>
                     </div>
                     <Button size="sm" variant="ghost" onClick={() => fileInput.current?.click()} loading={busy === "upload"}>
-                      Replace
+                      {t.s3.replace}
                     </Button>
                     <Button
                       size="icon-sm"
                       variant="danger-ghost"
-                      aria-label="Remove the picture or video"
+                      aria-label={t.s3.removeMedia}
                       onClick={() =>
                         id &&
                         removeMedia(id).then(
@@ -592,7 +951,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                     className="focus-ring flex items-center justify-center gap-3 rounded-xl border border-dashed border-border-strong px-4 py-6 text-[13px] text-muted-foreground transition-colors hover:border-blue hover:text-blue-text"
                   >
                     {busy === "upload" ? <Spinner className="size-4" /> : <ImagePlus className="size-5" />}
-                    Drop a picture (10 MB), an MP4 or a GIF (20 MB), or click to choose
+                    {t.s3.drop}
                   </button>
                 )}
                 {errors.file && <p className="text-[12.5px] text-rose-text">{errors.file}</p>}
@@ -601,28 +960,34 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
 
             <Section
               step={4}
-              title="Buttons"
-              description="Link buttons under the message, one per row."
+              title={t.s4.title}
+              description={t.s4.description}
               aside={
                 input.buttons.length < 6 ? (
                   <Button size="sm" variant="secondary" onClick={() => update({ buttons: [...input.buttons, { text: "", url: "https://" }] })}>
-                    <Plus /> Add a button
+                    <Plus /> {t.s4.add}
                   </Button>
                 ) : undefined
               }
             >
               {input.buttons.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground">No buttons: just the message.</p>
+                <p className="text-[13px] text-muted-foreground">{t.s4.none}</p>
               ) : (
                 <div className="grid gap-2">
                   {input.buttons.map((button, i) => {
-                    const set = (patch: Partial<BroadcastButton>) =>
-                      update({ buttons: input.buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
+                    const set = (patch: Partial<BroadcastButton>) => update({ buttons: input.buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
                     return (
                       <div key={i} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border border-border p-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto]">
-                        <Input value={button.text} onChange={(e) => set({ text: e.target.value })} placeholder="Button text" maxLength={64} aria-label={`Button ${i + 1} text`} />
-                        <Input value={button.url} onChange={(e) => set({ url: e.target.value })} leading={<Link2 />} placeholder="https://t.me/your_channel" aria-label={`Button ${i + 1} link`} />
-                        <Button size="icon" variant="ghost" aria-label="Remove the button" onClick={() => update({ buttons: input.buttons.filter((_, j) => j !== i) })}>
+                        <Input value={button.text} onChange={(e) => set({ text: e.target.value })} placeholder={t.s4.text} maxLength={64} aria-label={t.s4.textLabel(digits(lang, i + 1))} />
+                        <Input
+                          dir="ltr"
+                          value={button.url}
+                          onChange={(e) => set({ url: e.target.value })}
+                          leading={<Link2 />}
+                          placeholder="https://t.me/your_channel"
+                          aria-label={t.s4.linkLabel(digits(lang, i + 1))}
+                        />
+                        <Button size="icon" variant="ghost" aria-label={t.s4.remove} onClick={() => update({ buttons: input.buttons.filter((_, j) => j !== i) })}>
                           <Trash2 />
                         </Button>
                       </div>
@@ -633,22 +998,22 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
               {(errors.buttons || buttonProblem) && <p className="text-[12.5px] text-rose-text">{errors.buttons ?? buttonProblem}</p>}
             </Section>
 
-            <Section step={5} title="How it goes out">
+            <Section step={5} title={t.s5.title}>
               <div className="grid gap-2.5">
-                <Field label="Speed" hint="Per bot. Replies to people using the bot always go first; Telegram allows about 30 messages a second.">
-                  <Select value={String(input.rate)} onValueChange={(v) => update({ rate: Number(v) })} options={speeds} />
+                <Field label={t.s5.speed} hint={t.s5.speedHint}>
+                  <Select value={String(input.rate)} onValueChange={(v) => update({ rate: Number(v) })} options={t.speeds.map(([value, label]) => ({ value, label }))} />
                 </Field>
                 <label className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">
                   <span>
-                    <span className="block text-[13.5px]">Arrive without a sound</span>
-                    <span className="block text-[12.5px] text-muted-foreground">Good for late hours.</span>
+                    <span className="block text-[13.5px]">{t.s5.silent}</span>
+                    <span className="block text-[12.5px] text-muted-foreground">{t.s5.silentHint}</span>
                   </span>
                   <Switch checked={input.silent} onCheckedChange={(silent) => update({ silent })} />
                 </label>
                 <label className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">
                   <span>
-                    <span className="block text-[13.5px]">Protect it</span>
-                    <span className="block text-[12.5px] text-muted-foreground">No forwarding or saving the picture or video.</span>
+                    <span className="block text-[13.5px]">{t.s5.protect}</span>
+                    <span className="block text-[12.5px] text-muted-foreground">{t.s5.protectHint}</span>
                   </span>
                   <Switch checked={input.protect} onCheckedChange={(protect) => update({ protect })} />
                 </label>
@@ -667,19 +1032,19 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                     })
                   }
                 >
-                  <FlaskConical /> Send a test
+                  <FlaskConical /> {t.sendTest}
                 </Button>
                 <div className="ms-auto flex flex-wrap items-center gap-2">
                   <div className="w-[230px]">
-                    <DateTimePicker value={at} onChange={setAt} timeZone={timeZone} min={new Date()} placeholder="Later: pick a time" clearable />
+                    <DateTimePicker value={at} onChange={setAt} timeZone={timeZone} min={new Date()} placeholder={t.later} clearable />
                   </div>
                   {at ? (
                     <Button disabled={!ready} loading={busy === "send"} onClick={() => send(at)}>
-                      <CalendarClock /> Schedule
+                      <CalendarClock /> {t.schedule}
                     </Button>
                   ) : (
                     <Button variant="blue" disabled={!ready} onClick={() => setConfirm(true)}>
-                      <Send /> Send now
+                      <Send /> {t.sendNow}
                     </Button>
                   )}
                 </div>
@@ -688,7 +1053,7 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
           </div>
 
           <aside className="grid gap-3 xl:sticky xl:top-20">
-            <div className="font-mono text-xs tracking-wide text-subtle uppercase">Preview</div>
+            <div className="font-mono text-xs tracking-wide text-subtle uppercase">{t.preview}</div>
             {previewBot ? (
               <ChatPreview
                 bot={previewBot}
@@ -704,16 +1069,19 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
                         <img src={mediaSrc} alt="" />
                       )
                     ) : undefined,
-                    html: input.text?.trim() ? input.text : media ? undefined : "<i>Your message shows here.</i>",
-                    values: { first_name: "Sara" },
-                    buttons: input.buttons.map((b, i) => ({ key: String(i), text: b.text || "Button", url: true })),
+                    html: input.text?.trim() ? input.text : media ? undefined : t.previewEmpty,
+                    values: { first_name: sampleName(input.text) },
+                    buttons: input.buttons.map((b, i) => ({ key: String(i), text: b.text || t.button, url: true })),
                   },
                 ]}
               />
             ) : null}
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              {"{first_name}"} shows as “Sara” here. Goes to: {segmentLine(segment, contentTitles).toLowerCase()}
-              {audience.data ? `, ${plural(audience.data.count, "person", "people")} right now` : ""}.
+              {t.goesTo(
+                sampleName(input.text),
+                segmentLine(segment, contentTitles, lang),
+                audience.data ? (lang === "fa" ? `${count(audience.data.count, lang)} نفر` : plural(audience.data.count, "person", "people", "en")) : null,
+              )}
             </p>
           </aside>
         </div>
@@ -721,13 +1089,13 @@ export function BroadcastEditor({ detail, onCreated }: { detail?: BroadcastDetai
 
       {id && <TestDialog id={id} bots={bots.filter((b) => input.bots.includes(b.id))} open={testing} onOpenChange={setTesting} />}
       <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent title="Send it now?" description={`It starts going out at once to ${plural(audience.data?.count ?? 0, "person", "people")}, ${input.rate} a second per bot. You can pause or cancel it while it goes.`}>
+        <DialogContent title={t.confirm.title} description={t.confirm.description(audience.data?.count ?? 0, input.rate)}>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirm(false)}>
-              Not yet
+              {t.confirm.notYet}
             </Button>
             <Button variant="blue" loading={busy === "send"} onClick={() => send(null)}>
-              <Send /> Send to {count(audience.data?.count ?? 0)}
+              <Send /> {t.confirm.sendTo(audience.data?.count ?? 0)}
             </Button>
           </DialogFooter>
         </DialogContent>

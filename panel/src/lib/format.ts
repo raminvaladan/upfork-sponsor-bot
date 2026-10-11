@@ -1,7 +1,7 @@
 import { LOCALE, digits, pageLang, type Lang } from "@/lib/i18n";
 
 /*
- * Numbers and dates in the page's language (lib/i18n.ts): Persian digits and the Persian calendar on a Persian page.
+ * Numbers and dates in the page's language (lib/i18n.ts): Persian digits and month names on a Persian page.
  * `lang` defaults to the page's; pass it where a component already knows it.
  */
 

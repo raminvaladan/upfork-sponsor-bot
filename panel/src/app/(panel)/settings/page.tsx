@@ -62,7 +62,7 @@ const APPEARANCE: Copy<{
     system: "System",
     themeOf: (name) => `${name} theme`,
     language: "Language",
-    languageHint: "The panel's language in this browser. Persian reads right to left, with dates in the Persian calendar.",
+    languageHint: "The panel's language in this browser. Persian reads right to left, with Persian digits.",
   },
   fa: {
     title: "ظاهر و زبان",
@@ -76,7 +76,7 @@ const APPEARANCE: Copy<{
     system: "مطابق سیستم",
     themeOf: (name) => `پوستهٔ ${name}`,
     language: "زبان",
-    languageHint: "زبان پنل در این مرورگر. فارسی راست‌به‌چپ است و تاریخ‌ها به تقویم شمسی.",
+    languageHint: "زبان پنل در این مرورگر. فارسی راست‌به‌چپ است، با اعداد فارسی.",
   },
 };
 

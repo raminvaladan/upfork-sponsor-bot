@@ -16,12 +16,13 @@ namespace SponsorBot.Host.Features.AdShop;
 /// <summary>
 /// Paying for approved orders. The advertiser sends the bot a transaction hash; it's looked up on TRON through TronGrid
 /// (again and again while the network hasn't confirmed it) and checked against every rule: confirmed and successful,
-/// the network's USDT, to the address the order showed, after the approval, never used before. What it brought is added
-/// to the order: paid in full books the order and schedules its runs; paid in part starts the grace for the rest.
+/// the network's USDT or (where the order takes it) TRX, to the address the order showed, after the approval, never
+/// used before. What it brought is added to the order, TRX at the order's locked rate: paid in full books the order
+/// and schedules its runs; paid in part starts the grace for the rest.
 /// </summary>
 public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar, AdNotices notices, AdOrderService orders,
-    AdRunService runs, PaymentStore store, TronGridClient tron, BotProfiles profiles, Outbox outbox, Signals signals,
-    TimeProvider clock, ILogger<AdPaymentService> logger)
+    AdRunService runs, PaymentStore store, TronGridClient tron, TrxRates rates, BotProfiles profiles, Outbox outbox,
+    Signals signals, TimeProvider clock, ILogger<AdPaymentService> logger)
 {
     public const string PayForAction = "payfor";
 
@@ -48,6 +49,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
             var zone = (await calendar.ContextAsync(ct)).Zone;
             var settings = await store.GetAsync(ct);
             await notices.SendAsync(first, MessageTexts.AdsPayHint, ct, ("due", AdShopText.Exact(first.Due)),
+                ("or_trx", AdShopText.OrTrx(first.DueTrx, profile.Lang)),
                 ("address", first.PayTo ?? settings.Address), ("deadline", first.PayBy is { } by ? AdShopText.When(by, zone, profile.Lang) : ""));
             return true;
         }
@@ -188,10 +190,32 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         }
 
         var address = order.PayTo ?? settings.Address ?? "";
-        var result = PaymentCheck.Evaluate(tx, address, order.DecidedAt ?? order.SubmittedAt ?? order.CreatedAt, payment.SubmittedAt, now);
+        // An order quoted in TRX takes it even if the shop stopped taking TRX since.
+        var takesTrx = settings.AcceptTrx || order.TrxRate is not null;
+        var result = PaymentCheck.Evaluate(tx, address, order.DecidedAt ?? order.SubmittedAt ?? order.CreatedAt, payment.SubmittedAt,
+            now, takesTrx);
         payment.FromAddress = result.FromAddress ?? payment.FromAddress;
         payment.ToAddress = result.ToAddress ?? payment.ToAddress;
-        payment.Amount = PaymentRules.FromMicros(result.AmountMicros);
+        payment.Coin = result.Coin == TronCoin.Trx ? PayCoin.Trx : PayCoin.Usdt;
+        payment.CoinAmount = PaymentRules.FromMicros(result.AmountMicros);
+        payment.Amount = payment.CoinAmount;
+        if (payment.Coin == PayCoin.Trx && payment.CoinAmount > 0)
+        {
+            // TRX counts at the order's rate; an order that wasn't quoted in TRX locks today's now.
+            if (order.TrxRate is null && await rates.RateAsync(settings with { AcceptTrx = true }, ct) is { } rate) order.TrxRate = rate;
+            if (order.TrxRate is not { } locked)
+            {
+                payment.Note = Stored.TrxPriceUnknown.Write();
+                payment.NextCheckAt = now + TimeSpan.FromMinutes(1);
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return false;
+            }
+            payment.Amount = PaymentRules.UsdtFor(payment.CoinAmount, locked);
+            // Paying the TRX figure the bot showed settles the order, whatever the rounding.
+            if (order.Status == OrderStatus.Payment && order.DueTrx is { } dueTrx && payment.CoinAmount >= dueTrx)
+                payment.Amount = Math.Max(payment.Amount, order.Due);
+        }
         var decided = true;
         switch (result.Verdict)
         {
@@ -211,7 +235,8 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
                     _ => PaymentProblem.NotOnTron,
                 };
                 Reject(payment, problem, now);
-                await notices.SendAsync(order, ProblemText(problem), ct, ("txid", payment.Txid), ("to", payment.ToAddress));
+                await notices.SendAsync(order, ProblemText(problem), ct, ("txid", payment.Txid), ("to", payment.ToAddress),
+                    ("coins", AdShopText.Coins(takesTrx, await notices.LangAsync(order, ct))));
                 logger.LogInformation("A payment for order #{Number} was turned down: {Problem}", order.Number, problem);
                 break;
             default:
@@ -267,7 +292,8 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         order.Paid += payment.Amount;
         order.LastPaidAt = now;
         order.UpdatedAt = now;
-        logger.LogInformation("Order #{Number}: {Amount} USDT counted, {Paid} of {Total}", order.Number, payment.Amount, order.Paid, order.Total);
+        logger.LogInformation("Order #{Number}: {Amount} USDT counted ({CoinAmount} {Coin}), {Paid} of {Total}", order.Number,
+            payment.Amount, payment.CoinAmount, payment.Coin, order.Paid, order.Total);
         if (order.Paid >= order.Total)
         {
             await PaidAsync(order, now, ct);
@@ -286,7 +312,7 @@ public sealed class AdPaymentService(SponsorBotDbContext db, AdCalendar calendar
         await notices.SendAsync(order, MessageTexts.AdsPayPartial, ct,
             ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)), ("due", AdShopText.Exact(order.Due)),
             ("deadline", AdShopText.When(order.PayBy!.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
-            ("address", order.PayTo));
+            ("address", order.PayTo), ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)));
     }
 
     /// <summary>Paid in full: the order is booked, its times run on their own, and anything paid above the total is owed back.</summary>

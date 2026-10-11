@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace SponsorBot.Tron;
 
-/// <summary>The TRON networks a shop can take USDT on: the real one, and the Nile testnet for trying things out.</summary>
+/// <summary>The TRON networks a shop can take payments on: the real one, and the Nile testnet for trying things out.</summary>
 public enum TronNetwork
 {
     Mainnet,
@@ -75,16 +75,32 @@ public enum ChainTransactionState
     Confirmed,
 }
 
+/// <summary>The coins a payment can be made in.</summary>
+public enum TronCoin
+{
+    /// <summary>The network's official USDT (TRC-20).</summary>
+    Usdt,
+
+    /// <summary>TRON's own coin.</summary>
+    Trx,
+}
+
 /// <summary>One transfer of the network's official USDT made by a transaction, as its event log reports it.</summary>
 public sealed record UsdtTransfer(string FromAddress, string ToAddress, long AmountMicros);
 
+/// <summary>A plain TRX transfer (TransferContract): the transaction itself sends TRX, in sun (millionths of a TRX).</summary>
+public sealed record TrxTransfer(string FromAddress, string ToAddress, long AmountSun);
+
 /// <summary>
-/// A TRON transaction cut down to what paying needs: whether it's confirmed, when, and the USDT it moved. Transfers of
-/// any other token, including ones calling themselves USDT, are left out.
+/// A TRON transaction cut down to what paying needs: whether it's confirmed, when, the USDT it moved and the TRX it
+/// sent. Transfers of any other token, including ones calling themselves USDT, are left out.
 /// </summary>
 public sealed record ChainTransaction(string Txid, ChainTransactionState State, DateTimeOffset? BlockTime,
     IReadOnlyList<UsdtTransfer> UsdtTransfers)
 {
+    /// <summary>The TRX the transaction itself sent (a plain transfer), when it moved no USDT.</summary>
+    public IReadOnlyList<TrxTransfer> TrxTransfers { get; init; } = [];
+
     public static ChainTransaction NotFound(string txid) => new(txid, ChainTransactionState.NotFound, null, []);
 }
 

@@ -36,7 +36,7 @@ import {
   type OrderDetail,
   type RunRow,
 } from "@/lib/orders";
-import { paymentStateLabel, paymentStateTones, problemLabel, shortHash, usdtExact } from "@/lib/payments";
+import { paidIn, paymentStateLabel, paymentStateTones, problemLabel, shortHash, trxExact, usdtExact } from "@/lib/payments";
 import { useMe } from "@/lib/session";
 import { TelegramText } from "@/lib/telegram-html";
 import { dateTime, fromNow } from "@/lib/time";
@@ -81,6 +81,7 @@ const COPY: Copy<{
   network: (nile: boolean) => string;
   of: (total: string) => string;
   payBy: (when: string) => string;
+  orTrx: (trx: string, rate: string) => string;
   paidSoFar: string;
   payTo: (address: string) => string;
   copyPayTo: string;
@@ -204,6 +205,7 @@ const COPY: Copy<{
     network: (nile) => (nile ? "Nile testnet" : "TRON"),
     of: (total) => `of ${total}`,
     payBy: (when) => `Pay by ${when}`,
+    orTrx: (trx, rate) => `Or ${trx}, at 1 TRX = ${rate}, locked when it was approved`,
     paidSoFar: "Paid so far",
     payTo: (address) => `To ${address}`,
     copyPayTo: "Copy the address they pay",
@@ -331,6 +333,7 @@ const COPY: Copy<{
     network: (nile) => (nile ? "شبکهٔ آزمایشی Nile" : "TRON"),
     of: (total) => `از ${total}`,
     payBy: (when) => `مهلت پرداخت: ${when}`,
+    orTrx: (trx, rate) => `یا ${trx}، با نرخ هر TRX = ${rate} که هنگام تأیید ثابت شد`,
     paidSoFar: "پرداخت تا اینجا",
     payTo: (address) => `به ${ltr(address)}`,
     copyPayTo: "کپی آدرسی که به آن پرداخت می‌کنند",
@@ -717,7 +720,16 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
   const waiting = order.status === "payment";
   const share = order.total > 0 ? Math.min(1, order.paid / order.total) : 0;
   return (
-    <Cell title={t.payment} aside={detail.payTo ? <span className="font-mono text-[11px] text-subtle">{t.network(detail.network === "nile")} · USDT</span> : undefined}>
+    <Cell
+      title={t.payment}
+      aside={
+        detail.payTo ? (
+          <span className="font-mono text-[11px] text-subtle">
+            {t.network(detail.network === "nile")} · {order.trxRate ? "USDT · TRX" : "USDT"}
+          </span>
+        ) : undefined
+      }
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="font-display tabular text-[30px] leading-none font-medium">
@@ -729,6 +741,9 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
               <span>{t.payBy(dateTime(order.payBy, timeZone, lang))}</span>
               <TimeLeft reviewBy={order.payBy} now={now} />
             </div>
+          )}
+          {waiting && order.dueTrx && order.trxRate && (
+            <div className="mt-1 text-[12.5px] text-muted-foreground">{t.orTrx(trxExact(order.dueTrx, lang), usdtExact(order.trxRate, lang))}</div>
           )}
         </div>
         <Wallet className="size-5 text-subtle" />
@@ -754,7 +769,8 @@ function PaymentCell({ detail, timeZone, now, canManage }: { detail: OrderDetail
                   <span dir="ltr">{shortHash(p.txid, 8, 6)}</span> <ArrowUpRight className="size-3 shrink-0 text-subtle" />
                 </a>
                 <span className={cn("ms-auto font-mono text-[12.5px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
-                  {p.amount > 0 ? usdtExact(p.amount, lang) : "—"}
+                  {p.coinAmount > 0 ? paidIn(p, lang) : "—"}
+                  {p.coin === "trx" && p.amount > 0 && <span className="ms-1.5 font-sans text-[11.5px] text-muted-foreground">≈ {usdtExact(p.amount, lang)}</span>}
                 </span>
                 <Badge tone={paymentStateTones[p.state]} dot pulse={p.state === "checking"}>
                   {paymentStateLabel(p.state, lang)}

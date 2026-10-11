@@ -27,6 +27,7 @@ import {
   paymentStateTones,
   problemLabel,
   shortHash,
+  paidIn,
   usdtExact,
   usePayments,
   usePaymentSettings,
@@ -497,7 +498,10 @@ export function PaymentsView() {
                       {p.fromAddress ? <span dir="ltr">{shortHash(p.fromAddress, 6, 6)}</span> : "—"}
                     </TD>
                     <TD align="right" className={cn("font-display tabular text-[17px] whitespace-nowrap", p.state !== "credited" && "text-muted-foreground")}>
-                      {p.amount > 0 ? usdtExact(p.amount, lang) : "—"}
+                      {p.coinAmount > 0 ? paidIn(p, lang) : "—"}
+                      {p.coin === "trx" && p.amount > 0 && (
+                        <span className="block font-sans text-[11.5px] text-muted-foreground">≈ {usdtExact(p.amount, lang)}</span>
+                      )}
                     </TD>
                     <TD className="hidden md:table-cell">
                       <span className="grid justify-items-start gap-1">

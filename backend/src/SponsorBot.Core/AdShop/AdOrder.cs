@@ -128,7 +128,13 @@ public sealed class AdOrder
     /// <summary>The address the payment details showed, so a later change of address doesn't strand a payment.</summary>
     public string? PayTo { get; set; }
 
-    /// <summary>USDT counted so far, from its payments.</summary>
+    /// <summary>
+    /// The price of 1 TRX in USDT, locked when the order was approved while the shop takes TRX (or when its first TRX
+    /// payment came): what the bot quotes in TRX, and what a TRX payment counts as. Null: USDT only.
+    /// </summary>
+    public decimal? TrxRate { get; set; }
+
+    /// <summary>USDT counted so far, from its payments (TRX ones at <see cref="TrxRate"/>).</summary>
     public decimal Paid { get; set; }
 
     /// <summary>When the last payment was counted.</summary>
@@ -161,6 +167,9 @@ public sealed class AdOrder
 
     /// <summary>What's still to pay.</summary>
     public decimal Due => PaymentRules.Due(Total, Paid);
+
+    /// <summary>What's still to pay in TRX, when the order quotes TRX.</summary>
+    public decimal? DueTrx => TrxRate is { } rate ? PaymentRules.TrxFor(Due, rate) : null;
 
     /// <summary>A refund is owed and not yet marked done.</summary>
     public bool OwesRefund => RefundDue is > 0 && RefundedAt is null;

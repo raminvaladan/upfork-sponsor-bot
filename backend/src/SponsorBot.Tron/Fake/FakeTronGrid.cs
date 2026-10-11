@@ -9,7 +9,8 @@ namespace SponsorBot.Tron.Fake;
 
 /// <summary>
 /// An in-memory TronGrid for tests: plug it in as the HTTP handler of <see cref="TronGridClient"/>, make transfers on
-/// it, and the client finds them exactly as it would on TRON (confirmed or not, failed, USDT or another token).
+/// it, and the client finds them exactly as it would on TRON (confirmed or not, failed, USDT, TRX or another token).
+/// It also answers <see cref="TrxPriceClient"/>'s market price lookups with <see cref="TrxPrice"/>.
 /// </summary>
 public sealed class FakeTronGrid : HttpMessageHandler
 {
@@ -26,6 +27,9 @@ public sealed class FakeTronGrid : HttpMessageHandler
 
     public long Block { get; set; } = 61_234_567;
 
+    /// <summary>What the market says 1 TRX is worth in USDT; null: no price source answers.</summary>
+    public decimal? TrxPrice { get; set; } = 0.30m;
+
     /// <summary>A USDT transfer (or another token's, with <paramref name="contract"/>) on <paramref name="network"/>. Returns its TXID.</summary>
     public string Pay(TronNetwork network, string from, string to, decimal amount, DateTimeOffset at, bool confirmed = true,
         string? contract = null)
@@ -38,11 +42,13 @@ public sealed class FakeTronGrid : HttpMessageHandler
         return txid;
     }
 
-    /// <summary>A transaction that moved no token at all (plain TRX).</summary>
-    public string PayTrx(TronNetwork network, DateTimeOffset at)
+    /// <summary>A plain TRX transfer (no token at all). Returns its TXID.</summary>
+    public string PayTrx(TronNetwork network, DateTimeOffset at, string? from = null, string? to = null, decimal amount = 10m,
+        bool confirmed = true)
     {
         var txid = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        _transactions[txid] = new FakeTransaction(network, true, false, at, []);
+        _transactions[txid] = new FakeTransaction(network, confirmed, false, at, [],
+            from is null || to is null ? null : new FakeTransfer("TRX", from, to, (long)decimal.Round(amount * 1_000_000m)));
         return txid;
     }
 
@@ -54,6 +60,10 @@ public sealed class FakeTronGrid : HttpMessageHandler
     {
         var host = request.RequestUri!.Host;
         var path = request.RequestUri.AbsolutePath.Trim('/');
+        if (!host.EndsWith("trongrid.io", StringComparison.Ordinal))
+            return TrxPrice is { } price && host == "api.coingecko.com"
+                ? Json(HttpStatusCode.OK, new JsonObject { ["tron"] = new JsonObject { ["usd"] = price } })
+                : Json(HttpStatusCode.ServiceUnavailable, new JsonObject { ["error"] = "unavailable" });
         var key = request.Headers.TryGetValues(TronGridClient.ApiKeyHeader, out var values) ? values.FirstOrDefault() : null;
         Calls.Enqueue((host, path, key));
         if (Down) throw new HttpRequestException("TronGrid is down (fake).");
@@ -77,6 +87,32 @@ public sealed class FakeTronGrid : HttpMessageHandler
                     (path.StartsWith("walletsolidity", StringComparison.Ordinal) && !tx.Confirmed))
                     return Json(HttpStatusCode.OK, new JsonObject());
                 return Json(HttpStatusCode.OK, Info(txid, tx));
+            }
+            case "walletsolidity/gettransactionbyid":
+            {
+                if (txid is null || !_transactions.TryGetValue(txid, out var tx) || tx.Network != network || !tx.Confirmed)
+                    return Json(HttpStatusCode.OK, new JsonObject());
+                var contract = tx.Trx is { } trx
+                    ? new JsonObject
+                    {
+                        ["type"] = "TransferContract",
+                        ["parameter"] = new JsonObject
+                        {
+                            ["value"] = new JsonObject
+                            {
+                                ["amount"] = trx.AmountMicros,
+                                ["owner_address"] = "41" + TronAddress.ToHex(trx.From),
+                                ["to_address"] = "41" + TronAddress.ToHex(trx.To),
+                            },
+                        },
+                    }
+                    : new JsonObject { ["type"] = "TriggerSmartContract" };
+                return Json(HttpStatusCode.OK, new JsonObject
+                {
+                    ["txID"] = txid,
+                    ["ret"] = new JsonArray(new JsonObject { ["contractRet"] = tx.Failed ? "REVERT" : "SUCCESS" }),
+                    ["raw_data"] = new JsonObject { ["contract"] = new JsonArray(contract) },
+                });
             }
             default:
                 return Json(HttpStatusCode.NotFound, new JsonObject { ["Error"] = "Not found" });
@@ -114,7 +150,7 @@ public sealed class FakeTronGrid : HttpMessageHandler
     };
 
     private sealed record FakeTransaction(TronNetwork Network, bool Confirmed, bool Failed, DateTimeOffset At,
-        IReadOnlyList<FakeTransfer> Transfers);
+        IReadOnlyList<FakeTransfer> Transfers, FakeTransfer? Trx = null);
 
     private sealed record FakeTransfer(string Contract, string From, string To, long AmountMicros);
 }

@@ -14,7 +14,7 @@ using SponsorBot.Tron;
 
 namespace SponsorBot.Tests.Integration;
 
-/// <summary>Phase 8 end to end: paying for approved orders in USDT on TRON, and the run queue that runs the ads.</summary>
+/// <summary>Phase 8 end to end: paying for approved orders in USDT (or TRX) on TRON, and the run queue that runs the ads.</summary>
 public class AdPaymentTests : IAsyncLifetime
 {
     private readonly ApiFactory _api = new();
@@ -71,8 +71,10 @@ public class AdPaymentTests : IAsyncLifetime
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private async Task SetUpPaymentsAsync() => await Ok(await _owner.PutAsJsonAsync("/api/ad-shop/payments/settings",
-        new { address = Shop, network = "nile", apiKey = Key, windowMinutes = 15, graceHours = 48 }));
+    /// <summary>The shop's payments: USDT only unless <paramref name="trx"/> (most tests read the USDT-only words).</summary>
+    private async Task SetUpPaymentsAsync(bool trx = false, decimal? trxRate = null) => await Ok(await _owner.PutAsJsonAsync(
+        "/api/ad-shop/payments/settings",
+        new { address = Shop, network = "nile", apiKey = Key, windowMinutes = 15, graceHours = 48, acceptTrx = trx, trxRate }));
 
     private FakeBot Bot => _api.Telegram.Bot(_token);
 
@@ -354,11 +356,12 @@ public class AdPaymentTests : IAsyncLifetime
             return Text(Last());
         }
 
-        (await TryAsync(Pay(15m, to: Elsewhere))).ShouldContain($"This USDT went to <code>{Elsewhere}</code>, not to the address for order #1001");
-        (await TryAsync(_api.Tron.PayTrx(TronNetwork.Nile, Now))).ShouldContain("didn’t send USDT on TRON (TRC-20)");
+        (await TryAsync(Pay(15m, to: Elsewhere))).ShouldContain($"This payment went to <code>{Elsewhere}</code>, not to the address for order #1001");
+        // This shop takes USDT only, so TRX can't pay.
+        (await TryAsync(_api.Tron.PayTrx(TronNetwork.Nile, Now, Wallet, Shop, 50m))).ShouldContain("didn’t send USDT on TRON. Other tokens");
         var failed = Pay(15m);
         _api.Tron.Fail(failed);
-        (await TryAsync(failed)).ShouldContain("failed on TRON, so no USDT moved");
+        (await TryAsync(failed)).ShouldContain("failed on TRON, so nothing moved");
         (await TryAsync(_api.Tron.Pay(TronNetwork.Mainnet, Wallet, Shop, 15m, Now))).ShouldContain("Checking");
 
         // A hash TRON doesn't know is looked for a quarter of an hour, then turned down.
@@ -454,6 +457,88 @@ public class AdPaymentTests : IAsyncLifetime
         var paid = await OrderAsync(second.Number);
         (paid.Status, paid.Paid, paid.RefundDue).ShouldBe((OrderStatus.Paid, 20m, (decimal?)5m));
         (await OrderAsync(first.Number)).Status.ShouldBe(OrderStatus.Payment);
+    }
+
+    // ── TRX ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private string PayTrx(decimal trx, string? to = null) => _api.Tron.PayTrx(TronNetwork.Nile, Now, Wallet, to ?? Shop, trx);
+
+    [Fact]
+    public async Task An_order_can_be_paid_in_trx_at_the_rate_locked_when_it_was_approved()
+    {
+        await SetUpPaymentsAsync(trx: true);
+        var settings = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/settings");
+        (settings.GetProperty("acceptTrx").GetBoolean(), settings.GetProperty("trxRate").ValueKind).ShouldBe((true, JsonValueKind.Null));
+        (await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/trx-price")).GetProperty("market").GetDecimal().ShouldBe(0.30m);
+
+        var order = await PlaceOrderAsync();
+        await ApproveAsync(order);
+        (await OrderAsync(order.Number)).TrxRate.ShouldBe(0.30m);
+        Text(Last()).ShouldContain("Send exactly <b>15 USDT or 50 TRX</b> on the TRON Nile testnet to this address");
+        await SayAsync("how do I pay?");
+        Text(Last()).ShouldContain("send <b>15 USDT or 50 TRX</b>");
+
+        // The market moves; the order keeps its rate. 20 TRX are 6 USDT of it.
+        _api.Tron.TrxPrice = 0.40m;
+        await SayAsync(PayTrx(20m));
+        await RunAsync();
+        Text(Last()).ShouldContain("Received <b>6 USDT</b> of 15 for order #1001");
+        Text(Last()).ShouldContain("Send the remaining <b>9 USDT or 30 TRX</b>");
+
+        await SayAsync(PayTrx(30m));
+        await RunAsync();
+        Text(Last()).ShouldContain("Order #1001 is paid.");
+        var paid = await OrderAsync(order.Number);
+        (paid.Status, paid.Paid, paid.RefundDue).ShouldBe((OrderStatus.Paid, 15m, (decimal?)null));
+
+        var payments = (await _owner.GetFromJsonAsync<JsonElement>($"/api/ad-shop/orders/{order.Id}")).GetProperty("payments");
+        payments.EnumerateArray().Select(p => (p.GetProperty("coin").GetString(), p.GetProperty("coinAmount").GetDecimal(),
+            p.GetProperty("amount").GetDecimal())).ShouldBe([("trx", 20m, 6m), ("trx", 30m, 9m)]);
+        var revenue = await _owner.GetFromJsonAsync<JsonElement>("/api/ad-shop/payments/revenue");
+        revenue.GetProperty("received").GetDecimal().ShouldBe(15m);
+    }
+
+    [Fact]
+    public async Task A_fixed_trx_rate_wins_and_trx_to_the_wrong_address_is_turned_down()
+    {
+        await SetUpPaymentsAsync(trx: true, trxRate: 0.25m);
+        var order = await PlaceOrderAsync();
+        await ApproveAsync(order);
+        (await OrderAsync(order.Number)).TrxRate.ShouldBe(0.25m);
+        Text(Last()).ShouldContain("<b>15 USDT or 60 TRX</b>");
+
+        await SayAsync(PayTrx(60m, to: Elsewhere));
+        await RunAsync();
+        Text(Last()).ShouldContain($"This payment went to <code>{Elsewhere}</code>");
+
+        // A little over the TRX figure settles it, and nothing is owed back for the rounding.
+        await SayAsync(PayTrx(60.004m));
+        await RunAsync();
+        var paid = await OrderAsync(order.Number);
+        (paid.Status, paid.Paid).ShouldBe((OrderStatus.Paid, 15.001m));
+    }
+
+    [Fact]
+    public async Task Without_a_trx_price_an_order_is_quoted_in_usdt_and_trx_waits_for_one()
+    {
+        _api.Tron.TrxPrice = null;
+        await SetUpPaymentsAsync(trx: true);
+        var order = await PlaceOrderAsync();
+        await ApproveAsync(order);
+        (await OrderAsync(order.Number)).TrxRate.ShouldBeNull();
+        Text(Last()).ShouldContain("Send exactly <b>15 USDT</b> on the TRON Nile testnet (TRC-20) to this address");
+
+        // TRX sent anyway waits for a price, then counts at it.
+        await SayAsync(PayTrx(50m));
+        await RunAsync();
+        var waiting = await _api.DbAsync(db => db.AdPayments.AsNoTracking().SingleAsync());
+        (waiting.State, waiting.Note).ShouldBe((PaymentState.Checking, "TRX's price couldn't be fetched; trying again."));
+
+        _api.Tron.TrxPrice = 0.30m;
+        _api.Clock.Advance(TimeSpan.FromMinutes(2));
+        await RunAsync();
+        var paid = await OrderAsync(order.Number);
+        (paid.Status, paid.TrxRate).ShouldBe((OrderStatus.Paid, (decimal?)0.30m));
     }
 
     // ── Running ─────────────────────────────────────────────────────────────────────────────────────────────────

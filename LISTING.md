@@ -8,7 +8,7 @@ What to enter in Admin → New product for Sponsor Bot, and where its files come
 | Kind | Full-stack (`fullstack`) |
 | Title | Sponsor Bot — Telegram Uploader Bot with Forced Channel Join, Ad Shop and Admin Panel |
 | URL name | `telegram-uploader-bot-forced-join` |
-| Summary | A self-hosted Telegram uploader bot: content links that ask visitors to join your sponsor channels first, sponsor campaigns with reports, an ad shop paid in USDT on TRON, statistics, broadcasts and a team, run from one modern admin panel. ASP.NET Core, PostgreSQL and Next.js, installed with one script. |
+| Summary | A self-hosted Telegram uploader bot: content links that ask visitors to join your sponsor channels first, sponsor campaigns with reports, an ad shop paid in USDT or TRX on TRON, statistics, broadcasts and a team, run from one modern admin panel. ASP.NET Core, PostgreSQL and Next.js, installed with one script. |
 | Categories | Your call from the site's list (bots, admin panels, dashboards fit) |
 | Tags | telegram-bot, uploader-bot, forced-join, sponsor-channels, admin-panel, usdt, tron, aspnet-core, nextjs, postgresql |
 | Plan and price | Your call |
@@ -30,7 +30,7 @@ Sponsor Bot is the Telegram "uploader bot" business, built properly. You post co
 - **Uploading through Telegram.** Uploaders join by a one-time link and send the bot videos, files or albums; each upload gets its own link and a ready channel post. Deliveries can be protected from forwarding and can delete themselves after a set time.
 - **The forced-join gate.** Visitors see only the channels they haven't joined yet, the gate shrinks as they join and disappears, and people who leave later are asked again. Every word the bot says is editable, with a live preview.
 - **Sponsor campaigns.** Put a sponsor's channel in the gate until a target number of joins or a date, with daily caps and priorities. Each campaign has its own invite link, so a join is credited once and leaves are counted; the sponsor gets a private live report page.
-- **A self-service ad shop.** Rate cards for channel posts, gate sponsorships and broadcasts; a booking calendar with weekly patterns; advertisers order with /ads in the bot, step by step, and see the ad exactly as it will run. You approve or reject with a reason, they pay USDT on TRON, the payment is checked on the blockchain, and the post goes up, pins and comes down on time.
+- **A self-service ad shop.** Rate cards for channel posts, gate sponsorships and broadcasts; a booking calendar with weekly patterns; advertisers order with /ads in the bot, step by step, and see the ad exactly as it will run. You approve or reject with a reason, they pay in USDT or TRX on TRON, the payment is checked on the blockchain, and the post goes up, pins and comes down on time.
 - **Statistics.** New and active people, sources, the gate funnel, a weekday × hour heatmap, top content, joins per channel, campaign retention and cost per join, ad revenue; any date range, every table as CSV.
 - **People and broadcasts.** Search everyone who used your bots, see each person's history, ban and unban; send broadcasts to segments (new, active, away, by source, by language…) with pictures, video and buttons, paced and followed live.
 - **A team.** Owner, admins, operators and viewers, each optionally limited to some bots; two-step sign-in with an authenticator app; sessions you can end; an audit log of every change.

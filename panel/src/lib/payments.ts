@@ -9,6 +9,8 @@ export type Network = "mainnet" | "nile";
 export type PaymentState = "unassigned" | "checking" | "credited" | "rejected";
 export type PaymentProblem = "notOnTron" | "neverConfirmed" | "failed" | "noUsdt" | "wrongAddress" | "tooEarly" | "used" | "closed";
 export type PaymentTab = "all" | "credited" | "rejected" | "checking";
+/** USDT (TRC-20), the prices' own coin, or TRX, TRON's own, at the order's locked rate. */
+export type PayCoin = "usdt" | "trx";
 
 /** The shop's payment settings. The TronGrid key itself never comes back: only whether there is one and its last four. */
 export interface PaymentSettings {
@@ -21,6 +23,16 @@ export interface PaymentSettings {
   ready: boolean;
   usdtContract: string;
   addressUrl: string | null;
+  /** Orders can be paid in TRX too. */
+  acceptTrx: boolean;
+  /** A fixed price of 1 TRX in USDT; null follows the market. */
+  trxRate: number | null;
+}
+
+/** TRX's price in USDT: the market's now (null when no source answers), and the owner's fixed one. */
+export interface TrxPrice {
+  market: number | null;
+  fixed: number | null;
 }
 
 export interface PaymentRow {
@@ -31,7 +43,11 @@ export interface PaymentRow {
   problem: PaymentProblem | null;
   /** While checking: what it waits for. */
   note: string | null;
+  /** What it brought, in USDT (a TRX payment at its order's rate). */
   amount: number;
+  coin: PayCoin;
+  /** How much of its coin it moved. */
+  coinAmount: number;
   fromAddress: string | null;
   toAddress: string | null;
   blockTime: string | null;
@@ -64,6 +80,15 @@ export function usePaymentSettings() {
   return useQuery({
     queryKey: [...paymentsKey, "settings"],
     queryFn: ({ signal }) => api<PaymentSettings>("/ad-shop/payments/settings", { signal }),
+  });
+}
+
+export function useTrxPrice(enabled: boolean) {
+  return useQuery({
+    queryKey: [...paymentsKey, "trx-price"],
+    queryFn: ({ signal }) => api<TrxPrice>("/ad-shop/payments/trx-price", { signal }),
+    enabled,
+    staleTime: 60_000,
   });
 }
 
@@ -101,6 +126,16 @@ export function usdtExact(amount: number, lang: Lang = pageLang()) {
   return `${amount.toLocaleString(LOCALE[lang], { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 6 })} USDT`;
 }
 
+/** An amount of TRX to the last unit that counts: "150.51 TRX". */
+export function trxExact(amount: number, lang: Lang = pageLang()) {
+  return usdtExact(amount, lang).replace(" USDT", " TRX");
+}
+
+/** What a payment moved, in its own coin: "45 USDT", "150.51 TRX". */
+export function paidIn(payment: Pick<PaymentRow, "coin" | "coinAmount" | "amount">, lang: Lang = pageLang()) {
+  return payment.coin === "trx" ? trxExact(payment.coinAmount, lang) : usdtExact(payment.amount, lang);
+}
+
 /** "7c1f0e…0d1e": enough of a hash or an address to tell it apart. */
 export function shortHash(value: string, head = 6, tail = 4) {
   return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
@@ -136,7 +171,7 @@ const PROBLEM_LABELS: Copy<Record<PaymentProblem, string>> = {
     notOnTron: "Not on TRON",
     neverConfirmed: "Never confirmed",
     failed: "Failed on the chain",
-    noUsdt: "Not USDT",
+    noUsdt: "Not USDT or TRX",
     wrongAddress: "Sent to another address",
     tooEarly: "Sent before approval",
     used: "Already used",
@@ -146,7 +181,7 @@ const PROBLEM_LABELS: Copy<Record<PaymentProblem, string>> = {
     notOnTron: "روی TRON نیست",
     neverConfirmed: "هیچ‌وقت تأیید نشد",
     failed: "روی زنجیره ناموفق بود",
-    noUsdt: "USDT نیست",
+    noUsdt: "USDT یا TRX نیست",
     wrongAddress: "به آدرس دیگری فرستاده شده",
     tooEarly: "پیش از تأیید فرستاده شده",
     used: "قبلاً استفاده شده",

@@ -9,7 +9,10 @@ public enum PaymentVerdict
     /// <summary>It can't pay the order; <see cref="PaymentCheckResult.Reason"/> says why.</summary>
     Reject,
 
-    /// <summary>USDT reached the shop's address after the order was approved: count it, unless it already paid something.</summary>
+    /// <summary>
+    /// USDT (or TRX, where it's taken) reached the shop's address after the order was approved: count it, unless it
+    /// already paid something.
+    /// </summary>
     Credit,
 }
 
@@ -32,26 +35,30 @@ public enum PaymentReason
     /// <summary>Confirmed, but it failed, so nothing moved.</summary>
     Failed,
 
-    /// <summary>It moved no USDT (TRX, another token, or a token pretending to be USDT).</summary>
+    /// <summary>It moved no USDT, and no TRX where TRX is taken (another token, or a token pretending to be USDT).</summary>
     NoUsdt,
 
-    /// <summary>The USDT went to another address.</summary>
+    /// <summary>The coins went to another address.</summary>
     WrongAddress,
 
     /// <summary>Sent before the order was approved, so it can't have been for it (the chain is public).</summary>
     TooEarly,
 }
 
-/// <param name="AmountMicros">The USDT that reached the shop's address, in millionths (also for a payment sent too early).</param>
+/// <param name="AmountMicros">
+/// What reached the shop's address, in millionths of <paramref name="Coin"/> (micro-USDT, or sun for TRX), also for a
+/// payment sent too early.
+/// </param>
 /// <param name="FromAddress">Who sent it, for a refund.</param>
 /// <param name="ToAddress">Where it went: the shop's address, or the other one it went to instead.</param>
 public sealed record PaymentCheckResult(PaymentVerdict Verdict, PaymentReason Reason, long AmountMicros = 0,
-    string? FromAddress = null, string? ToAddress = null);
+    string? FromAddress = null, string? ToAddress = null, TronCoin Coin = TronCoin.Usdt);
 
 /// <summary>
 /// The rules a transaction must meet to pay an order: confirmed on TRON and successful, moving the network's official
-/// USDT into the shop's address, and sent after the order was approved. Whether it already paid an order is checked
-/// against the database when it's credited. The amount is no rule here: payments add up until they reach the total.
+/// USDT (or, where the order takes it, TRX) into the shop's address, and sent after the order was approved. USDT wins
+/// when a transaction moved both. Whether it already paid an order is checked against the database when it's credited.
+/// The amount is no rule here: payments add up until they reach the total.
 /// </summary>
 public static class PaymentCheck
 {
@@ -62,7 +69,7 @@ public static class PaymentCheck
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(15);
 
     public static PaymentCheckResult Evaluate(ChainTransaction tx, string address, DateTimeOffset approvedAt,
-        DateTimeOffset submittedAt, DateTimeOffset now)
+        DateTimeOffset submittedAt, DateTimeOffset now, bool acceptTrx = false)
     {
         var givingUp = now - submittedAt >= GiveUpAfter;
         switch (tx.State)
@@ -75,16 +82,22 @@ public static class PaymentCheck
                 return Reject(PaymentReason.Failed);
         }
 
-        if (tx.UsdtTransfers.Count == 0) return Reject(PaymentReason.NoUsdt);
-        var toShop = tx.UsdtTransfers.Where(t => t.ToAddress == address).ToList();
-        if (toShop.Count == 0)
-            return new(PaymentVerdict.Reject, PaymentReason.WrongAddress, 0, tx.UsdtTransfers[0].FromAddress, tx.UsdtTransfers[0].ToAddress);
+        var trx = acceptTrx ? tx.TrxTransfers : [];
+        if (tx.UsdtTransfers.Count == 0 && trx.Count == 0) return Reject(PaymentReason.NoUsdt);
 
-        var amount = toShop.Sum(t => t.AmountMicros);
-        var from = toShop[0].FromAddress;
+        var usdtToShop = tx.UsdtTransfers.Where(t => t.ToAddress == address).ToList();
+        var trxToShop = trx.Where(t => t.ToAddress == address).ToList();
+        var (coin, amount, from) = usdtToShop.Count > 0 ? (TronCoin.Usdt, usdtToShop.Sum(t => t.AmountMicros), usdtToShop[0].FromAddress)
+            : trxToShop.Count > 0 ? (TronCoin.Trx, trxToShop.Sum(t => t.AmountSun), trxToShop[0].FromAddress)
+            : (TronCoin.Usdt, 0L, null);
+        if (from is null)
+            return tx.UsdtTransfers.Count > 0
+                ? new(PaymentVerdict.Reject, PaymentReason.WrongAddress, 0, tx.UsdtTransfers[0].FromAddress, tx.UsdtTransfers[0].ToAddress)
+                : new(PaymentVerdict.Reject, PaymentReason.WrongAddress, 0, trx[0].FromAddress, trx[0].ToAddress, TronCoin.Trx);
+
         if (tx.BlockTime is { } sent && sent < approvedAt - ClockSkew)
-            return new(PaymentVerdict.Reject, PaymentReason.TooEarly, amount, from, address);
-        return new(PaymentVerdict.Credit, PaymentReason.None, amount, from, address);
+            return new(PaymentVerdict.Reject, PaymentReason.TooEarly, amount, from, address, coin);
+        return new(PaymentVerdict.Credit, PaymentReason.None, amount, from, address, coin);
     }
 
     private static PaymentCheckResult Reject(PaymentReason reason) => new(PaymentVerdict.Reject, reason);

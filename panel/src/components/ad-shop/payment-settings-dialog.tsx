@@ -9,10 +9,11 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/u
 import { Field } from "@/components/ui/field";
 import { Input, PasswordInput } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { Switch } from "@/components/ui/toggle";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { count } from "@/lib/format";
-import { type Copy } from "@/lib/i18n";
-import { networkLabel, usePaymentsMutation, type Network, type PaymentSettings } from "@/lib/payments";
+import { ltr, type Copy } from "@/lib/i18n";
+import { networkLabel, usdtExact, usePaymentsMutation, useTrxPrice, type Network, type PaymentSettings } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import { Presets } from "./shop-rules-dialog";
 
@@ -40,6 +41,16 @@ const COPY: Copy<{
   test: string;
   reached: (network: string, block: string) => string;
   noKey: string;
+  coins: string;
+  acceptTrx: string;
+  acceptTrxHint: string;
+  trxPrice: string;
+  market: string;
+  fixed: string;
+  marketNow: (price: string) => string;
+  marketNone: string;
+  fixedHint: string;
+  perTrx: string;
   timeToPay: string;
   timeToPayHint: string;
   min: string;
@@ -55,7 +66,7 @@ const COPY: Copy<{
     savedReady: (network) => `Approved orders are paid to this address on the ${network}.`,
     savedNoAddress: "Add an address to start approving orders.",
     title: "Payment settings",
-    description: "Advertisers pay approved orders in USDT (TRC-20) straight to your own TRON address. Each payment is checked on the chain through TronGrid.",
+    description: "Advertisers pay approved orders in USDT (TRC-20), or in TRX if you take it, straight to your own TRON address. Each payment is checked on the chain through TronGrid.",
     address: "Your TRON address",
     addressHint: "The wallet that receives the USDT. Copy it from the wallet itself: one wrong character and the checksum catches it.",
     network: "Network",
@@ -76,6 +87,17 @@ const COPY: Copy<{
     test: "Test TronGrid",
     reached: (network, block) => `Reached the ${network}, block ${block}`,
     noKey: " (without a key)",
+    coins: "Coins",
+    acceptTrx: "Take TRX too",
+    acceptTrxHint:
+      "TRON’s own coin, sent to the same address. Its fee is tiny, so it suits small orders. Prices stay in USDT: each order is quoted in TRX as well, at the rate when it’s approved, and keeps that rate.",
+    trxPrice: "TRX price",
+    market: "Market",
+    fixed: "Fixed",
+    marketNow: (price) => `1 TRX ≈ ${price} now. Each order locks the price of the moment it’s approved.`,
+    marketNone: "The market price can’t be fetched right now: orders are quoted in USDT only until it can, or set a fixed price.",
+    fixedHint: "What 1 TRX counts for. Orders are quoted and counted at it.",
+    perTrx: "USDT per TRX",
     timeToPay: "Time to pay",
     timeToPayHint: "From approval. Their times stay held meanwhile, never past the first one.",
     min: "min",
@@ -91,7 +113,7 @@ const COPY: Copy<{
     savedReady: (network) => `سفارش‌های تأییدشده روی ${network} به این آدرس پرداخت می‌شوند.`,
     savedNoAddress: "برای شروع تأیید سفارش‌ها یک آدرس اضافه کنید.",
     title: "تنظیمات پرداخت",
-    description: "تبلیغ‌دهنده‌ها سفارش‌های تأییدشده را به USDT (TRC-20) مستقیم به آدرس TRON خود شما پرداخت می‌کنند. هر پرداخت از طریق TronGrid روی زنجیره بررسی می‌شود.",
+    description: "تبلیغ‌دهنده‌ها سفارش‌های تأییدشده را به USDT (TRC-20)، یا اگر بپذیرید به TRX، مستقیم به آدرس TRON خود شما پرداخت می‌کنند. هر پرداخت از طریق TronGrid روی زنجیره بررسی می‌شود.",
     address: "آدرس TRON شما",
     addressHint: "کیف پولی که USDT را دریافت می‌کند. آن را از خود کیف پول کپی کنید: اگر یک نویسه اشتباه باشد، چک‌سام آن را می‌گیرد.",
     network: "شبکه",
@@ -112,6 +134,17 @@ const COPY: Copy<{
     test: "آزمایش TronGrid",
     reached: (network, block) => `به ${network} رسید، بلوک ${block}`,
     noKey: " (بدون کلید)",
+    coins: "ارزها",
+    acceptTrx: "TRX هم پذیرفته شود",
+    acceptTrxHint:
+      "ارز خود ترون، به همان آدرس. کارمزدش ناچیز است، پس برای سفارش‌های کوچک مناسب است. قیمت‌ها به USDT می‌مانند: هر سفارش با نرخ لحظهٔ تأیید به TRX هم اعلام می‌شود و همان نرخ را نگه می‌دارد.",
+    trxPrice: "قیمت TRX",
+    market: "قیمت بازار",
+    fixed: "نرخ ثابت",
+    marketNow: (price) => `قیمت بازار الان: ${ltr(`1 TRX ≈ ${price}`)}. هر سفارش قیمت لحظهٔ تأییدش را ثابت نگه می‌دارد.`,
+    marketNone: "قیمت بازار الان گرفته نمی‌شود: تا وقتی گرفته شود سفارش‌ها فقط به USDT اعلام می‌شوند، یا یک نرخ ثابت بگذارید.",
+    fixedHint: "هر TRX چند USDT حساب شود. سفارش‌ها با همین نرخ اعلام و حساب می‌شوند.",
+    perTrx: "USDT برای هر TRX",
     timeToPay: "مهلت پرداخت",
     timeToPayHint: "از زمان تأیید. زمان‌هایش در این مدت نگه داشته می‌شوند، ولی نه بعد از اولین آن‌ها.",
     min: "دقیقه",
@@ -138,7 +171,11 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
   const [clearKey, setClearKey] = React.useState(false);
   const [windowMinutes, setWindowMinutes] = React.useState("");
   const [graceHours, setGraceHours] = React.useState("");
+  const [acceptTrx, setAcceptTrx] = React.useState(true);
+  const [trxMode, setTrxMode] = React.useState<"market" | "fixed">("market");
+  const [trxRate, setTrxRate] = React.useState("");
   const [tested, setTested] = React.useState<Test | null>(null);
+  const price = useTrxPrice(open && acceptTrx);
   if (open !== loaded) {
     setLoaded(open);
     if (open) {
@@ -148,6 +185,9 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
       setClearKey(false);
       setWindowMinutes(String(settings.windowMinutes));
       setGraceHours(String(settings.graceHours));
+      setAcceptTrx(settings.acceptTrx);
+      setTrxMode(settings.trxRate ? "fixed" : "market");
+      setTrxRate(settings.trxRate ? String(settings.trxRate) : "");
       setTested(null);
     }
   }
@@ -169,6 +209,8 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
         clearKey,
         windowMinutes: Number(windowMinutes || 0),
         graceHours: Number(graceHours || 0),
+        acceptTrx,
+        trxRate: acceptTrx && trxMode === "fixed" ? Number(trxRate || 0) : null,
       },
       {
         onSuccess: (saved) => {
@@ -270,6 +312,51 @@ export function PaymentSettingsDialog({ open, onOpenChange, settings }: { open: 
               )}
               {test.error && !tested && <span className="text-[12.5px] text-rose-text">{errorMessage(test.error)}</span>}
             </div>
+          </Field>
+
+          <Field label={t.coins} error={fields.trxRate}>
+            <label className="flex cursor-pointer items-start gap-3 text-[13.5px]">
+              <Switch checked={acceptTrx} onCheckedChange={setAcceptTrx} className="mt-0.5" />
+              <span>
+                <span className="font-medium">{t.acceptTrx}</span>
+                <span className="block text-[12.5px] text-muted-foreground">{t.acceptTrxHint}</span>
+              </span>
+            </label>
+            {acceptTrx && (
+              <div className="grid gap-2 ps-[50px]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-[13px] font-medium">{t.trxPrice}</span>
+                  <Segmented<"market" | "fixed">
+                    label={t.trxPrice}
+                    size="sm"
+                    value={trxMode}
+                    onChange={setTrxMode}
+                    options={[
+                      { value: "market", label: t.market },
+                      { value: "fixed", label: t.fixed },
+                    ]}
+                  />
+                </div>
+                {trxMode === "fixed" ? (
+                  <>
+                    <Input
+                      dir="ltr"
+                      value={trxRate}
+                      onChange={(e) => setTrxRate(e.target.value.replace(/[^\d.]/g, ""))}
+                      inputMode="decimal"
+                      placeholder={price.data?.market ? String(price.data.market) : "0.30"}
+                      className="max-w-[220px]"
+                      trailing={<span className="pe-2 text-[12px] text-muted-foreground">{t.perTrx}</span>}
+                    />
+                    <p className="text-[12.5px] text-muted-foreground">{t.fixedHint}</p>
+                  </>
+                ) : (
+                  <p className="text-[12.5px] text-muted-foreground">
+                    {price.isLoading ? "…" : price.data?.market ? t.marketNow(usdtExact(price.data.market, lang)) : t.marketNone}
+                  </p>
+                )}
+              </div>
+            )}
           </Field>
 
           <div className="grid gap-5 sm:grid-cols-2">

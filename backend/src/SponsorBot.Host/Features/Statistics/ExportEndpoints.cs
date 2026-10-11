@@ -86,10 +86,11 @@ public static class ExportEndpoints
                 var payments = await db.AdPayments.AsNoTracking()
                     .Where(p => p.State != PaymentState.Unassigned && (bot == null || p.BotId == bot))
                     .OrderByDescending(p => p.SubmittedAt).ToListAsync(ct);
-                csv.Row("Transaction", "Network", "State", "Problem", "Amount (USDT)", "From", "To", "Order", "Counted by hand",
-                    "Sent", "Decided", "Tronscan");
+                csv.Row("Transaction", "Network", "State", "Problem", "Amount (USDT)", "Coin", "Coin amount", "From", "To", "Order",
+                    "Counted by hand", "Sent", "Decided", "Tronscan");
                 foreach (var p in payments)
-                    csv.Row(p.Txid, p.Network, p.State, p.Problem, p.Amount, p.FromAddress, p.ToAddress, p.OrderNumber,
+                    csv.Row(p.Txid, p.Network, p.State, p.Problem, p.Amount, p.Coin == PayCoin.Trx ? "TRX" : "USDT", p.CoinAmount,
+                        p.FromAddress, p.ToAddress, p.OrderNumber,
                         p.CreditedBy is not null, p.SubmittedAt, p.DecidedAt,
                         TronNetworks.TransactionUrl(p.Network == PaymentSettings.Nile ? TronNetwork.Nile : TronNetwork.Mainnet, p.Txid));
                 return payments.Count;

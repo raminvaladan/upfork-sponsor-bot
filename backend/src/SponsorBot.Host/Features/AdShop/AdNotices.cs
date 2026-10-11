@@ -57,7 +57,8 @@ public sealed partial class AdNotices(SponsorBotDbContext db, Outbox outbox, Bot
         var lang = await LangAsync(order, ct);
         var caption = await TextAsync(order, MessageTexts.AdsPayment, ct,
             ("amount", AdShopText.Exact(order.Due)), ("total", AdShopText.Exact(order.Total)), ("paid", AdShopText.Exact(order.Paid)),
-            ("address", address), ("network", AdShopText.Network(settings.Network, lang)),
+            ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)),
+            ("address", address), ("network", AdShopText.Network(settings.Network, lang, order.TrxRate is not null)),
             ("deadline", AdShopText.When(payBy, zone, lang)), ("left", AdShopText.Left(payBy - clock.GetUtcNow(), lang)));
         outbox.Enqueue(order.BotId, order.UserId, "sendPhoto", new JsonObject
         {

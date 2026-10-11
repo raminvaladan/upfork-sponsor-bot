@@ -548,6 +548,11 @@ namespace SponsorBot.Data.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("total");
 
+                    b.Property<decimal?>("TrxRate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("trx_rate");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -648,6 +653,17 @@ namespace SponsorBot.Data.Migrations
                     b.Property<int>("Checks")
                         .HasColumnType("integer")
                         .HasColumnName("checks");
+
+                    b.Property<string>("Coin")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("coin");
+
+                    b.Property<decimal>("CoinAmount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("coin_amount");
 
                     b.Property<Guid?>("CreditedBy")
                         .HasColumnType("uuid")

@@ -15,7 +15,7 @@ public sealed record OrderRow(Guid Id, long Number, Guid BotId, string BotUserna
     string? Username, Guid RateCardId, string CardName, AdKind Kind, decimal Price, int SlotCount, decimal Total,
     OrderStatus Status, DateTimeOffset? FirstSlotAt, DateTimeOffset? SubmittedAt, DateTimeOffset? ReviewBy,
     DateTimeOffset? DecidedAt, string? MediaKind, bool HasPreview, string? ChannelTitle, DateTimeOffset CreatedAt,
-    decimal Paid, DateTimeOffset? PayBy, decimal? RefundDue, DateTimeOffset? RefundedAt);
+    decimal Paid, DateTimeOffset? PayBy, decimal? RefundDue, DateTimeOffset? RefundedAt, decimal? TrxRate, decimal? DueTrx);
 
 /// <summary>
 /// Waiting for review and for payment, booked, and owed back; what's in review is worth, what approved orders still owe,
@@ -169,7 +169,7 @@ public static class AdOrderEndpoints
             o.SlotIds.Select(id => starts.TryGetValue(id, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>()
                 .Order().Cast<DateTimeOffset?>().FirstOrDefault(),
             o.SubmittedAt, o.ReviewBy, o.DecidedAt, o.MediaKind, o.PreviewFileId is not null, o.ChannelTitle, o.CreatedAt,
-            o.Paid, o.PayBy, o.RefundDue, o.RefundedAt)).ToList();
+            o.Paid, o.PayBy, o.RefundDue, o.RefundedAt, o.TrxRate, o.Status == OrderStatus.Payment ? o.DueTrx : null)).ToList();
     }
 
     private static async Task<OrderDetail> DetailAsync(SponsorBotDbContext db, BotProfiles profiles, PaymentStore store,

@@ -40,6 +40,10 @@ export interface OrderRow {
   payBy: string | null;
   /** USDT owed back to the advertiser (a part payment of a closed order, overpaying, a time that couldn't run). */
   refundDue: number | null;
+  /** The price of 1 TRX in USDT the order was quoted at; null: USDT only. */
+  trxRate: number | null;
+  /** While awaiting payment: what's still to pay in TRX. */
+  dueTrx: number | null;
   refundedAt: string | null;
 }
 

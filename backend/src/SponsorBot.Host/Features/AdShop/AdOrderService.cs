@@ -16,7 +16,7 @@ public sealed record SubmitResult(bool Sent, IReadOnlyList<Guid> Gone);
 /// reviewed it, or the advertiser didn't pay it, in time. Every turn is told to the advertiser by the bot.
 /// </summary>
 public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, AdNotices notices, PaymentStore payments,
-    Outbox outbox, TimeProvider clock, ILogger<AdOrderService> logger)
+    TrxRates rates, Outbox outbox, TimeProvider clock, ILogger<AdOrderService> logger)
 {
     /// <summary>An order can't be approved when its first time is closer than this: there'd be no time to pay.</summary>
     public static readonly TimeSpan MinTimeToPay = TimeSpan.FromMinutes(5);
@@ -83,6 +83,8 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
 
         order.PayBy = PaymentRules.PayBy(now, TimeSpan.FromMinutes(settings.WindowMinutes), first);
         order.PayTo = settings.Address;
+        // The TRX price is locked now: the bot quotes it, and TRX payments count at it.
+        order.TrxRate = await rates.RateAsync(settings, ct);
         await calendar.SetOrderStateAsync(order.Id, BookingState.Payment, order.PayBy, ct);
         order.Status = OrderStatus.Payment;
         order.DecidedAt = now;
@@ -241,7 +243,7 @@ public sealed class AdOrderService(SponsorBotDbContext db, AdCalendar calendar, 
                 await notices.SendAsync(order, MessageTexts.AdsPayReminder, ct,
                     ("due", AdShopText.Exact(order.Due)), ("paid", AdShopText.Exact(order.Paid)), ("total", AdShopText.Exact(order.Total)),
                     ("deadline", AdShopText.When(order.PayBy.Value, zone, lang)), ("left", AdShopText.Left(order.PayBy.Value - now, lang)),
-                    ("address", settings.Address));
+                    ("address", settings.Address), ("or_trx", AdShopText.OrTrx(order.DueTrx, lang)));
             }
         }
 

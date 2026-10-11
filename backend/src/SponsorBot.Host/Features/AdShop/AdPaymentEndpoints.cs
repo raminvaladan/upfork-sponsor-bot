@@ -9,18 +9,25 @@ namespace SponsorBot.Host.Features.AdShop;
 
 /// <summary>The payment settings as the panel sees them: never the key itself, only whether there is one and its end.</summary>
 public sealed record PaymentSettingsRow(string? Address, string Network, bool HasKey, string? KeyHint, int WindowMinutes,
-    int GraceHours, bool Ready, string UsdtContract, string? AddressUrl);
+    int GraceHours, bool Ready, string UsdtContract, string? AddressUrl, bool AcceptTrx, decimal? TrxRate);
 
 /// <param name="ApiKey">A new key; left out (or empty) keeps the one there is.</param>
+/// <param name="AcceptTrx">Take TRX too; left out keeps the current choice.</param>
+/// <param name="TrxRate">A fixed price of 1 TRX in USDT; null follows the market.</param>
 public sealed record PaymentSettingsInput(string? Address, string? Network, string? ApiKey, bool ClearKey, int? WindowMinutes,
-    int? GraceHours);
+    int? GraceHours, bool? AcceptTrx = null, decimal? TrxRate = null);
+
+/// <summary>TRX's price in USDT: the market's now (null when no source answers), and the owner's fixed one, if set.</summary>
+public sealed record TrxPriceRow(decimal? Market, decimal? Fixed);
 
 /// <summary>Tries TronGrid with these (or the saved) settings before anything depends on them.</summary>
 public sealed record PaymentTestInput(string? Network, string? ApiKey);
 
+/// <param name="Amount">What it brought, in USDT (a TRX payment at its order's rate).</param>
+/// <param name="CoinAmount">How much of <paramref name="Coin"/> it moved.</param>
 public sealed record PaymentRow(Guid Id, string Txid, string Network, PaymentState State, PaymentProblem? Problem,
     string? Note, decimal Amount, string? FromAddress, string? ToAddress, DateTimeOffset? BlockTime, DateTimeOffset SubmittedAt,
-    DateTimeOffset? DecidedAt, string Url, Guid? OrderId, long? OrderNumber, bool ByHand);
+    DateTimeOffset? DecidedAt, string Url, Guid? OrderId, long? OrderNumber, bool ByHand, PayCoin Coin, decimal CoinAmount);
 
 public sealed record RevenueDay(DateOnly Day, decimal Amount);
 
@@ -55,7 +62,8 @@ public static class AdPaymentEndpoints
                 .Check("graceHours", input.GraceHours is { } grace ? PaymentRules.CheckGrace(grace) : Words.T("How long they have for the rest.",
                     "چقدر برای باقی‌مانده وقت دارند."))
                 .Check("apiKey", input.ApiKey is { Length: > 200 } ? Words.T("That's too long for a TronGrid key.",
-                    "این برای یک کلید TronGrid خیلی بلند است.") : null);
+                    "این برای یک کلید TronGrid خیلی بلند است.") : null)
+                .Check("trxRate", PaymentRules.CheckTrxRate(input.TrxRate));
             if (errors.Any) return errors.ToResult();
 
             var current = await store.GetAsync(ct);
@@ -63,11 +71,12 @@ public static class AdPaymentEndpoints
             var settings = new PaymentSettings(address, input.Network!,
                 input.ClearKey ? null : key is { Length: > 0 } ? store.Protect(key) : current.ApiKeyProtected,
                 input.ClearKey ? null : key is { Length: > 0 } ? Hint(key) : current.ApiKeyHint,
-                input.WindowMinutes!.Value, input.GraceHours!.Value);
+                input.WindowMinutes!.Value, input.GraceHours!.Value, input.AcceptTrx ?? current.AcceptTrx, input.TrxRate);
             await store.SetAsync(settings, clock.GetUtcNow(), ct);
             Audit.Add(db, http, clock, "adshop.payments", data: new
             {
                 settings.Address, settings.Network, settings.WindowMinutes, settings.GraceHours, Key = settings.ApiKeyHint,
+                settings.AcceptTrx, settings.TrxRate,
             });
             await db.SaveChangesAsync(ct);
             return Results.Ok(Row(settings));
@@ -95,6 +104,9 @@ public static class AdPaymentEndpoints
             }
         }).RequireAuthorization(WorkspaceEndpoints.FullPolicy);
 
+        payments.MapGet("/trx-price", async (PaymentStore store, TrxRates rates, CancellationToken ct) =>
+            Results.Ok(new TrxPriceRow(await rates.MarketAsync(ct), (await store.GetAsync(ct)).TrxRate)));
+
         payments.MapGet("/revenue", RevenueAsync);
 
         payments.MapGet("/", async (string? state, SponsorBotDbContext db, CancellationToken ct) =>
@@ -115,14 +127,14 @@ public static class AdPaymentEndpoints
     public static PaymentRow ToRow(AdPayment p) => new(p.Id, p.Txid, p.Network, p.State, p.Problem, Stored.Show(p.Note), p.Amount,
         p.FromAddress, p.ToAddress, p.BlockTime, p.SubmittedAt, p.DecidedAt,
         TronNetworks.TransactionUrl(p.Network == PaymentSettings.Nile ? TronNetwork.Nile : TronNetwork.Mainnet, p.Txid),
-        p.OrderId, p.OrderNumber, p.CreditedBy is not null);
+        p.OrderId, p.OrderNumber, p.CreditedBy is not null, p.Coin, p.CoinAmount);
 
     private static PaymentSettingsRow Row(PaymentSettings s)
     {
         var network = s.Network == PaymentSettings.Nile ? TronNetwork.Nile : TronNetwork.Mainnet;
         return new PaymentSettingsRow(s.Address, s.Network, s.ApiKeyProtected is not null, s.ApiKeyHint, s.WindowMinutes,
             s.GraceHours, s.Ready, TronNetworks.UsdtContract(network),
-            s.Address is { } address ? TronNetworks.AddressUrl(network, address) : null);
+            s.Address is { } address ? TronNetworks.AddressUrl(network, address) : null, s.AcceptTrx, s.TrxRate);
     }
 
     /// <summary>The key's last four characters, behind dots.</summary>

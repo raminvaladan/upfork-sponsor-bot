@@ -2,8 +2,8 @@
 
 A Telegram "uploader" bot (ربات آپلودر) with a web admin panel. Channel posts link into the bot. The bot asks visitors
 to join the sponsor channels, checks that they did, and then delivers the content, either for good or for a limited
-time. The panel runs any number of bots and their content, sponsor campaigns, a self-service ad shop paid in USDT on
-TRON, statistics, broadcasts and a team with roles.
+time. The panel runs any number of bots and their content, sponsor campaigns, a self-service ad shop paid in USDT or
+TRX on TRON, statistics, broadcasts and a team with roles.
 
 - **Backend:** ASP.NET Core (.NET 10), EF Core, PostgreSQL
 - **Panel:** Next.js 16, React 19, Tailwind CSS 4
@@ -32,7 +32,8 @@ The whole guide, from DNS to your first gated post: [docs/install.md](docs/insta
 - **Sponsor campaigns**: a sponsor's channel in the gate until a target or a date, with caps, priorities, its own
   invite link per campaign and a private report page for the sponsor.
 - **The ad shop**: rate cards, a booking calendar, ordering in the bot with `/ads`, a review queue, payment in USDT
-  on TRON checked on the blockchain, and the paid posts, sponsorships and broadcasts run on time.
+  or TRX on TRON checked on the blockchain (TRX at the rate locked when the order is approved), and the paid posts,
+  sponsorships and broadcasts run on time.
 - **Statistics**: visitors, sources, the gate funnel, content, channels, campaigns and revenue, any date range,
   every table as CSV.
 - **People and broadcasts**: users with profiles and bans, broadcasts to segments with live progress, channel posts

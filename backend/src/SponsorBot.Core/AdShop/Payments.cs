@@ -2,14 +2,19 @@ namespace SponsorBot.Core.AdShop;
 
 /// <summary>
 /// How the shop takes payment: USDT (TRC-20) to the owner's own TRON address, on mainnet or the Nile testnet, checked
-/// through TronGrid with the owner's key (kept encrypted). An approved order has <see cref="WindowMinutes"/> to pay;
-/// once part of it is paid, the rest may follow within <see cref="GraceHours"/>.
+/// through TronGrid with the owner's key (kept encrypted), and, when <see cref="AcceptTrx"/>, TRX (TRON's own coin) to the
+/// same address: an order under a dollar isn't worth a USDT transfer's fee. Prices stay in USDT; an order approved while
+/// TRX is taken locks a rate (<see cref="AdOrder.TrxRate"/>), the market's or the owner's fixed <see cref="TrxRate"/>.
+/// An approved order has <see cref="WindowMinutes"/> to pay; once part of it is paid, the rest may follow within
+/// <see cref="GraceHours"/>.
 /// </summary>
 /// <param name="Network">"mainnet" or "nile".</param>
 /// <param name="ApiKeyProtected">The TronGrid key, encrypted with the install's key ring. Null: none (TronGrid then throttles hard).</param>
 /// <param name="ApiKeyHint">The key's last four characters, for the panel.</param>
+/// <param name="AcceptTrx">Orders can be paid in TRX too.</param>
+/// <param name="TrxRate">A fixed price of 1 TRX in USDT; null follows the market.</param>
 public sealed record PaymentSettings(string? Address, string Network, string? ApiKeyProtected, string? ApiKeyHint,
-    int WindowMinutes, int GraceHours)
+    int WindowMinutes, int GraceHours, bool AcceptTrx = true, decimal? TrxRate = null)
 {
     public const string Key = "payments";
 
@@ -21,6 +26,16 @@ public sealed record PaymentSettings(string? Address, string Network, string? Ap
 
     /// <summary>An address is set: approved orders can be paid.</summary>
     public bool Ready => !string.IsNullOrEmpty(Address);
+}
+
+/// <summary>
+/// The coins an order can be paid in: USDT (TRC-20), the prices' own, and TRX, TRON's own coin, counted at the rate the
+/// order locked when it was approved.
+/// </summary>
+public enum PayCoin
+{
+    Usdt,
+    Trx,
 }
 
 public enum PaymentState
@@ -49,10 +64,13 @@ public enum PaymentProblem
     /// <summary>It failed on the chain, so nothing moved.</summary>
     Failed,
 
-    /// <summary>It moved no USDT (TRX, another token, or one pretending to be USDT).</summary>
+    /// <summary>
+    /// It moved none of the coins the order takes: no USDT, and no TRX where TRX isn't taken (another token, or one
+    /// pretending to be USDT).
+    /// </summary>
     NoUsdt,
 
-    /// <summary>The USDT went to another address.</summary>
+    /// <summary>The coins went to another address.</summary>
     WrongAddress,
 
     /// <summary>Sent before the order was approved. The owner may still count it by hand.</summary>
@@ -95,8 +113,17 @@ public sealed class AdPayment
     /// <summary>While checking: what it waits for ("not found yet", "confirming").</summary>
     public string? Note { get; set; }
 
-    /// <summary>The USDT that reached the shop's address (also for one turned down as too early or closed).</summary>
+    /// <summary>
+    /// What reached the shop's address, in USDT (also for one turned down as too early or closed): a TRX payment at its
+    /// order's rate. The revenue figures add these up.
+    /// </summary>
     public decimal Amount { get; set; }
+
+    /// <summary>The coin it was paid in.</summary>
+    public PayCoin Coin { get; set; }
+
+    /// <summary>How much of <see cref="Coin"/> it moved: the USDT, or the TRX.</summary>
+    public decimal CoinAmount { get; set; }
 
     /// <summary>Who sent it: where a refund goes.</summary>
     public string? FromAddress { get; set; }
@@ -148,6 +175,22 @@ public static class PaymentRules
     public static string? CheckGrace(int hours) =>
         hours is < MinGraceHours or > MaxGraceHours ? Words.T($"Between {MinGraceHours} hour and 7 days.",
             $"بین {MinGraceHours} ساعت تا 7 روز.") : null;
+
+    /// <summary>A fixed TRX price, in USDT: positive, and a price TRX could have.</summary>
+    public static string? CheckTrxRate(decimal? rate) =>
+        rate is null ? null
+        : rate <= 0 || rate > 1000 ? Words.T("A price above zero, like 0.30.", "قیمتی بیشتر از صفر، مثل 0.30.")
+        : decimal.Round(rate.Value, 6) != rate.Value ? Words.T("At most six decimals.", "حداکثر شش رقم اعشار.")
+        : null;
+
+    /// <summary>
+    /// What an amount of USDT comes to in TRX at a rate (USDT per TRX): rounded up to the cent of a TRX, so paying the
+    /// figure shown always covers it.
+    /// </summary>
+    public static decimal TrxFor(decimal usdt, decimal rate) => usdt <= 0 || rate <= 0 ? 0 : Math.Ceiling(usdt / rate * 100m) / 100m;
+
+    /// <summary>What an amount of TRX is worth in USDT at a rate, to the millionth.</summary>
+    public static decimal UsdtFor(decimal trx, decimal rate) => decimal.Round(trx * rate, 6);
 
     public static string? CheckNetwork(string? network) =>
         network is PaymentSettings.Mainnet or PaymentSettings.Nile ? null : Words.T("Pick mainnet or the Nile testnet.",

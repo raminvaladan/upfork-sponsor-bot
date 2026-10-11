@@ -11,8 +11,9 @@ namespace SponsorBot.Tron;
 /// <c>/wallet/…</c>). The solidity node only knows confirmed (solidified) transactions, so finding one there is the
 /// confirmation; one only the full node knows is in a block but not confirmed yet. USDT transfers are read from the
 /// transaction's event log, which also covers transfers made through another contract (an exchange's batch payout).
-/// Only events of the network's USDT contract count. The network and the key are the shop's settings, so every call
-/// names them. The key travels in a header, never in a URL.
+/// Only events of the network's USDT contract count. A confirmed transaction that moved no USDT is read once more
+/// (<c>/walletsolidity/gettransactionbyid</c>) for a plain TRX transfer. The network and the key are the shop's settings,
+/// so every call names them. The key travels in a header, never in a URL.
 /// </summary>
 public sealed class TronGridClient(HttpClient http)
 {
@@ -27,7 +28,13 @@ public sealed class TronGridClient(HttpClient http)
     {
         var usdt = TronAddress.ToHex(TronNetworks.UsdtContract(network))!;
         var confirmed = await GetInfoAsync(network, apiKey, "walletsolidity/gettransactioninfobyid", txid, ct);
-        if (confirmed is not null) return Parse(confirmed, txid, usdt);
+        if (confirmed is not null)
+        {
+            var parsed = Parse(confirmed, txid, usdt);
+            if (parsed.State != ChainTransactionState.Confirmed || parsed.UsdtTransfers.Count > 0) return parsed;
+            using var body = await PostAsync(network, apiKey, "walletsolidity/gettransactionbyid", new { value = txid }, ct);
+            return parsed with { TrxTransfers = ParseTrx(body.RootElement) };
+        }
 
         var seen = await GetInfoAsync(network, apiKey, "wallet/gettransactioninfobyid", txid, ct);
         return seen is null
@@ -101,6 +108,33 @@ public sealed class TronGridClient(HttpClient http)
             transfers.Add(new UsdtTransfer(from, to, amount.Value));
         }
         return new ChainTransaction(txid, ChainTransactionState.Confirmed, blockTime, transfers);
+    }
+
+    /// <summary>
+    /// The TRX a transaction sent itself: a successful TransferContract's owner, receiver and amount (in sun). Other
+    /// contracts (TRC-10 tokens, smart contract calls) send none.
+    /// </summary>
+    internal static IReadOnlyList<TrxTransfer> ParseTrx(JsonElement transaction)
+    {
+        if (transaction.ValueKind != JsonValueKind.Object) return [];
+        if (transaction.TryGetProperty("ret", out var ret) && ret.ValueKind == JsonValueKind.Array && ret.GetArrayLength() > 0 &&
+            ret[0].TryGetProperty("contractRet", out var outcome) && outcome.GetString() is { } result && result != "SUCCESS")
+            return [];
+        if (!transaction.TryGetProperty("raw_data", out var raw) || !raw.TryGetProperty("contract", out var contracts) ||
+            contracts.ValueKind != JsonValueKind.Array)
+            return [];
+        var transfers = new List<TrxTransfer>();
+        foreach (var contract in contracts.EnumerateArray())
+        {
+            if (!contract.TryGetProperty("type", out var type) || type.GetString() != "TransferContract" ||
+                !contract.TryGetProperty("parameter", out var parameter) || !parameter.TryGetProperty("value", out var value))
+                continue;
+            var from = value.TryGetProperty("owner_address", out var owner) ? TronAddress.FromHex(Hex20(owner.GetString())) : null;
+            var to = value.TryGetProperty("to_address", out var receiver) ? TronAddress.FromHex(Hex20(receiver.GetString())) : null;
+            var amount = value.TryGetProperty("amount", out var sun) && sun.TryGetInt64(out var n) && n > 0 ? n : 0;
+            if (from is not null && to is not null && amount > 0) transfers.Add(new TrxTransfer(from, to, amount));
+        }
+        return transfers;
     }
 
     /// <summary>A contract address as the log writes it (20 bytes of hex, sometimes after the 41 prefix).</summary>

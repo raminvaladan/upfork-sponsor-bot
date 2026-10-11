@@ -75,6 +75,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<TimeProvider>(Clock);
             services.AddHttpClient<TelegramApi>().ConfigurePrimaryHttpMessageHandler(() => Telegram);
             services.AddHttpClient<TronGridClient>().ConfigurePrimaryHttpMessageHandler(() => Tron);
+            services.AddHttpClient<TrxPriceClient>().ConfigurePrimaryHttpMessageHandler(() => Tron);
         });
     }
 

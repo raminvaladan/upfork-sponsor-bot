@@ -51,10 +51,24 @@ public static class AdShopText
 
     private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
-    /// <summary>How the bot names the network to pay on.</summary>
-    public static string Network(string network, Lang lang = Lang.En) => network == PaymentSettings.Nile
-        ? Words.In(lang, "the TRON Nile testnet (TRC-20)", "شبکهٔ آزمایشی Nile ترون (TRC-20)")
-        : Words.In(lang, "TRON (TRC-20)", "ترون (TRC-20)");
+    /// <summary>
+    /// How the bot names the network to pay on: "TRON (TRC-20)" for USDT alone, plain "TRON" when TRX (the network's own
+    /// coin, no token) is taken too.
+    /// </summary>
+    public static string Network(string network, Lang lang = Lang.En, bool trx = false) => network == PaymentSettings.Nile
+        ? trx ? Words.In(lang, "the TRON Nile testnet", "شبکهٔ آزمایشی Nile ترون")
+            : Words.In(lang, "the TRON Nile testnet (TRC-20)", "شبکهٔ آزمایشی Nile ترون (TRC-20)")
+        : trx ? Words.In(lang, "TRON", "شبکهٔ ترون") : Words.In(lang, "TRON (TRC-20)", "ترون (TRC-20)");
+
+    /// <summary>
+    /// The TRX alternative after a USDT amount ("45 USDT or 150.51 TRX"): " or 150.51 TRX", or nothing when the order
+    /// isn't quoted in TRX.
+    /// </summary>
+    public static string OrTrx(decimal? trx, Lang lang = Lang.En) =>
+        trx is { } amount and > 0 ? Words.In(lang, $" or {Exact(amount)} TRX", $" یا {Exact(amount)} TRX") : "";
+
+    /// <summary>The coins an order takes, as a phrase: "USDT or TRX", or "USDT".</summary>
+    public static string Coins(bool trx, Lang lang = Lang.En) => trx ? Words.In(lang, "USDT or TRX", "USDT یا TRX") : "USDT";
 
     /// <summary>"Wed, Oct 14 · 10:00" ("چهارشنبه 14 اکتبر · 10:00") in the workspace's zone.</summary>
     public static string When(DateTimeOffset at, TimeZoneInfo zone, Lang lang = Lang.En)

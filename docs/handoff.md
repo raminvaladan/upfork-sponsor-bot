@@ -75,6 +75,17 @@ The backend has 353 tests, all passing. The panel passes `tsc`, ESLint and `next
   approval, used once). Part payments get time for the rest with reminders; unpaid orders expire; money owed back
   shows as "refund due" until marked refunded. Paid times run on their own: posts go up, pin, unpin and come down;
   sponsorships become campaigns; broadcasts go to every user once. The advertiser hears when it's up and how it went.
+- **TRX payments (2026-10-11, Ramin's ask: an order under a dollar isn't worth a USDT transfer's fee).** Payments →
+  Settings → Coins: "Take TRX too" (on by default) and the TRX price, the market's or a fixed one. Prices stay in USDT.
+  An order approved while TRX is taken locks a rate (`ad_orders.trx_rate`): the market's now (`TrxRates`, CoinGecko
+  → Kraken → Binance, kept 5 minutes) or the fixed one; the bot then says "15 USDT or 50 TRX" (`{or_trx}` in the
+  payment, part paid, how to pay and reminder texts; the TRX figure is rounded up to the cent). A TRX payment is a
+  plain TransferContract to the same address, read from `walletsolidity/gettransactionbyid`; it counts at the order's
+  rate (`ad_payments.amount` stays the USDT value the revenue adds up; `coin` and `coin_amount` say what moved), and
+  paying the TRX figure shown settles the order whatever the rounding. No price at approval: the order is quoted in
+  USDT only, and TRX sent anyway waits until a price comes ("TRX's price couldn't be fetched"), then locks it. USDT
+  wins if one transaction moves both. Owners' rewritten texts without `{or_trx}` just don't mention TRX; TRX still
+  counts. Migration `TrxPayments` (old payments: USDT).
 - **Statistics (phase 9).** Every update writes its events in its own transaction (starts, new people with their
   source tag, active once an hour, links opened, gates shown and passed, deliveries, gate joins, blocks); an hourly
   roll-up counts them per workspace hour, and the page reads the roll-up plus the live events after it. The

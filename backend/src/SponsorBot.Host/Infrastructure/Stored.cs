@@ -105,6 +105,8 @@ public static class Stored
     public static readonly Phrase TronUnreachable = new("TRON couldn't be reached; trying again.", "به TRON دسترسی نبود؛ دوباره تلاش می‌شود.");
     public static readonly Phrase Confirming = new("Found on TRON; waiting for it to be confirmed.", "روی TRON پیدا شد؛ در انتظار تأیید.");
     public static readonly Phrase NotOnTron = new("Not on TRON yet.", "هنوز روی TRON نیست.");
+    public static readonly Phrase TrxPriceUnknown = new("TRX's price couldn't be fetched; trying again.",
+        "قیمت TRX گرفته نشد؛ دوباره تلاش می‌شود.");
 
     // A channel's health.
     public static readonly Phrase TelegramSilent = new("Telegram didn't say", "تلگرام دلیلی نگفت");
@@ -115,7 +117,7 @@ public static class Stored
         OrderNotPaid, CardGone, ChannelGoneNamed, ChannelGone, BotNotRunning, NoChannel, NoBotRunning, PostRefused, PostLost,
         BotLeftChannel, CantPost, CantDelete, CantPin, BroadcastBotNotRunning, MediaRefused, PostChannelGone, ChannelLost,
         CantPostShort, ContentRemoved, ContentOff, GoesUnpinned, KeyRefused, TronUnreachable, Confirming, NotOnTron,
-        TelegramSilent,
+        TrxPriceUnknown, TelegramSilent,
     }.OrderBy(p => p.En.Count(c => c == '{')).ToArray();
 
     /// <summary>

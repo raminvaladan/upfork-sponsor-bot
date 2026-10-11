@@ -41,7 +41,7 @@ function useNow() {
 type StepKey = "workspace" | "bot" | "content" | "channels" | "shop";
 
 const steps: { key: StepKey; href: string; icon: typeof Home; phase: number }[] = [
-  { key: "workspace", href: "/settings", icon: Home, phase: 1 },
+  { key: "workspace", href: "/settings#workspace", icon: Home, phase: 1 },
   { key: "bot", href: "/bots?connect=1", icon: Bot, phase: 2 },
   { key: "content", href: "/content", icon: Clapperboard, phase: 3 },
   { key: "channels", href: "/channels", icon: RadioTower, phase: 4 },
@@ -64,6 +64,7 @@ const COPY: Copy<{
   step: (n: number, of: number) => React.ReactNode;
   setupProgress: string;
   doneLabel: string;
+  change: string;
   start: string;
   today: string;
   nothingScheduled: string;
@@ -145,6 +146,7 @@ const COPY: Copy<{
     ),
     setupProgress: "Setup progress",
     doneLabel: "Done",
+    change: "Change",
     start: "Start",
     today: "Today",
     nothingScheduled: "Nothing scheduled",
@@ -232,6 +234,7 @@ const COPY: Copy<{
     ),
     setupProgress: "پیشرفت راه‌اندازی",
     doneLabel: "انجام شد",
+    change: "تغییر",
     start: "شروع",
     today: "امروز",
     nothingScheduled: "برنامه‌ای نیست",
@@ -340,7 +343,17 @@ function GettingStarted({ workspace, timeZone, bots, contents, gateChannels, rat
                   {state === "done" ? doneText[step.key] : (words.text ?? "")}
                 </div>
               </div>
-              {state === "done" ? (
+              {state === "done" && step.key === "workspace" && canAct ? (
+                // The workspace's name and clock stay editable: Settings → Workspace.
+                <span className="flex items-center gap-2">
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={step.href}>{t.change}</Link>
+                  </Button>
+                  <span className="grid size-7 place-items-center rounded-full bg-green-soft text-green-text" aria-label={t.doneLabel}>
+                    <Check className="size-4" strokeWidth={2.5} />
+                  </span>
+                </span>
+              ) : state === "done" ? (
                 <span className="grid size-7 place-items-center rounded-full bg-green-soft text-green-text" aria-label={t.doneLabel}>
                   <Check className="size-4" strokeWidth={2.5} />
                 </span>

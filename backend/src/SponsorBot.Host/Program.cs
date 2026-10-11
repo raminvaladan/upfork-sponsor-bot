@@ -146,6 +146,8 @@ builder.Services.AddHttpClient<TelegramApi>(http => http.Timeout = Timeout.Infin
 // TRON: TronGrid, with the network and key from the shop's payment settings on every call. The key goes in a header,
 // but HttpClient's logging stays off here too.
 builder.Services.AddHttpClient<TronGridClient>(http => http.Timeout = Timeout.InfiniteTimeSpan).RemoveAllLoggers();
+builder.Services.AddHttpClient<TrxPriceClient>(http => http.Timeout = Timeout.InfiniteTimeSpan).RemoveAllLoggers();
+builder.Services.AddScoped<TrxRates>();
 
 builder.Services.AddSingleton<BotSecrets>();
 builder.Services.AddSingleton<BotDirectory>();

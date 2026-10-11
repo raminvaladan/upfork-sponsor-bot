@@ -272,7 +272,8 @@ public class AdOrderTests : IAsyncLifetime
         // Then the payment details: the address's QR code, with the amount and the address to copy.
         Last().Method.ShouldBe("sendPhoto");
         Last().Payload["photo"]!["uploaded"]!.GetValue<string>().ShouldBe("pay.png");
-        Text(Last()).ShouldContain("Send exactly <b>15 USDT</b> on the TRON Nile testnet (TRC-20)");
+        // TRX is taken by default, at the market's price (0.30 USDT on the fake).
+        Text(Last()).ShouldContain("Send exactly <b>15 USDT or 50 TRX</b> on the TRON Nile testnet");
         Text(Last()).ShouldContain($"<code>{ShopAddress}</code>");
         Text(Last()).ShouldContain("(15 minutes from now)");
         (await _owner.PostAsync($"/api/ad-shop/orders/{first.Id}/approve", null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);

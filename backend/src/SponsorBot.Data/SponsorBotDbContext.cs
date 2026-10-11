@@ -523,6 +523,7 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
             e.Property(x => x.Price).HasPrecision(18, 6);
             e.Property(x => x.Total).HasPrecision(18, 6);
+            e.Property(x => x.TrxRate).HasPrecision(18, 6);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.Step).HasMaxLength(48);
             e.Property(x => x.Entities).HasColumnType("jsonb");
@@ -561,6 +562,8 @@ public sealed class SponsorBotDbContext(DbContextOptions<SponsorBotDbContext> op
             e.Property(x => x.Problem).HasConversion<string>().HasMaxLength(24);
             e.Property(x => x.Note).HasMaxLength(PaymentRules.MaxNoteLength);
             e.Property(x => x.Amount).HasPrecision(18, 6);
+            e.Property(x => x.Coin).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.CoinAmount).HasPrecision(18, 6);
             e.Property(x => x.FromAddress).HasMaxLength(64);
             e.Property(x => x.ToAddress).HasMaxLength(64);
             // A transaction pays once: no two live payments share it (turned-down ones can be tried again).

@@ -2,8 +2,26 @@
 
 import { Plus } from "lucide-react";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import type { BlockRow, CardRef, SlotRow } from "@/lib/ad-shop";
-import { clockLabel, compareDays, dayKey, dayOf, formatDay, minutesOf, monthGrid, sameDay, weekdayShort, type Day } from "@/lib/calendar";
+import {
+  clockLabel,
+  compareDays,
+  dayKey,
+  dayOf,
+  formatDay,
+  minutesOf,
+  monthDay,
+  monthGrid,
+  monthOf,
+  sameDay,
+  sameMonth,
+  weekdayName,
+  weekOrder,
+  type Day,
+} from "@/lib/calendar";
+import type { MonthView } from "@/lib/calendar-system";
+import { digits } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { CapacityBar } from "./parts";
 import { blockOnDay, slotStanding, type Selection } from "./week-grid";
@@ -11,12 +29,12 @@ import { blockOnDay, slotStanding, type Selection } from "./week-grid";
 const roseHatch = "bg-[repeating-linear-gradient(-45deg,color-mix(in_srgb,var(--rose)_14%,transparent)_0_1px,transparent_1px_7px)]";
 
 /**
- * A month of the calendar, Monday first. Each day lists its slots with their places as bars, says when it is blocked,
- * and fades past the booking horizon. Dragging across days picks them; the + on a day picks just that one.
+ * A month of the calendar in the page's calendar: Gregorian from Monday in English, Persian from Saturday (right to
+ * left) in Persian. Each day lists its slots with their places as bars, says when it is blocked, and fades past the
+ * booking horizon. Dragging across days picks them; the + on a day picks just that one.
  */
 export function MonthGrid({
-  year,
-  month,
+  view,
   timeZone,
   slots,
   blocks,
@@ -29,8 +47,8 @@ export function MonthGrid({
   onSelect,
   onOpenDay,
 }: {
-  year: number;
-  month: number;
+  /** The month shown, in the page's calendar. */
+  view: MonthView;
   timeZone: string;
   slots: SlotRow[];
   blocks: BlockRow[];
@@ -45,8 +63,11 @@ export function MonthGrid({
   /** Opens a day in the week view (its "+3 more"). */
   onOpenDay: (day: Day) => void;
 }) {
-  const days = monthGrid(year, month);
+  const lang = useLang();
+  const fa = lang === "fa";
+  const days = monthGrid(view, lang);
   const today = dayOf(now, timeZone);
+  const longDay = (day: Day) => formatDay(day, { month: "long", day: "numeric" }, lang);
   const horizonDay = dayOf(horizonEnd, timeZone);
   const [drag, setDrag] = React.useState<{ a: number; b: number } | null>(null);
 
@@ -91,10 +112,10 @@ export function MonthGrid({
   return (
     <div>
       <div className="grid grid-cols-7 border-b border-border">
-        {weekdayShort.map((d, i) => (
-          <div key={d} className={cn("px-2 py-2.5 font-mono text-[10.5px] tracking-[0.12em] text-subtle uppercase sm:px-3", i > 0 && "border-s border-border")}>
-            <span className="sm:hidden">{d.slice(0, 1)}</span>
-            <span className="hidden sm:inline">{d}</span>
+        {weekOrder(lang).map((weekday, i) => (
+          <div key={weekday} className={cn("px-2 py-2.5 font-mono text-[10.5px] tracking-[0.12em] text-subtle uppercase sm:px-3", i > 0 && "border-s border-border")}>
+            <span className="sm:hidden">{weekdayName(weekday, lang, "letter")}</span>
+            <span className="hidden sm:inline">{weekdayName(weekday, lang)}</span>
           </div>
         ))}
       </div>
@@ -106,7 +127,8 @@ export function MonthGrid({
         onPointerCancel={() => setDrag(null)}
       >
         {days.map((day, index) => {
-          const inMonth = day.month === month;
+          const inMonth = sameMonth(monthOf(day, lang), view);
+          const date = monthDay(day, lang);
           const isToday = sameDay(day, today);
           const past = compareDays(day, today) < 0;
           const beyond = compareDays(day, horizonDay) > 0;
@@ -138,14 +160,15 @@ export function MonthGrid({
                     isToday && "-ms-0.5 rounded-md bg-blue px-1.5 py-1 text-white",
                   )}
                 >
-                  {day.day === 1 ? <span className="hidden sm:inline">{formatDay(day, { month: "short" })} </span> : null}
-                  {day.day}
+                  {date === 1 && !fa ? <span className="hidden sm:inline">{formatDay(day, { month: "short" }, lang)} </span> : null}
+                  {digits(lang, date)}
+                  {date === 1 && fa ? <span className="hidden sm:inline"> {formatDay(day, { month: "short" }, lang)}</span> : null}
                 </span>
                 {canManage && !past && (
                   <button
                     type="button"
                     data-add
-                    aria-label={`Add slots on ${formatDay(day, { month: "long", day: "numeric" })}`}
+                    aria-label={fa ? `افزودن جایگاه در ${longDay(day)}` : `Add slots on ${longDay(day)}`}
                     onClick={() => onSelect({ days: [day], from: 600, to: 660, source: "month" })}
                     className="focus-ring hidden size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 sm:grid"
                   >
@@ -161,7 +184,8 @@ export function MonthGrid({
                   onClick={() => onBlock(whole.block)}
                   className="focus-ring relative z-[1] truncate rounded-md px-1 text-start text-[11px] font-medium text-rose-text hover:underline"
                 >
-                  Blocked{whole.block.note ? ` · ${whole.block.note}` : ""}
+                  {fa ? "مسدود" : "Blocked"}
+                  {whole.block.note ? ` · ${whole.block.note}` : ""}
                 </button>
               ) : (
                 spans.map(({ block, span }) => (
@@ -172,7 +196,7 @@ export function MonthGrid({
                     onClick={() => onBlock(block)}
                     className="focus-ring relative z-[1] hidden h-5 items-center gap-1 truncate rounded-md border border-rose/25 bg-rose-soft px-1.5 text-start font-mono text-[10.5px] text-rose-text sm:flex"
                   >
-                    {clockLabel(span.from)}–{clockLabel(span.to)} blocked
+                    {clockLabel(span.from, lang)}–{clockLabel(span.to, lang)} {fa ? "مسدود" : "blocked"}
                   </button>
                 ))
               )}
@@ -192,7 +216,7 @@ export function MonthGrid({
                         !standing.sellable && standing.note !== "full" && "opacity-60",
                       )}
                     >
-                      <span className="font-mono text-[11px] font-medium tabular">{clockLabel(minutesOf(slot.startsAt, timeZone))}</span>
+                      <span className="font-mono text-[11px] font-medium tabular">{clockLabel(minutesOf(slot.startsAt, timeZone), lang)}</span>
                       <CapacityBar capacity={slot.capacity} bookings={slot.bookings} size="sm" className="flex-1" />
                     </button>
                   );
@@ -204,7 +228,7 @@ export function MonthGrid({
                     onClick={() => onOpenDay(day)}
                     className="focus-ring self-start rounded px-1.5 text-[11px] text-muted-foreground hover:text-foreground hover:underline"
                   >
-                    +{own.length - shown.length} more
+                    {fa ? `+${digits(lang, own.length - shown.length)} دیگر` : `+${own.length - shown.length} more`}
                   </button>
                 )}
               </div>
@@ -212,7 +236,7 @@ export function MonthGrid({
                 <button
                   type="button"
                   data-more
-                  aria-label={`${own.length} slots on ${formatDay(day, { month: "long", day: "numeric" })}`}
+                  aria-label={fa ? `${digits(lang, own.length)} جایگاه در ${longDay(day)}` : `${own.length} slots on ${longDay(day)}`}
                   onClick={() => onOpenDay(day)}
                   className="relative z-[1] mt-auto flex flex-wrap gap-[3px] sm:hidden"
                 >

@@ -13,7 +13,7 @@ import { ExportButton } from "@/components/ui/export-button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { kindLabels, usdt } from "@/lib/ad-shop";
+import { kindLabel, usdt } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { count } from "@/lib/format";
 import { orderStatusTones, owesRefund, statusLabel, useOrders, type OrderRow, type OrderTab } from "@/lib/orders";
@@ -147,7 +147,7 @@ export function OrdersView() {
                 value={
                   <>
                     {stat.value}
-                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 inline-block font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />
@@ -231,7 +231,7 @@ export function OrdersView() {
                           </span>
                           <span className="block max-w-[15ch] truncate text-[12px] text-muted-foreground sm:max-w-none">
                             <span className="font-mono sm:hidden">#{o.number} · </span>
-                            {kindLabels[o.kind]}
+                            {kindLabel(o.kind)}
                             {o.channelTitle && <> · {o.channelTitle}</>}
                             <span className="text-subtle"> · @{o.botUsername}</span>
                           </span>

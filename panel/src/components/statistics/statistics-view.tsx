@@ -15,7 +15,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TD, TH, THead, TRow } from "@/components/ui/table";
-import { kindLabels, usdt } from "@/lib/ad-shop";
+import { kindLabel, usdt } from "@/lib/ad-shop";
 import { errorMessage } from "@/lib/api";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
@@ -617,7 +617,7 @@ function CardsTable({ data }: { data: Statistics }) {
           <TRow key={c.id ?? c.name}>
             <TD className="max-w-[280px]">
               <span className={cn("block truncate font-medium", !c.kind && "font-normal text-muted-foreground")}>{c.name}</span>
-              <span className="mt-0.5 block text-[12px] text-muted-foreground">{c.kind ? kindLabels[c.kind] : "Its order was removed"}</span>
+              <span className="mt-0.5 block text-[12px] text-muted-foreground">{c.kind ? kindLabel(c.kind) : "Its order was removed"}</span>
               <Share value={c.revenue} max={max} tone="bg-violet" />
             </TD>
             <TD align="right" className="hidden tabular sm:table-cell">{count(c.sold)}</TD>

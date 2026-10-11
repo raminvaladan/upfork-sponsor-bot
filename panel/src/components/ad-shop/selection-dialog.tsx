@@ -3,6 +3,7 @@
 import { Ban, CalendarPlus, Repeat } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -11,12 +12,112 @@ import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/toggle";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { defaultCards, useAdShopMutation, type BlockRow, type CardRef, type PatternRow, type SlotRow } from "@/lib/ad-shop";
-import { addDays, at, clockLabel, compareDays, dayKey, dayLabel, dayOf, dayStart, isoWeekday, rangeLabel, weekdaysLabel } from "@/lib/calendar";
-import { plural } from "@/lib/format";
+import { addDays, at, clockLabel, clockList, compareDays, dayKey, dayLabel, dayOf, dayStart, isoWeekday, rangeLabel, weekdaysLabel } from "@/lib/calendar";
+import { count, plural } from "@/lib/format";
+import { type Copy } from "@/lib/i18n";
 import { PickChips, Stepper, TimeChips } from "./parts";
 import type { Selection } from "./week-grid";
 
 type Mode = "slots" | "block";
+
+const COPY: Copy<{
+  blockedOne: string;
+  blockedMany: (n: number) => string;
+  patternAdded: (slots: number) => string;
+  added: (n: number, skipped: number) => string;
+  daysTitle: (range: string, days: number) => string;
+  onDays: (time: string, one: boolean) => string;
+  yourTime: string;
+  whatToDo: string;
+  addSlots: string;
+  block: string;
+  at: string;
+  perSlot: string;
+  ads: (n: number) => string;
+  for: string;
+  everyWeek: string;
+  pattern: (days: string, times: string) => string;
+  justThese: string;
+  count: (slots: number, places: number) => string;
+  somePast: (slots: number, past: number) => string;
+  only: (time: string) => string;
+  wholeDay: (one: boolean) => string;
+  why: string;
+  whyHint: string;
+  whyPlaceholder: string;
+  nothing: (time: string | null, first: string, last: string | null) => string;
+  cancel: string;
+  blockIt: string;
+  addPattern: string;
+  addN: (n: number) => string;
+}> = {
+  en: {
+    blockedOne: "Time blocked",
+    blockedMany: (n) => `${n} stretches blocked`,
+    patternAdded: (slots) => `Weekly pattern added: ${plural(slots, "slot", undefined, "en")} so far`,
+    added: (n, skipped) =>
+      skipped ? `${plural(n, "slot", undefined, "en")} added; ${skipped} already had one for these cards` : `${plural(n, "slot", undefined, "en")} added`,
+    daysTitle: (range, days) => `${range} · ${days} days`,
+    onDays: (time, one) => `${time} on ${one ? "this day" : "each of these days"}, your workspace’s time.`,
+    yourTime: "Your workspace’s time.",
+    whatToDo: "What to do",
+    addSlots: "Add slots",
+    block: "Block",
+    at: "At",
+    perSlot: "Ads in each slot",
+    ads: (n) => (n === 1 ? "ad" : "ads"),
+    for: "For",
+    everyWeek: "Every week from now on",
+    pattern: (days, times) => `A weekly pattern: ${days} at ${times}.`,
+    justThese: "Off: just these days.",
+    count: (slots, places) => `${plural(slots, "slot", undefined, "en")}, ${plural(places, "place", undefined, "en")}.`,
+    somePast: (slots, past) => `${plural(slots, "slot", undefined, "en")}; ${past} of the times are already past.`,
+    only: (time) => `Only ${time}`,
+    wholeDay: (one) => (one ? "The whole day" : "The whole days"),
+    why: "Why",
+    whyHint: "Only you see this.",
+    whyPlaceholder: "Holiday, a launch of your own, a quiet week…",
+    nothing: (time, first, last) => `Nothing can be booked ${time ? `${time} ` : ""}${last ? `from ${first} to ${last}` : `on ${first}`}. Bookings already there stay.`,
+    cancel: "Cancel",
+    blockIt: "Block it",
+    addPattern: "Add the weekly pattern",
+    addN: (n) => `Add ${plural(n, "slot", undefined, "en")}`,
+  },
+  fa: {
+    blockedOne: "زمان مسدود شد",
+    blockedMany: (n) => `${count(n, "fa")} بازه مسدود شد`,
+    patternAdded: (slots) => `الگوی هفتگی اضافه شد: تا اینجا ${count(slots, "fa")} جایگاه`,
+    added: (n, skipped) =>
+      skipped
+        ? `${count(n, "fa")} جایگاه اضافه شد؛ ${count(skipped, "fa")} زمان از قبل برای این تعرفه‌ها جایگاه داشت`
+        : `${count(n, "fa")} جایگاه اضافه شد`,
+    daysTitle: (range, days) => `${range} · ${count(days, "fa")} روز`,
+    onDays: (time, one) => `ساعت ${time} ${one ? "در این روز" : "در هر کدام از این روزها"}، به وقت فضای کاری شما.`,
+    yourTime: "به وقت فضای کاری شما.",
+    whatToDo: "چه کنیم",
+    addSlots: "افزودن جایگاه",
+    block: "مسدود کردن",
+    at: "ساعت",
+    perSlot: "تبلیغ در هر جایگاه",
+    ads: () => "تبلیغ",
+    for: "برای",
+    everyWeek: "از این به بعد هر هفته",
+    pattern: (days, times) => `یک الگوی هفتگی: ${days}، ساعت ${times}.`,
+    justThese: "خاموش: فقط همین روزها.",
+    count: (slots, places) => `${count(slots, "fa")} جایگاه، ${count(places, "fa")} جا.`,
+    somePast: (slots, past) => `${count(slots, "fa")} جایگاه؛ ${count(past, "fa")} زمان گذشته است.`,
+    only: (time) => `فقط ${time}`,
+    wholeDay: (one) => (one ? "تمام روز" : "تمام روزها"),
+    why: "دلیل",
+    whyHint: "فقط شما این را می‌بینید.",
+    whyPlaceholder: "تعطیلی، معرفی محصول خودتان، یک هفتهٔ آرام…",
+    nothing: (time, first, last) => `${last ? `از ${first} تا ${last}` : `در ${first}`}${time ? `، ساعت ${time}،` : ""} چیزی رزرو نمی‌شود. رزروهای قبلی می‌مانند.`,
+    cancel: "انصراف",
+    blockIt: "مسدودش کن",
+    addPattern: "افزودن الگوی هفتگی",
+    addN: (n) => `افزودن ${count(n, "fa")} جایگاه`,
+  },
+};
 
 /** Times to start with: every hour across a dragged range, or the one time clicked. */
 function startingTimes(selection: Selection) {
@@ -49,6 +150,8 @@ export function SelectionDialog({
   filterCard: string | null;
   now: Date;
 }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const [loaded, setLoaded] = React.useState<Selection | null>(null);
   const [mode, setMode] = React.useState<Mode>("slots");
   const [times, setTimes] = React.useState<number[]>([]);
@@ -95,22 +198,20 @@ export function SelectionDialog({
       const future = ranges.filter((r) => r.endsAt.getTime() > now);
       for (const r of future)
         await api<BlockRow>("/ad-shop/blocks", { method: "POST", body: { startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), note: note.trim() || null } });
-      return future.length === 1 ? "Time blocked" : `${future.length} stretches blocked`;
+      return future.length === 1 ? t.blockedOne : t.blockedMany(future.length);
     }
     if (weekly) {
       const row = await api<PatternRow>("/ad-shop/patterns", {
         method: "POST",
         body: { weekdays, times, capacity, cards: cardIds, startsOn: dayKey(firstFuture), endsOn: null },
       });
-      return `Weekly pattern added: ${plural(row.slotsAhead, "slot")} so far`;
+      return t.patternAdded(row.slotsAhead);
     }
     const result = await api<{ added: SlotRow[]; skipped: number }>("/ad-shop/slots", {
       method: "POST",
       body: { starts: starts.map((d) => d.toISOString()), capacity, cards: cardIds },
     });
-    return result.skipped
-      ? `${plural(result.added.length, "slot")} added; ${result.skipped} already had one for these cards`
-      : `${plural(result.added.length, "slot")} added`;
+    return t.added(result.added.length, result.skipped);
   });
 
   const submit = (event: React.FormEvent) => {
@@ -127,9 +228,8 @@ export function SelectionDialog({
   };
 
   if (!selection || !first) return null;
-  const title =
-    days.length === 1 ? dayLabel(first) : `${rangeLabel(first, last)} · ${days.length} days`;
-  const timeText = selection.source === "week" ? `${clockLabel(selection.from)}–${clockLabel(Math.min(selection.to, 1440))}` : null;
+  const title = days.length === 1 ? dayLabel(first, lang) : t.daysTitle(rangeLabel(first, last, lang), days.length);
+  const timeText = selection.source === "week" ? `${clockLabel(selection.from, lang)}–${clockLabel(Math.min(selection.to, 1440), lang)}` : null;
   const fields = error?.fields ?? {};
   const nothing = mode === "slots" && !weekly && starts.length === 0;
 
@@ -137,48 +237,42 @@ export function SelectionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={title}
-        description={timeText ? `${timeText} on ${days.length === 1 ? "this day" : "each of these days"}, your workspace’s time.` : "Your workspace’s time."}
+        description={timeText ? t.onDays(timeText, days.length === 1) : t.yourTime}
       >
         <form id="selection-form" noValidate onSubmit={submit} className="-mx-6 grid grid-cols-[minmax(0,1fr)] max-h-[62vh] gap-5 overflow-y-auto px-6 pb-1">
           <Segmented<Mode>
-            label="What to do"
+            label={t.whatToDo}
             value={mode}
             onChange={setMode}
             options={[
-              { value: "slots", label: "Add slots", icon: <CalendarPlus /> },
-              { value: "block", label: "Block", icon: <Ban /> },
+              { value: "slots", label: t.addSlots, icon: <CalendarPlus /> },
+              { value: "block", label: t.block, icon: <Ban /> },
             ]}
           />
 
           {mode === "slots" ? (
             <>
-              <Field label="At" error={fields.starts ?? fields.times}>
+              <Field label={t.at} error={fields.starts ?? fields.times}>
                 <TimeChips value={times} onChange={setTimes} />
               </Field>
-              <Field label="Ads in each slot" error={fields.capacity}>
-                <Stepper value={capacity} onChange={setCapacity} min={1} max={20} label="Ads in each slot" suffix={(n) => (n === 1 ? "ad" : "ads")} />
+              <Field label={t.perSlot} error={fields.capacity}>
+                <Stepper value={capacity} onChange={setCapacity} min={1} max={20} label={t.perSlot} suffix={t.ads} />
               </Field>
-              <Field label="For" error={fields.cards}>
+              <Field label={t.for} error={fields.cards}>
                 <PickChips value={cardIds} onChange={setCardIds} options={cards.map((c) => ({ value: c.id, label: c.name, muted: !c.active }))} />
               </Field>
               <label className="flex items-start gap-3 rounded-xl border border-border px-3.5 py-3 text-[13.5px]">
                 <Switch checked={weekly} onCheckedChange={setWeekly} className="mt-0.5" />
                 <span>
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <Repeat className="size-3.5" /> Every week from now on
+                    <Repeat className="size-3.5" /> {t.everyWeek}
                   </span>
-                  <span className="block text-[12.5px] text-muted-foreground">
-                    {weekly
-                      ? `A weekly pattern: ${weekdaysLabel(weekdays)} at ${[...times].sort((a, b) => a - b).map(clockLabel).join(", ")}.`
-                      : "Off: just these days."}
-                  </span>
+                  <span className="block text-[12.5px] text-muted-foreground">{weekly ? t.pattern(weekdaysLabel(weekdays, lang), clockList(times, lang)) : t.justThese}</span>
                 </span>
               </label>
               {!weekly && (
                 <p className="text-[12.5px] text-muted-foreground">
-                  {starts.length === all
-                    ? `${plural(starts.length, "slot")}, ${plural(starts.length * capacity, "place")}.`
-                    : `${plural(starts.length, "slot")}; ${all - starts.length} of the times are already past.`}
+                  {starts.length === all ? t.count(starts.length, starts.length * capacity) : t.somePast(starts.length, all - starts.length)}
                 </p>
               )}
             </>
@@ -186,21 +280,20 @@ export function SelectionDialog({
             <>
               {selection.source === "week" && (
                 <Segmented<"time" | "day">
-                  label="Block"
+                  label={t.block}
                   value={scope}
                   onChange={setScope}
                   options={[
-                    { value: "time", label: `Only ${timeText}` },
-                    { value: "day", label: days.length === 1 ? "The whole day" : "The whole days" },
+                    { value: "time", label: t.only(timeText ?? "") },
+                    { value: "day", label: t.wholeDay(days.length === 1) },
                   ]}
                 />
               )}
-              <Field label="Why" hint="Only you see this." error={fields.note}>
-                <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Holiday, a launch of your own, a quiet week…" />
+              <Field label={t.why} hint={t.whyHint} error={fields.note}>
+                <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={t.whyPlaceholder} />
               </Field>
               <p className="rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-rose-text">
-                Nothing can be booked {scope === "time" && timeText ? `${timeText} ` : ""}
-                {days.length === 1 ? `on ${dayLabel(first)}` : `from ${dayLabel(first)} to ${dayLabel(last)}`}. Bookings already there stay.
+                {t.nothing(scope === "time" ? timeText : null, dayLabel(first, lang), days.length === 1 ? null : dayLabel(last, lang))}
               </p>
             </>
           )}
@@ -208,10 +301,10 @@ export function SelectionDialog({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost">Cancel</Button>
+            <Button variant="ghost">{t.cancel}</Button>
           </DialogClose>
           <Button type="submit" form="selection-form" variant={mode === "block" ? "danger" : "primary"} loading={run.isPending} disabled={nothing || (mode === "slots" && (times.length === 0 || cardIds.length === 0))}>
-            {mode === "block" ? "Block it" : weekly ? "Add the weekly pattern" : `Add ${plural(starts.length, "slot")}`}
+            {mode === "block" ? t.blockIt : weekly ? t.addPattern : t.addN(starts.length)}
           </Button>
         </DialogFooter>
       </DialogContent>

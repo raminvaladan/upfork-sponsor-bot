@@ -2,10 +2,13 @@
 
 import { Check, DoorOpen, Megaphone, Minus, Plus, Send, X } from "lucide-react";
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import { IconTile } from "@/components/ui/marks";
 import { Select } from "@/components/ui/select";
-import { stateFills, stateLabels, stateOrder, type AdKind, type BookingRow, type BookingState } from "@/lib/ad-shop";
-import { clockLabel, parseClock, timeOptions, weekdayLetters, weekdayShort } from "@/lib/calendar";
+import { stateFills, stateLabel, stateOrder, type AdKind, type BookingRow, type BookingState } from "@/lib/ad-shop";
+import { clockLabel, parseClock, timeOptions, weekdayName, weekdayPresets, weekOrder } from "@/lib/calendar";
+import { count } from "@/lib/format";
+import { digits } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const kindIcons: Record<AdKind, React.ComponentType<{ className?: string }>> = {
@@ -44,10 +47,12 @@ export function CapacityBar({
   className?: string;
   size?: "sm" | "md";
 }) {
+  const lang = useLang();
   const sorted = [...bookings].sort((a, b) => stateOrder.indexOf(b.state) - stateOrder.indexOf(a.state));
   const shown = Math.min(capacity, 10);
+  const label = lang === "fa" ? digits(lang, `${bookings.length} از ${capacity} رزرو شده`) : `${bookings.length} of ${capacity} booked`;
   return (
-    <span className={cn("flex items-center gap-[3px]", className)} aria-label={`${bookings.length} of ${capacity} booked`}>
+    <span className={cn("flex items-center gap-[3px]", className)} aria-label={label}>
       {Array.from({ length: shown }, (_, i) => {
         const booking = sorted[i];
         return (
@@ -61,23 +66,24 @@ export function CapacityBar({
           />
         );
       })}
-      {capacity > shown && <span className="font-mono text-[9.5px] text-subtle">+{capacity - shown}</span>}
+      {capacity > shown && <span className="font-mono text-[9.5px] text-subtle">+{digits(lang, capacity - shown)}</span>}
     </span>
   );
 }
 
 /** The booking states and their colours. */
 export function StateLegend({ className, counts }: { className?: string; counts?: Partial<Record<BookingState, number>> }) {
+  const lang = useLang();
   return (
     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-muted-foreground", className)}>
       <span className="inline-flex items-center gap-1.5">
-        <span className="h-[5px] w-3 rounded-full bg-border-strong/70" /> Free
+        <span className="h-[5px] w-3 rounded-full bg-border-strong/70" /> {lang === "fa" ? "آزاد" : "Free"}
       </span>
       {stateOrder.map((state) => (
         <span key={state} className="inline-flex items-center gap-1.5">
           <span className={cn("h-[5px] w-3 rounded-full", stateFills[state])} />
-          {stateLabels[state]}
-          {counts?.[state] ? <span className="font-mono text-[11px] text-foreground">{counts[state]}</span> : null}
+          {stateLabel(state, lang)}
+          {counts?.[state] ? <span className="font-mono text-[11px] text-foreground">{count(counts[state], lang)}</span> : null}
         </span>
       ))}
     </div>
@@ -127,16 +133,17 @@ export function PickChips<T extends string>({
 
 /** Times of day as removable chips, plus a themed picker to add one. */
 export function TimeChips({ value, onChange, max = 24, step = 15 }: { value: number[]; onChange: (value: number[]) => void; max?: number; step?: number }) {
+  const lang = useLang();
   const sorted = [...new Set(value)].sort((a, b) => a - b);
-  const options = React.useMemo(() => timeOptions(step), [step]);
+  const options = React.useMemo(() => timeOptions(step, lang), [step, lang]);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {sorted.map((t) => (
         <span key={t} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card pe-1 ps-2.5 font-mono text-[12.5px]">
-          {clockLabel(t)}
+          {clockLabel(t, lang)}
           <button
             type="button"
-            aria-label={`Remove ${clockLabel(t)}`}
+            aria-label={lang === "fa" ? `حذف ${clockLabel(t, lang)}` : `Remove ${clockLabel(t, lang)}`}
             onClick={() => onChange(sorted.filter((x) => x !== t))}
             className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
@@ -149,7 +156,7 @@ export function TimeChips({ value, onChange, max = 24, step = 15 }: { value: num
         <div key={sorted.join()} className="w-[112px]">
           <Select
             value={undefined}
-            placeholder="+ Time"
+            placeholder={lang === "fa" ? "+ ساعت" : "+ Time"}
             options={options.filter((o) => !sorted.includes(parseClock(o.value) ?? -1))}
             onValueChange={(v) => {
               const minutes = parseClock(v);
@@ -163,33 +170,32 @@ export function TimeChips({ value, onChange, max = 24, step = 15 }: { value: num
   );
 }
 
-/** Seven day toggles, Monday first, with quick picks for every day, weekdays and weekends. */
+/**
+ * Seven day toggles in the week's order (Monday first in English, Saturday first in Persian), with quick picks for
+ * every day, the working week and the weekend.
+ */
 export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (value: number[]) => void }) {
+  const lang = useLang();
   const set = new Set(value);
-  const presets = [
-    { label: "Every day", days: [1, 2, 3, 4, 5, 6, 7] },
-    { label: "Weekdays", days: [1, 2, 3, 4, 5] },
-    { label: "Weekends", days: [6, 7] },
-  ];
+  const presets = weekdayPresets(lang);
   return (
     <div className="grid gap-2">
       <div className="flex gap-1.5">
-        {weekdayLetters.map((letter, i) => {
-          const day = i + 1;
+        {weekOrder(lang).map((day) => {
           const on = set.has(day);
           return (
             <button
               key={day}
               type="button"
               aria-pressed={on}
-              aria-label={weekdayShort[i]}
+              aria-label={weekdayName(day, lang)}
               onClick={() => onChange(on ? value.filter((d) => d !== day) : [...value, day].sort())}
               className={cn(
                 "focus-ring grid size-9 place-items-center rounded-lg border text-[13px] font-medium transition-colors",
                 on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground",
               )}
             >
-              {letter}
+              {weekdayName(day, lang, "letter")}
             </button>
           );
         })}
@@ -226,17 +232,18 @@ export function Stepper({
   label: string;
   suffix?: (value: number) => string;
 }) {
+  const lang = useLang();
   const button = "focus-ring grid size-9 place-items-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
   return (
     <div className="inline-flex items-center gap-3">
       <div role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-lg border border-border-strong bg-card shadow-[0_1px_1px_rgb(0_0_0/0.03)]">
-        <button type="button" aria-label="Fewer" disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))} className={button}>
+        <button type="button" aria-label={lang === "fa" ? "کمتر" : "Fewer"} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))} className={button}>
           <Minus className="size-3.5" />
         </button>
         <span className="w-9 text-center font-display tabular text-[19px] leading-none" aria-live="polite">
-          {value}
+          {digits(lang, value)}
         </span>
-        <button type="button" aria-label="More" disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} className={button}>
+        <button type="button" aria-label={lang === "fa" ? "بیشتر" : "More"} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} className={button}>
           <Plus className="size-3.5" />
         </button>
       </div>

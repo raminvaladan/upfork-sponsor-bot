@@ -311,7 +311,7 @@ export function CampaignsView() {
                 value={
                   <>
                     {stat.value}
-                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 inline-block font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />

@@ -16,7 +16,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Corners } from "@/components/ui/marks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { kindLabels, stateLabels, stateTones, usdt } from "@/lib/ad-shop";
+import { kindLabel, stateLabel, stateTones, usdt } from "@/lib/ad-shop";
 import { clockLabel, dayKey, dayLabel, dayOf, formatDay, minutesOf } from "@/lib/calendar";
 import {
   orderStatusLabels,
@@ -603,7 +603,7 @@ export function OrderView({ id }: { id: string }) {
         <div className="relative">
           <Corners />
           <div className="grid grid-cols-1 gap-px border border-border bg-border lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-            <Cell title="The ad" aside={<Badge tone="outline">{kindLabels[order.kind]}</Badge>}>
+            <Cell title="The ad" aside={<Badge tone="outline">{kindLabel(order.kind)}</Badge>}>
               <div className="rounded-2xl bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:14px_14px] p-4 sm:p-6">
                 <div className="mb-3 flex items-center gap-2.5">
                   {detail.postChannelTitle ? (
@@ -675,7 +675,7 @@ export function OrderView({ id }: { id: string }) {
                           <span className="block text-[14px] font-medium">{dayLabel(day)}</span>
                           <span className="font-mono text-[12.5px] text-muted-foreground">{clockLabel(minutesOf(s.startsAt, timeZone))}</span>
                         </span>
-                        {s.state ? <Badge tone={stateTones[s.state]}>{stateLabels[s.state]}</Badge> : <Badge tone="neutral">Freed</Badge>}
+                        {s.state ? <Badge tone={stateTones[s.state]}>{stateLabel(s.state)}</Badge> : <Badge tone="neutral">Freed</Badge>}
                       </li>
                     );
                   })}

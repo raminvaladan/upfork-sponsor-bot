@@ -12,8 +12,8 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 1     | Foundation: the language choice, right to left, Persian font and calendar, the shell, sign-in pages, Overview | Done 2026-10-11 |
 | 2     | Bots and content: bot list and page, connecting, bot texts, the content library        | Done 2026-10-11 |
 | 3     | Channels, the gate and sponsor campaigns, and the public sponsor report               | Done 2026-10-11 |
-| 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Next          |
-| 5     | Ad shop 2 and 3: orders, an order's page, payments                                     |                 |
+| 4     | Ad shop 1: rate cards and the calendar, its month and week grids in the Persian calendar | Done 2026-10-11 |
+| 5     | Ad shop 2 and 3: orders, an order's page, payments                                     | Next            |
 | 6     | Statistics (its range picker in the Persian calendar), users, broadcasts, channel posts |                |
 | 7     | Team, the audit log, the rest of Settings, the UI kit                                  |                 |
 | 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) |  |
@@ -41,8 +41,8 @@ Each phase: translate its pages, check them in both languages at desktop and pho
   `CALENDAR.fa = "gregory"` in lib/i18n.ts would switch Persian to Gregorian dates in Persian digits everywhere.
 - **Month grids**: `lib/calendar-system.ts` gives the date pickers their calendar: Gregorian, Monday first in English;
   Persian months, Saturday first in Persian, from the browser's own `persian` calendar (checked for every month of
-  1390–1420, leap years included). Days still go in and out as Gregorian dates. Phases 4 and 6 move the ad shop's
-  calendar and the statistics range picker onto it.
+  1390–1420, leap years included). Days still go in and out as Gregorian dates. The ad shop's calendar uses it since
+  phase 4; phase 6 moves the statistics range picker onto it.
 - **Right to left**: every physical side class became a logical one (`ms-/me-`, `ps-/pe-`, `inset-s-/inset-e-`,
   `text-start/end`, `border-s/e`, `rounded-s/e…`; 262 in 57 files, the same in English). Centring
   (`left-1/2 -translate-x-1/2`) stays physical. Arrows and chevrons (`lucide-arrow-*`, `chevron-*`, `log-out`…) turn
@@ -93,11 +93,18 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 | Target / pace                | هدف / برنامه (جلوتر، عقب‌تر، طبق برنامه) | Stayed a day / week | یک روز / یک هفته ماندند |
 | Sponsor report               | گزارش اسپانسر             | Priority: low, normal, high | اولویت: کم، معمولی، زیاد |
 | Scheduled / finished         | زمان‌بندی‌شده / تمام‌شده     | Toman (IRT)                | تومان                   |
+| Weekly pattern               | الگوی هفتگی               | Place (in a slot)          | جا (جای آزاد)            |
+| Block / blocked              | مسدود کردن / مسدود         | Reserve by hand            | رزرو دستی               |
+| Booking rules / window       | قوانین رزرو / بازهٔ رزرو    | Coming up                  | پیش رو                  |
+| Gate sponsorship             | اسپانسری قفل عضویت        | Required / optional        | الزامی / اختیاری         |
 
 - **Numbers** in Persian copy are in Persian digits (`count`, `digits`): ۱۲ ربات، ۷۰ USDT. Codes, versions,
   addresses, hashes, ports and @usernames keep Western digits.
 - **Tone**: plain and direct, the polite "شما" without stiffness, like the English.
 - **Not translated**: what people type (bot names, workspace names, bot texts, content titles), Telegram's own words.
+- **What people type keeps its own direction**: an English card name or description on a Persian page goes in a
+  `<bdi>` where it wraps (so its full stop stays at its end), and gets `dir="auto"` where a line is cut short with an
+  ellipsis (so the cut falls at its end, not its start).
 
 ## Phase 1: done (2026-10-11)
 
@@ -149,6 +156,31 @@ The same English word gets the same Persian one everywhere. Add to this list whe
 - **Fixed on the way** (in English too): on a bot's Channels page the channel list ran ~140 px under the "What visitors
   see" preview at 1440 px, because its column's inner grid had an `auto` track; it now has `grid-cols-[minmax(0,1fr)]`.
 
+## Phase 4: done (2026-10-11)
+
+- The Rate cards page (stats, the booking rules line, the price cards, arranging them, the empty shop), the rate card
+  dialog, the booking rules dialog, the Calendar page (stats, toolbar, legend, weekly patterns, coming up, blocked), its
+  month and week grids, and the weekly pattern, slot, picked-days and block dialogs, in both languages; their titles.
+- **The calendar in Persian**: Persian months (مهر ۱۴۰۵), weeks from Saturday, right to left. The month grid shows
+  "۱ مهر" on a month's first day; the week grid puts the hours on the right and Saturday next to them, and reads
+  clicks and drags from its right edge (`point()` in week-grid.tsx), so a drag picks the days under the pointer;
+  slots side by side use `insetInlineStart`. Weekdays stay ISO numbers (1 Monday … 7 Sunday) in data and on the
+  server; only their order on screen changes (`weekOrder`).
+- **The day pickers' quick picks** in Persian are named by their days: هر روز، شنبه تا چهارشنبه، پنجشنبه و جمعه
+  (`weekdayPresets`), and `weekdaysLabel` writes other sets as "شنبه، دوشنبه و چهارشنبه" or "شنبه تا سه‌شنبه". English
+  keeps Every day, Weekdays (Mon–Fri), Weekends (Sat–Sun).
+- `lib/calendar.ts` takes a language: `weekdayName`, `weekOrder`, `weekdayPresets`, `startOfWeek`, `addMonths`,
+  `monthOf`, `monthTitle`, `monthGrid(view, lang)`, `monthDay`, `dayLabel`, `rangeLabel` ("۱۹ تا ۲۵ مهر"),
+  `weekdaysLabel`, `clockLabel` (۱۰:۰۰), `clockList`, `timeOptions` (values stay "10:00" for `parseClock`).
+  `calendar-system.ts` gained `dateOf`. `lib/ad-shop.ts`: `kindLabel`, `kindLine`, `needLabel`, `stateLabel`, `hours`,
+  `cardTerms` and `cardAsks` by language; the old `kindLabels`/`kindLines`/`needLabels`/`stateLabels` records are gone
+  (the order pages and Statistics call the functions).
+- **The bot's own listing stays the bot's**: the rate card dialog's `/ads` preview (terms, price, the Book button) is
+  in English, as AdShopText.cs writes it; the panel's own price cards show the terms in the page's language.
+- **Fixed on the way** (every page with stat units): a Latin unit after a number ("۱۵ USDT") ran into it on Persian
+  pages, its margin on the far side; the unit is now an `inline-block` (Overview, Campaigns, Rate cards, Calendar,
+  Orders).
+
 ## Questions for Ramin
 
 1. **Dates**: Persian is in the Solar Hijri calendar (مهر ۱۴۰۵) today. Gregorian in Persian digits instead is one line
@@ -157,3 +189,5 @@ The same English word gets the same Persian one everywhere. Add to this list whe
    bot. Phase 8 could add Persian defaults (picked per bot when it's connected). Wanted?
 3. **The default language** for someone who hasn't chosen: their browser's (as built), or always English, or always
    Persian?
+4. **The working week** in the calendar's quick picks for Persian: "شنبه تا چهارشنبه" and "پنجشنبه و جمعه" (as built), or
+   Saturday to Thursday with Friday alone?

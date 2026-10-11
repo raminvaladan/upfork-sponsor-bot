@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { RateCardsView } from "@/components/ad-shop/rate-cards-view";
+import { pageTitle } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Rate cards" };
+export const generateMetadata = () => pageTitle("Rate cards", "تعرفه‌ها");
 
 export default function Page() {
   return <RateCardsView />;

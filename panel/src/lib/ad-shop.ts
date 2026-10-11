@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { LOCALE, pageLang, type Lang } from "./i18n";
+import { LOCALE, digits, inLang, ltr, pageLang, type Copy, type Lang } from "./i18n";
 
 export type AdKind = "channelPost" | "gateSponsorship" | "broadcast";
 export type Need = "none" | "optional" | "required";
@@ -238,37 +238,51 @@ export function useAdShopMutation<V, T = unknown>(fn: (vars: V) => Promise<T>) {
   });
 }
 
-export const kindLabels: Record<AdKind, string> = {
-  channelPost: "Channel post",
-  gateSponsorship: "Gate sponsorship",
-  broadcast: "Broadcast",
+const KIND_LABELS: Copy<Record<AdKind, string>> = {
+  en: { channelPost: "Channel post", gateSponsorship: "Gate sponsorship", broadcast: "Broadcast" },
+  fa: { channelPost: "پست کانال", gateSponsorship: "اسپانسری قفل عضویت", broadcast: "ارسال همگانی" },
 };
 
-export const kindLines: Record<AdKind, string> = {
-  channelPost: "A post in one of your channels, at a booked time.",
-  gateSponsorship: "Their channel in your gate, for days or for joins.",
-  broadcast: "A message to everyone who started your bot.",
+/** What a rate card sells, in a word or two: "Channel post" (پست کانال). */
+export function kindLabel(kind: AdKind, lang: Lang = pageLang()) {
+  return KIND_LABELS[lang][kind];
+}
+
+const KIND_LINES: Copy<Record<AdKind, string>> = {
+  en: {
+    channelPost: "A post in one of your channels, at a booked time.",
+    gateSponsorship: "Their channel in your gate, for days or for joins.",
+    broadcast: "A message to everyone who started your bot.",
+  },
+  fa: {
+    channelPost: "یک پست در یکی از کانال‌های شما، در زمانی که رزرو می‌شود.",
+    gateSponsorship: "کانال آن‌ها در قفل عضویت شما، برای چند روز یا تا تعدادی عضو.",
+    broadcast: "یک پیام به همهٔ کسانی که ربات شما را استارت کرده‌اند.",
+  },
 };
 
-export const needLabels: Record<Need, string> = { required: "Required", optional: "Optional", none: "Not asked" };
+/** What a kind of rate card sells, in one line. */
+export function kindLine(kind: AdKind, lang: Lang = pageLang()) {
+  return KIND_LINES[lang][kind];
+}
 
-export const stateLabels: Record<BookingState, string> = {
-  review: "In review",
-  payment: "Awaiting payment",
-  paid: "Paid",
-  reserved: "Reserved by you",
+const NEED_LABELS: Copy<Record<Need, string>> = {
+  en: { required: "Required", optional: "Optional", none: "Not asked" },
+  fa: { required: "الزامی", optional: "اختیاری", none: "پرسیده نمی‌شود" },
 };
 
-const STATE_LABELS_FA: Record<BookingState, string> = {
-  review: "در حال بررسی",
-  payment: "در انتظار پرداخت",
-  paid: "پرداخت‌شده",
-  reserved: "رزروشده توسط شما",
+export function needLabel(need: Need, lang: Lang = pageLang()) {
+  return NEED_LABELS[lang][need];
+}
+
+const STATE_LABELS: Copy<Record<BookingState, string>> = {
+  en: { review: "In review", payment: "Awaiting payment", paid: "Paid", reserved: "Reserved by you" },
+  fa: { review: "در حال بررسی", payment: "در انتظار پرداخت", paid: "پرداخت‌شده", reserved: "رزروشده توسط شما" },
 };
 
 /** A booking's state in the page's language. */
 export function stateLabel(state: BookingState, lang: Lang = pageLang()) {
-  return lang === "fa" ? STATE_LABELS_FA[state] : stateLabels[state];
+  return STATE_LABELS[lang][state];
 }
 
 export const stateTones: Record<BookingState, "amber" | "blue" | "green" | "violet"> = {
@@ -288,41 +302,71 @@ export const stateFills: Record<BookingState, string> = {
 
 export const stateOrder: BookingState[] = ["review", "payment", "paid", "reserved"];
 
-/** "6 h", "24 h", "2 days". */
-export function hours(h: number) {
+/** "6 h", "24 h", "2 days" (۶ ساعت، ۲ روز). */
+export function hours(h: number, lang: Lang = pageLang()) {
+  if (lang === "fa") return digits(lang, h >= 48 && h % 24 === 0 ? `${h / 24} روز` : `${h} ساعت`);
   if (h >= 48 && h % 24 === 0) return `${h / 24} days`;
   return `${h} h`;
 }
 
-/** What a card sells, as short phrases: where, how long, pinned or not. */
-export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">) {
+/**
+ * What a card sells, as short phrases: where, how long, pinned or not. The panel shows them in the page's language;
+ * the rate card dialog's preview of the bot's shop passes "en", as the bot lists them in English (AdShopText.cs).
+ */
+export function cardTerms(card: Pick<RateCard, "kind" | "chatTitle" | "chatUsername" | "staysHours" | "pinHours" | "days" | "joins">, lang: Lang = pageLang()) {
+  const fa = lang === "fa";
   switch (card.kind) {
     case "channelPost":
-      return [
-        card.chatUsername ? `Posted in @${card.chatUsername}` : card.chatTitle ? `Posted in ${card.chatTitle}` : "Posted in your channel",
-        card.staysHours ? `Up for ${hours(card.staysHours)}, then deleted` : "Stays up for good",
-        card.pinHours ? `Pinned for ${hours(card.pinHours)}` : "Not pinned",
-      ];
+      return fa
+        ? [
+            card.chatUsername ? `در ${ltr(`@${card.chatUsername}`)} منتشر می‌شود` : card.chatTitle ? `در ${card.chatTitle} منتشر می‌شود` : "در کانال شما منتشر می‌شود",
+            card.staysHours ? `${hours(card.staysHours, lang)} می‌ماند، بعد پاک می‌شود` : "برای همیشه می‌ماند",
+            card.pinHours ? `${hours(card.pinHours, lang)} سنجاق می‌شود` : "سنجاق نمی‌شود",
+          ]
+        : [
+            card.chatUsername ? `Posted in @${card.chatUsername}` : card.chatTitle ? `Posted in ${card.chatTitle}` : "Posted in your channel",
+            card.staysHours ? `Up for ${hours(card.staysHours, lang)}, then deleted` : "Stays up for good",
+            card.pinHours ? `Pinned for ${hours(card.pinHours, lang)}` : "Not pinned",
+          ];
     case "gateSponsorship":
-      return [
-        "Their channel in your gate",
-        card.days ? `For ${card.days === 1 ? "a day" : `${card.days} days`}` : card.joins ? `Until ${card.joins.toLocaleString("en-US")} people join` : "For a set time",
-        "Every join counted, with a report page",
-      ];
+      return fa
+        ? [
+            "کانال آن‌ها در قفل عضویت شما",
+            card.days
+              ? card.days === 1
+                ? "برای یک روز"
+                : `برای ${digits(lang, card.days)} روز`
+              : card.joins
+                ? `تا ${card.joins.toLocaleString(LOCALE[lang])} نفر عضو شوند`
+                : "برای مدتی مشخص",
+            "هر عضویت شمرده می‌شود، با یک صفحهٔ گزارش",
+          ]
+        : [
+            "Their channel in your gate",
+            card.days ? `For ${card.days === 1 ? "a day" : `${card.days} days`}` : card.joins ? `Until ${card.joins.toLocaleString("en-US")} people join` : "For a set time",
+            "Every join counted, with a report page",
+          ];
     case "broadcast":
-      return ["Sent to everyone who started the bot", "At the booked time", "Gate replies always go first"];
+      return fa
+        ? ["برای همهٔ کسانی که ربات را استارت کرده‌اند", "در زمانی که رزرو شده", "پاسخ‌های قفل عضویت همیشه جلوترند"]
+        : ["Sent to everyone who started the bot", "At the booked time", "Gate replies always go first"];
   }
 }
 
 /** What the advertiser hands over, as short phrases. */
-export function cardAsks(card: Pick<RateCard, "kind" | "textNeed" | "textLimit" | "mediaNeed" | "allowPhoto" | "allowVideo" | "linkNeed" | "questions">) {
+export function cardAsks(
+  card: Pick<RateCard, "kind" | "textNeed" | "textLimit" | "mediaNeed" | "allowPhoto" | "allowVideo" | "linkNeed" | "questions">,
+  lang: Lang = pageLang(),
+) {
+  const t = inLang(lang);
   if (card.kind === "gateSponsorship")
-    return [{ label: "Their channel, with your bot as admin", need: "required" as Need }, ...questionAsks(card.questions)];
-  const media = card.allowPhoto && card.allowVideo ? "A photo or video" : card.allowVideo ? "A video" : "A photo";
+    return [{ label: t("Their channel, with your bot as admin", "کانال آن‌ها، با ربات شما به‌عنوان ادمین"), need: "required" as Need }, ...questionAsks(card.questions)];
+  const media = card.allowPhoto && card.allowVideo ? t("A photo or video", "عکس یا ویدیو") : card.allowVideo ? t("A video", "ویدیو") : t("A photo", "عکس");
+  const limit = card.textLimit.toLocaleString(LOCALE[lang]);
   return [
-    ...(card.textNeed !== "none" ? [{ label: `Text, up to ${card.textLimit.toLocaleString("en-US")} characters`, need: card.textNeed }] : []),
+    ...(card.textNeed !== "none" ? [{ label: t(`Text, up to ${limit} characters`, `متن، تا ${limit} کاراکتر`), need: card.textNeed }] : []),
     ...(card.mediaNeed !== "none" ? [{ label: media, need: card.mediaNeed }] : []),
-    ...(card.linkNeed !== "none" ? [{ label: "A link, as a button", need: card.linkNeed }] : []),
+    ...(card.linkNeed !== "none" ? [{ label: t("A link, as a button", "یک لینک، به‌شکل دکمه"), need: card.linkNeed }] : []),
     ...questionAsks(card.questions),
   ];
 }

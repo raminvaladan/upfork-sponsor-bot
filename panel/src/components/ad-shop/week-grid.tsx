@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useLang } from "@/components/i18n/lang-provider";
 import type { BlockRow, CardRef, SlotRow } from "@/lib/ad-shop";
-import { addDays, clockLabel, compareDays, dayKey, dayOf, dayStart, minutesOf, sameDay, weekdayShort, type Day } from "@/lib/calendar";
+import { addDays, clockLabel, compareDays, dayKey, dayOf, dayStart, isoWeekday, minutesOf, monthDay, sameDay, weekdayName, type Day } from "@/lib/calendar";
+import { digits, pageLang, type Copy, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { CapacityBar } from "./parts";
 
@@ -66,8 +68,20 @@ function layout(items: { slot: SlotRow; top: number }[]): Placed[] {
   return result;
 }
 
+export type Standing = "removed" | "past" | "blocked" | "full" | "too soon" | "not open yet";
+
+const STANDING_NOTES: Copy<Record<Standing, string>> = {
+  en: { removed: "removed", past: "past", blocked: "blocked", full: "full", "too soon": "too soon", "not open yet": "not open yet" },
+  fa: { removed: "حذف‌شده", past: "گذشته", blocked: "مسدود", full: "پر", "too soon": "خیلی نزدیک", "not open yet": "هنوز باز نیست" },
+};
+
+/** A slot's small print in the page's language. */
+export function standingNote(note: Standing, lang: Lang = pageLang()) {
+  return STANDING_NOTES[lang][note];
+}
+
 /** How a slot stands right now, for its accent and its small print. */
-export function slotStanding(slot: SlotRow, now: Date, leadEnd: Date, horizonEnd: Date) {
+export function slotStanding(slot: SlotRow, now: Date, leadEnd: Date, horizonEnd: Date): { accent: string; note: Standing | null; sellable: boolean } {
   const at = new Date(slot.startsAt).getTime();
   if (slot.removed) return { accent: "", note: "removed", sellable: false };
   if (at <= now.getTime()) return { accent: "before:bg-border-strong", note: "past", sellable: false };
@@ -78,16 +92,17 @@ export function slotStanding(slot: SlotRow, now: Date, leadEnd: Date, horizonEnd
   return { accent: "before:bg-blue", note: null, sellable: true };
 }
 
-export function cardLabel(slot: SlotRow, cards: Map<string, CardRef>) {
+export function cardLabel(slot: SlotRow, cards: Map<string, CardRef>, lang: Lang = pageLang()) {
   const first = slot.cards.map((id) => cards.get(id)?.name).find(Boolean);
-  if (!first) return "No rate card";
-  return slot.cards.length > 1 ? `${first} +${slot.cards.length - 1}` : first;
+  if (!first) return lang === "fa" ? "بدون تعرفه" : "No rate card";
+  return slot.cards.length > 1 ? `${first} +${digits(lang, slot.cards.length - 1)}` : first;
 }
 
 /**
  * A week of the calendar on an hour grid, in the workspace's time. Slots sit at their time with their places drawn as
  * bars; blocks and the stretch beyond the booking horizon are hatched; the past is shaded and "now" is a blue line.
- * Dragging across the grid picks days and a time range; a click picks half an hour.
+ * Dragging across the grid picks days and a time range; a click picks half an hour. In Persian the days run right to
+ * left from Saturday, with the hours on the right, as a Persian week reads.
  */
 export function WeekGrid({
   start,
@@ -116,6 +131,8 @@ export function WeekGrid({
   onBlock: (block: BlockRow) => void;
   onSelect: (selection: Selection) => void;
 }) {
+  const lang = useLang();
+  const rtl = lang === "fa";
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const today = dayOf(now, timeZone);
   const nowMinutes = minutesOf(now, timeZone);
@@ -143,10 +160,12 @@ export function WeekGrid({
   const point = (event: React.PointerEvent) => {
     const rect = grid.current!.getBoundingClientRect();
     const column = (rect.width - GUTTER) / 7;
+    // Measured from where the week starts: the left edge, or the right one in Persian.
+    const x = rtl ? rect.right - event.clientX : event.clientX - rect.left;
     return {
-      d: clamp(Math.floor((event.clientX - rect.left - GUTTER) / column), 0, 6),
+      d: clamp(Math.floor((x - GUTTER) / column), 0, 6),
       raw: clamp(((event.clientY - rect.top) / HOUR) * 60, 0, 1439),
-      inGutter: event.clientX - rect.left < GUTTER,
+      inGutter: x < GUTTER,
     };
   };
 
@@ -199,7 +218,7 @@ export function WeekGrid({
         {/* Day headings */}
         <div className="grid border-b border-border" style={{ gridTemplateColumns: `${GUTTER}px repeat(7, minmax(0, 1fr))` }}>
           <div className="flex items-end justify-center pb-2 font-mono text-[10px] text-subtle">{timeZone === "UTC" ? "UTC" : ""}</div>
-          {days.map((day, i) => {
+          {days.map((day) => {
             const isToday = sameDay(day, today);
             const past = compareDays(day, today) < 0;
             const own = byDay.get(dayKey(day)) ?? [];
@@ -209,12 +228,8 @@ export function WeekGrid({
             return (
               <div key={dayKey(day)} className={cn("border-s border-border px-3 pt-3 pb-2.5", past && "opacity-55")}>
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn("font-mono text-[10.5px] tracking-[0.12em] uppercase", isToday ? "text-blue-text" : "text-subtle")}>{weekdayShort[i]}</span>
-                  {capacity > 0 && (
-                    <span className="font-mono text-[10.5px] text-subtle tabular">
-                      {taken}/{capacity}
-                    </span>
-                  )}
+                  <span className={cn("font-mono text-[10.5px] tracking-[0.12em] uppercase", isToday ? "text-blue-text" : "text-subtle")}>{weekdayName(isoWeekday(day), lang)}</span>
+                  {capacity > 0 && <span className="font-mono text-[10.5px] text-subtle tabular">{digits(lang, `${taken}/${capacity}`)}</span>}
                 </div>
                 <div className="mt-1 flex items-center gap-2">
                   <span
@@ -223,7 +238,7 @@ export function WeekGrid({
                       isToday && "-ms-1 rounded-md bg-foreground px-1.5 py-0.5 text-background",
                     )}
                   >
-                    {day.day}
+                    {digits(lang, monthDay(day, lang))}
                   </span>
                 </div>
               </div>
@@ -247,7 +262,7 @@ export function WeekGrid({
               {Array.from({ length: 24 }, (_, h) =>
                 h === 0 ? null : (
                   <span key={h} className="absolute inset-e-2.5 -translate-y-1/2 font-mono text-[10.5px] text-subtle tabular" style={{ top: h * HOUR }}>
-                    {clockLabel(h * 60)}
+                    {clockLabel(h * 60, lang)}
                   </span>
                 ),
               )}
@@ -256,7 +271,7 @@ export function WeekGrid({
                   className="absolute inset-e-1.5 z-20 -translate-y-1/2 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular"
                   style={{ top: (nowMinutes / 60) * HOUR }}
                 >
-                  {clockLabel(nowMinutes)}
+                  {clockLabel(nowMinutes, lang)}
                 </span>
               )}
             </div>
@@ -285,7 +300,7 @@ export function WeekGrid({
                   {(beyond || sameDay(day, horizonDay)) && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-hatch" style={{ top: beyond ? 0 : (horizonMinutes / 60) * HOUR }}>
                       {(sameDay(day, horizonDay) || (beyond && i === 0)) && (
-                        <span className="absolute top-1.5 inset-s-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[10.5px] text-muted-foreground">Not open yet</span>
+                        <span className="absolute top-1.5 inset-s-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[10.5px] text-muted-foreground">{rtl ? "هنوز باز نیست" : "Not open yet"}</span>
                       )}
                     </div>
                   )}
@@ -301,7 +316,8 @@ export function WeekGrid({
                     >
                       <span className="absolute inset-y-0 inset-s-0 w-[3px] bg-rose/70" />
                       <span className="block truncate px-2.5 pt-1 text-[11px] font-medium text-rose-text">
-                        Blocked{block.note ? ` · ${block.note}` : ""}
+                        {rtl ? "مسدود" : "Blocked"}
+                        {block.note ? ` · ${block.note}` : ""}
                       </span>
                     </button>
                   ))}
@@ -325,18 +341,20 @@ export function WeekGrid({
                         style={{
                           top: top + 1,
                           height: SLOT_H - 3,
-                          left: `calc(${(lane / lanes) * 100}% + 3px)`,
+                          insetInlineStart: `calc(${(lane / lanes) * 100}% + 3px)`,
                           width: `calc(${100 / lanes}% - 6px)`,
                         }}
                       >
                         <span className="flex items-center justify-between gap-1">
-                          <span className={cn("font-mono text-[11.5px] font-medium tabular", slot.removed && "line-through")}>{clockLabel(minutes)}</span>
+                          <span className={cn("font-mono text-[11.5px] font-medium tabular", slot.removed && "line-through")}>{clockLabel(minutes, lang)}</span>
                           <span className="truncate font-mono text-[10px] text-subtle tabular">
-                            {standing.note && standing.note !== "full" ? standing.note : `${slot.taken}/${slot.capacity}`}
+                            {standing.note && standing.note !== "full" ? standingNote(standing.note, lang) : digits(lang, `${slot.taken}/${slot.capacity}`)}
                           </span>
                         </span>
                         {!slot.removed && <CapacityBar capacity={slot.capacity} bookings={slot.bookings} size="sm" className="mt-1.5" />}
-                        <span className="mt-1 block truncate text-[10.5px] leading-tight text-muted-foreground">{cardLabel(slot, cards)}</span>
+                        <span dir="auto" className="mt-1 block truncate text-[10.5px] leading-tight text-muted-foreground">
+                          {cardLabel(slot, cards, lang)}
+                        </span>
                       </button>
                     );
                   })}
@@ -354,7 +372,7 @@ export function WeekGrid({
                     >
                       {i === selection.d1 && (
                         <span className="absolute top-1 inset-s-1.5 rounded bg-blue px-1 font-mono text-[10px] font-medium text-white tabular">
-                          {clockLabel(selection.from)}–{clockLabel(Math.min(selection.to, 1440))}
+                          {clockLabel(selection.from, lang)}–{clockLabel(Math.min(selection.to, 1440), lang)}
                         </span>
                       )}
                     </div>

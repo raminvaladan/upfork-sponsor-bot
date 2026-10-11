@@ -7,9 +7,10 @@ details and what each delivered, is in [plan.md](plan.md).
 
 The panel is becoming bilingual, English and Persian (right to left), in 9 phases of its own:
 [languages.md](languages.md) has the plan, how it works, the Persian words to keep using, and Ramin's open questions.
-**Phases 1 to 3 are done** (1: the language choice, the Persian font and calendar, the shell, the sign-in pages, the
+**Phases 1 to 4 are done** (1: the language choice, the Persian font and calendar, the shell, the sign-in pages, the
 Overview, Settings → Appearance; 2: bots, the connect dialog, the Messages editor, content; 3: channels, the gate,
-campaigns, the sponsor report); phase 4 (ad shop 1: rate cards and the calendar in the Persian calendar) is next. Pages not yet translated show English inside a
+campaigns, the sponsor report; 4: rate cards and the calendar, in Persian months from Saturday); phase 5 (orders, an
+order's page, payments) is next. Pages not yet translated show English inside a
 right-to-left frame on a Persian page, as expected.
 
 ## State on 2026-10-10 (the plan is done, and the release installed on a real server)

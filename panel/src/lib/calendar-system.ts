@@ -23,6 +23,8 @@ export interface MonthView {
 export interface CalendarSystem {
   /** The month, in this calendar, that a Gregorian day falls in. */
   monthOf(day: GDay): MonthView;
+  /** A Gregorian day's date in this calendar. */
+  dateOf(day: GDay): GDay;
   /** Every day of a month in order, as Gregorian days. */
   days(view: MonthView): GDay[];
   shift(view: MonthView, step: number): MonthView;
@@ -58,6 +60,7 @@ function gregorian(lang: Lang): CalendarSystem {
   const fa = lang === "fa";
   return {
     monthOf: (day) => ({ year: day.year, month: day.month }),
+    dateOf: (day) => day,
     days: (view) => {
       const length = new Date(Date.UTC(view.year, view.month, 0)).getUTCDate();
       return Array.from({ length }, (_, i) => ({ year: view.year, month: view.month, day: i + 1 }));
@@ -103,6 +106,7 @@ const persian: CalendarSystem = {
     const p = toPersian(utc(day));
     return { year: p.year, month: p.month };
   },
+  dateOf: (day) => toPersian(utc(day)),
   days: (view) => {
     const start = persianMonthStart(view);
     const days: GDay[] = [];

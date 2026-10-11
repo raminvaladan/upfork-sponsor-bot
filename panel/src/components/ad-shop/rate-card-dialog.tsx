@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { ChatPreview } from "@/components/bots/chat-preview";
 import { ChannelAvatar } from "@/components/channels/channel-avatar";
+import { useLang } from "@/components/i18n/lang-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -20,9 +21,9 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import {
   cardAsks,
   cardTerms,
-  kindLabels,
-  kindLines,
-  needLabels,
+  kindLabel,
+  kindLine,
+  needLabel,
   useAdShopMutation,
   usdt,
   type AdKind,
@@ -33,6 +34,7 @@ import {
   type RateCardInput,
 } from "@/lib/ad-shop";
 import type { BotSummary } from "@/lib/bots";
+import { digits, ltr, type Copy } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { kindIcons, kindTones, PickChips } from "./parts";
 
@@ -45,6 +47,264 @@ const tileTones = {
   violet: "text-violet-text bg-violet-soft",
   green: "text-green-text bg-green-soft",
 } as const;
+
+const COPY: Copy<{
+  saved: string;
+  added: (name: string, active: boolean) => string;
+  nextTimes: string;
+  title: string;
+  newTitle: string;
+  newDescription: string;
+  whatItSells: string;
+  locked: string;
+  theCard: string;
+  name: string;
+  namePlaceholder: Record<AdKind, string>;
+  price: string;
+  description: string;
+  descriptionHint: string;
+  descriptionPlaceholder: string;
+  soldIn: string;
+  soldInHint: Record<AdKind, string>;
+  thePost: string;
+  thePostHint: string;
+  noChannels: string;
+  addOne: string;
+  makeAdmin: string;
+  channel: string;
+  pickChannel: string;
+  searchChannels: string;
+  cantPost: string;
+  howLong: string;
+  forGood: string;
+  other: string;
+  hours: (h: string) => string;
+  h: string;
+  pin: string;
+  pinHint: string;
+  pinFor: string;
+  ofItsHours: (h: number) => string;
+  thenUnpinned: string;
+  cantPin: (bot: string, channel: string) => React.ReactNode;
+  sponsorship: string;
+  sponsorshipHint: string;
+  runsFor: string;
+  days: string;
+  joins: string;
+  unit: Record<"days" | "joins", string>;
+  broadcast: string;
+  broadcastText: string;
+  whatTheySend: string;
+  whatTheySendHint: string;
+  text: string;
+  upTo: string;
+  characters: string;
+  withPicture: string;
+  photoOrVideo: string;
+  photos: string;
+  videos: string;
+  link: string;
+  questions: string;
+  questionsHint: string;
+  addQuestion: string;
+  noneYet: string;
+  yourQuestion: string;
+  required: string;
+  longAnswer: string;
+  removeQuestion: string;
+  inShop: string;
+  listed: string;
+  listedHint: string;
+  inBotShop: string;
+  connectBot: string;
+  askedFor: string;
+  nothingYet: string;
+  needs: Record<"required" | "optional", string>;
+  deleted: (name: string) => string;
+  delete: string;
+  cancel: string;
+  save: string;
+  addCard: string;
+}> = {
+  en: {
+    saved: "Rate card saved",
+    added: (name, active) => `${name} is ${active ? "in the shop" : "saved, switched off"}`,
+    nextTimes: "Next, give it times in the calendar.",
+    title: "Rate card",
+    newTitle: "New rate card",
+    newDescription: "Something advertisers can buy in your bot, at a price in USDT.",
+    whatItSells: "What it sells",
+    locked: "Make a new card to sell something else",
+    theCard: "The card",
+    name: "Name",
+    namePlaceholder: { channelPost: "Post in @yourchannel, 24 h", gateSponsorship: "Gate sponsor, one week", broadcast: "Message to every user" },
+    price: "Price",
+    description: "Description",
+    descriptionHint: "One or two lines advertisers read before they book.",
+    descriptionPlaceholder: "Who sees it, and why it works.",
+    soldIn: "Sold in",
+    soldInHint: {
+      channelPost: "The ad shop of these bots lists it.",
+      gateSponsorship: "It runs in the gates of these bots.",
+      broadcast: "It goes to the people who started these bots.",
+    },
+    thePost: "The post",
+    thePostHint: "Posted by your bot at the time the advertiser books.",
+    noChannels: "No channels of your own yet.",
+    addOne: "Add one on the Channels page",
+    makeAdmin: "and make your bot an admin there with “Post messages”.",
+    channel: "Channel",
+    pickChannel: "Pick one of your channels",
+    searchChannels: "Search your channels…",
+    cantPost: "can’t post",
+    howLong: "How long it stays",
+    forGood: "For good",
+    other: "Other",
+    hours: (h) => `${h} h`,
+    h: "h",
+    pin: "Pin it",
+    pinHint: "Your bot needs “Edit messages of others” (or pin rights) in the channel.",
+    pinFor: "for",
+    ofItsHours: (h) => `of its ${h} hours`,
+    thenUnpinned: "then unpinned",
+    cantPin: (bot, channel) => (
+      <>
+        @{bot} can’t pin in {channel} yet. Give it “Edit messages of others” there, or don’t pin.
+      </>
+    ),
+    sponsorship: "The sponsorship",
+    sponsorshipHint: "Their channel joins your gate as a campaign: its own invite link, every join counted, a report page for them.",
+    runsFor: "Runs for",
+    days: "Days",
+    joins: "Joins",
+    unit: { days: "days", joins: "joins" },
+    broadcast: "The broadcast",
+    broadcastText:
+      "Sent at the booked time to everyone who started the bots above and hasn’t blocked them, a few a second, always behind gate replies so visitors never wait.",
+    whatTheySend: "What they send",
+    whatTheySendHint: "The bot asks for these, one step at a time, and checks each.",
+    text: "Text",
+    upTo: "up to",
+    characters: "characters",
+    withPicture: "(1,024 at most with a picture)",
+    photoOrVideo: "Photo or video",
+    photos: "Photos",
+    videos: "Videos",
+    link: "A link (shown as a button)",
+    questions: "Your questions",
+    questionsHint: "Anything else you need to know before you approve: their channel, a date that matters, a contact.",
+    addQuestion: "Add a question",
+    noneYet: "None yet.",
+    yourQuestion: "Your question",
+    required: "Required",
+    longAnswer: "Long answer",
+    removeQuestion: "Remove the question",
+    inShop: "In the shop",
+    listed: "Listed in the shop",
+    listedHint: "Off keeps the card, its slots and its bookings, but nobody can order it.",
+    inBotShop: "In your bot’s shop",
+    connectBot: "Connect a bot to see the preview.",
+    askedFor: "They’ll be asked for",
+    nothingYet: "Nothing yet.",
+    needs: { required: "required", optional: "optional" },
+    deleted: (name) => `${name} deleted`,
+    delete: "Delete",
+    cancel: "Cancel",
+    save: "Save",
+    addCard: "Add the card",
+  },
+  fa: {
+    saved: "تعرفه ذخیره شد",
+    added: (name, active) => (active ? `${name} در فروشگاه است` : `${name} ذخیره شد، خاموش`),
+    nextTimes: "قدم بعد: در تقویم برایش زمان بگذارید.",
+    title: "تعرفه",
+    newTitle: "تعرفهٔ جدید",
+    newDescription: "چیزی که تبلیغ‌دهنده‌ها در ربات شما می‌خرند، با قیمتی به USDT.",
+    whatItSells: "چه می‌فروشد",
+    locked: "برای فروش چیز دیگری یک تعرفهٔ تازه بسازید",
+    theCard: "تعرفه",
+    name: "نام",
+    namePlaceholder: {
+      channelPost: `پست در ${ltr("@yourchannel")}، ۲۴ ساعت`,
+      gateSponsorship: "اسپانسر قفل عضویت، یک هفته",
+      broadcast: "پیام به همهٔ کاربران",
+    },
+    price: "قیمت",
+    description: "توضیح",
+    descriptionHint: "یکی دو خطی که تبلیغ‌دهنده‌ها پیش از رزرو می‌خوانند.",
+    descriptionPlaceholder: "چه کسانی آن را می‌بینند، و چرا جواب می‌دهد.",
+    soldIn: "فروش در",
+    soldInHint: {
+      channelPost: "فروشگاه تبلیغات این ربات‌ها آن را فهرست می‌کند.",
+      gateSponsorship: "در قفل عضویت این ربات‌ها اجرا می‌شود.",
+      broadcast: "برای کسانی فرستاده می‌شود که این ربات‌ها را استارت کرده‌اند.",
+    },
+    thePost: "پست",
+    thePostHint: "ربات شما آن را در زمانی که تبلیغ‌دهنده رزرو می‌کند منتشر می‌کند.",
+    noChannels: "هنوز کانالی از خودتان ندارید.",
+    addOne: "در صفحهٔ کانال‌ها یکی اضافه کنید",
+    makeAdmin: "و ربات‌تان را آنجا با دسترسی «Post messages» ادمین کنید.",
+    channel: "کانال",
+    pickChannel: "یکی از کانال‌هایتان را انتخاب کنید",
+    searchChannels: "جستجو در کانال‌های شما…",
+    cantPost: "نمی‌تواند پست بگذارد",
+    howLong: "چقدر می‌ماند",
+    forGood: "برای همیشه",
+    other: "دیگر",
+    hours: (h) => `${digits("fa", h)} ساعت`,
+    h: "ساعت",
+    pin: "سنجاقش کن",
+    pinHint: "ربات شما در کانال به «Edit messages of others» (یا دسترسی سنجاق) نیاز دارد.",
+    pinFor: "به مدت",
+    ofItsHours: (h) => `از ${digits("fa", h)} ساعت ماندنش`,
+    thenUnpinned: "بعد از سنجاق برداشته می‌شود",
+    cantPin: (bot, channel) => (
+      <>
+        {ltr(`@${bot}`)} هنوز نمی‌تواند در {channel} سنجاق کند. آنجا به آن «Edit messages of others» بدهید، یا سنجاق نکنید.
+      </>
+    ),
+    sponsorship: "اسپانسری",
+    sponsorshipHint: "کانال آن‌ها به‌عنوان یک کمپین به قفل عضویت شما می‌پیوندد: با لینک دعوت خودش، شمارش هر عضویت، و یک صفحهٔ گزارش برای آن‌ها.",
+    runsFor: "مدت اجرا",
+    days: "روز",
+    joins: "عضویت",
+    unit: { days: "روز", joins: "عضویت" },
+    broadcast: "ارسال همگانی",
+    broadcastText:
+      "در زمان رزروشده برای همهٔ کسانی فرستاده می‌شود که ربات‌های بالا را استارت کرده‌اند و مسدودشان نکرده‌اند، چند پیام در ثانیه، همیشه پشت پاسخ‌های قفل عضویت تا بازدیدکننده‌ها هیچ‌وقت منتظر نمانند.",
+    whatTheySend: "آنچه می‌فرستند",
+    whatTheySendHint: "ربات این‌ها را قدم به قدم می‌پرسد و هر کدام را بررسی می‌کند.",
+    text: "متن",
+    upTo: "تا",
+    characters: "کاراکتر",
+    withPicture: "(با تصویر حداکثر ۱٬۰۲۴)",
+    photoOrVideo: "عکس یا ویدیو",
+    photos: "عکس",
+    videos: "ویدیو",
+    link: "یک لینک (به‌شکل دکمه)",
+    questions: "سؤال‌های شما",
+    questionsHint: "هر چیز دیگری که پیش از تأیید باید بدانید: کانالشان، تاریخی که مهم است، راه تماس.",
+    addQuestion: "افزودن سؤال",
+    noneYet: "هنوز هیچ.",
+    yourQuestion: "سؤال شما",
+    required: "الزامی",
+    longAnswer: "پاسخ بلند",
+    removeQuestion: "حذف سؤال",
+    inShop: "در فروشگاه",
+    listed: "در فروشگاه فهرست شود",
+    listedHint: "خاموش، تعرفه و جایگاه‌ها و رزروهایش را نگه می‌دارد، اما کسی نمی‌تواند سفارشش بدهد.",
+    inBotShop: "در فروشگاه ربات شما",
+    connectBot: "برای دیدن پیش‌نمایش یک ربات وصل کنید.",
+    askedFor: "از آن‌ها خواسته می‌شود",
+    nothingYet: "هنوز هیچ.",
+    needs: { required: "الزامی", optional: "اختیاری" },
+    deleted: (name) => `${name} حذف شد`,
+    delete: "حذف",
+    cancel: "انصراف",
+    save: "ذخیره",
+    addCard: "افزودن تعرفه",
+  },
+};
 
 function Section({ title, hint, children, aside }: { title: string; hint?: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -62,6 +322,7 @@ function Section({ title, hint, children, aside }: { title: string; hint?: strin
 }
 
 function NeedRow({ label, value, onChange, children, error }: { label: string; value: Need; onChange: (v: Need) => void; children?: React.ReactNode; error?: string }) {
+  const lang = useLang();
   return (
     <div className="grid gap-2 rounded-xl border border-border px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -71,7 +332,7 @@ function NeedRow({ label, value, onChange, children, error }: { label: string; v
           size="sm"
           value={value}
           onChange={onChange}
-          options={(["required", "optional", "none"] as const).map((n) => ({ value: n, label: needLabels[n] }))}
+          options={(["required", "optional", "none"] as const).map((n) => ({ value: n, label: needLabel(n, lang) }))}
         />
       </div>
       {value !== "none" && children}
@@ -89,7 +350,8 @@ const numberOrNull = (text: string) => (text.trim() === "" ? null : Number(text)
 
 /**
  * New or changed rate card: what it sells, its price, which bots sell it, what the advertiser hands over, and the
- * owner's own questions. The right side shows the card as the bot's ad shop will list it.
+ * owner's own questions. The right side shows the card as the bot's ad shop will list it (in the bot's words, which
+ * are English: AdShopText.cs).
  */
 export function RateCardDialog({
   open,
@@ -106,6 +368,8 @@ export function RateCardDialog({
   bots: BotSummary[];
   channels: PostChannel[];
 }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const [loaded, setLoaded] = React.useState<string | null>(null);
   const [kind, setKind] = React.useState<AdKind>("channelPost");
   const [name, setName] = React.useState("");
@@ -191,8 +455,8 @@ export function RateCardDialog({
     event.preventDefault();
     save.mutate(input, {
       onSuccess: (card) => {
-        toast.success(editing ? "Rate card saved" : `${card.name} is ${card.active ? "in the shop" : "saved, switched off"}`, {
-          description: editing || card.slotsAhead > 0 ? undefined : "Next, give it times in the calendar.",
+        toast.success(editing ? t.saved : t.added(card.name, card.active), {
+          description: editing || card.slotsAhead > 0 ? undefined : t.nextTimes,
         });
         onOpenChange(false);
       },
@@ -201,7 +465,7 @@ export function RateCardDialog({
 
   const selected = channels.find((c) => c.channelId === channelId);
   const previewBot = bots.find((b) => botIds.includes(b.id)) ?? bots[0];
-  const terms = cardTerms({
+  const termsInput = {
     kind,
     chatTitle: selected?.title ?? null,
     chatUsername: selected?.username ?? null,
@@ -209,13 +473,14 @@ export function RateCardDialog({
     pinHours: input.pinHours,
     days: input.days,
     joins: input.joins,
-  });
-  const asks = cardAsks({ ...input, questions: input.questions.filter((q) => q.label.trim()) });
-  const priceText = input.price ? usdt(input.price) : "— USDT";
+  };
+  const asks = cardAsks({ ...input, questions: input.questions.filter((q) => q.label.trim()) }, lang);
+  // The bot's own listing, in its words (English).
+  const priceText = input.price ? usdt(input.price, "en") : "— USDT";
   const listing = [
-    `<b>${esc(name.trim() || kindLabels[kind])}</b>`,
+    `<b>${esc(name.trim() || kindLabel(kind, "en"))}</b>`,
     `<b>${esc(priceText)}</b>`,
-    ...terms.map((t) => `• ${esc(t)}`),
+    ...cardTerms(termsInput, "en").map((term) => `• ${esc(term)}`),
     ...(description.trim() ? ["", esc(description.trim())] : []),
   ].join("\n");
 
@@ -223,19 +488,19 @@ export function RateCardDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-w-[1080px]"
-        title={editing ? "Rate card" : "New rate card"}
-        description={editing ? `${kindLabels[editing.kind]} · ${usdt(editing.price)}` : "Something advertisers can buy in your bot, at a price in USDT."}
+        title={editing ? t.title : t.newTitle}
+        description={editing ? `${kindLabel(editing.kind, lang)} · ${usdt(editing.price, lang)}` : t.newDescription}
       >
         <div className="-mx-6 grid max-h-[70vh] grid-cols-[minmax(0,1fr)] overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-visible">
           <form id="rate-card" noValidate onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] content-start gap-5 px-6 pb-2 lg:max-h-[70vh] lg:overflow-y-auto">
-            <Section title="What it sells">
+            <Section title={t.whatItSells}>
               <div className="grid gap-2 sm:grid-cols-3">
                 {kinds.map((k) => {
                   const Icon = kindIcons[k];
                   const on = kind === k;
                   const locked = !!editing && editing.kind !== k;
                   return (
-                    <Tooltip key={k} content={locked ? "Make a new card to sell something else" : kindLines[k]}>
+                    <Tooltip key={k} content={locked ? t.locked : kindLine(k, lang)}>
                       <button
                         type="button"
                         aria-pressed={on}
@@ -250,7 +515,7 @@ export function RateCardDialog({
                         <span className={cn("grid size-8 place-items-center rounded-lg [&_svg]:size-4", tileTones[kindTones[k]])}>
                           <Icon />
                         </span>
-                        <span className="text-[13.5px] font-medium">{kindLabels[k]}</span>
+                        <span className="text-[13.5px] font-medium">{kindLabel(k, lang)}</span>
                         {on && (
                           <span className="absolute top-3 inset-e-3 grid size-5 place-items-center rounded-full bg-foreground text-background">
                             <Check className="size-3" strokeWidth={3} />
@@ -264,31 +529,29 @@ export function RateCardDialog({
               {fields.kind && <p className="text-[12.5px] text-rose-text">{fields.kind}</p>}
             </Section>
 
-            <Section title="The card">
+            <Section title={t.theCard}>
               <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
-                <Field label="Name" error={fields.name} aside={<span className="font-mono">{name.trim().length}/60</span>}>
-                  <Input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={60}
-                    autoFocus={!editing}
-                    placeholder={kind === "channelPost" ? "Post in @yourchannel, 24 h" : kind === "gateSponsorship" ? "Gate sponsor, one week" : "Message to every user"}
-                  />
+                <Field label={t.name} error={fields.name} aside={<span className="font-mono">{digits(lang, `${name.trim().length}/60`)}</span>}>
+                  <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus={!editing} placeholder={t.namePlaceholder[kind]} />
                 </Field>
-                <Field label="Price" error={fields.price}>
+                <Field label={t.price} error={fields.price}>
                   <Input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="0" trailing={<span className="pe-2 font-mono text-[11.5px] text-muted-foreground">USDT</span>} />
                 </Field>
               </div>
-              <Field label="Description" error={fields.description} hint="One or two lines advertisers read before they book." aside={<span className="font-mono">{description.trim().length}/400</span>}>
-                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} className="min-h-20" placeholder="Who sees it, and why it works." />
+              <Field label={t.description} error={fields.description} hint={t.descriptionHint} aside={<span className="font-mono">{digits(lang, `${description.trim().length}/400`)}</span>}>
+                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} className="min-h-20" placeholder={t.descriptionPlaceholder} />
               </Field>
-              <Field label="Sold in" error={fields.bots} hint={kind === "gateSponsorship" ? "It runs in the gates of these bots." : kind === "broadcast" ? "It goes to the people who started these bots." : "The ad shop of these bots lists it."}>
+              <Field label={t.soldIn} error={fields.bots} hint={t.soldInHint[kind]}>
                 <PickChips
                   value={botIds}
                   onChange={setBotIds}
                   options={bots.map((b) => ({
                     value: b.id,
-                    label: <span className="font-mono text-[12px]">@{b.username}</span>,
+                    label: (
+                      <span dir="ltr" className="font-mono text-[12px]">
+                        @{b.username}
+                      </span>
+                    ),
                     icon: <BotAvatar bot={b} size={24} className="rounded-full" />,
                     muted: b.status !== "active",
                   }))}
@@ -297,45 +560,49 @@ export function RateCardDialog({
             </Section>
 
             {kind === "channelPost" && (
-              <Section title="The post" hint="Posted by your bot at the time the advertiser books.">
+              <Section title={t.thePost} hint={t.thePostHint}>
                 {channels.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-border-strong px-4 py-4 text-[13px] text-muted-foreground">
-                    No channels of your own yet.{" "}
+                    {t.noChannels}{" "}
                     <Link href="/channels" className="font-medium text-blue-text hover:underline">
-                      Add one on the Channels page
+                      {t.addOne}
                     </Link>{" "}
-                    and make your bot an admin there with “Post messages”.
+                    {t.makeAdmin}
                   </div>
                 ) : (
-                  <Field label="Channel" error={fields.channelId}>
+                  <Field label={t.channel} error={fields.channelId}>
                     <Combobox
                       value={channelId ?? undefined}
                       onValueChange={setChannelId}
-                      placeholder="Pick one of your channels"
-                      searchPlaceholder="Search your channels…"
+                      placeholder={t.pickChannel}
+                      searchPlaceholder={t.searchChannels}
                       options={channels.map((c) => ({
                         value: c.channelId,
                         label: c.title,
-                        hint: c.canPost ? `@${c.botUsername}` : "can’t post",
+                        hint: c.canPost ? (lang === "fa" ? ltr(`@${c.botUsername}`) : `@${c.botUsername}`) : t.cantPost,
                         icon: <ChannelAvatar channel={{ id: c.channelId, title: c.title, hasPhoto: c.hasPhoto }} size={22} />,
                       }))}
                     />
-                    {selected?.problem && !fields.channelId && <p className="text-[12.5px] leading-snug text-amber-text">{selected.problem}</p>}
+                    {selected?.problem && !fields.channelId && (
+                      <p className="text-[12.5px] leading-snug text-amber-text">
+                        <bdi>{selected.problem}</bdi>
+                      </p>
+                    )}
                   </Field>
                 )}
-                <Field label="How long it stays" error={fields.staysHours}>
+                <Field label={t.howLong} error={fields.staysHours}>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="max-w-full overflow-x-auto">
                     <Segmented<StayChoice>
-                      label="How long it stays"
+                      label={t.howLong}
                       value={stay}
                       onChange={setStay}
-                      options={stayChoices.map((s) => ({ value: s, label: s === "stays" ? "For good" : s === "custom" ? "Other" : `${s} h` }))}
+                      options={stayChoices.map((s) => ({ value: s, label: s === "stays" ? t.forGood : s === "custom" ? t.other : t.hours(s) }))}
                     />
                     </div>
                     {stay === "custom" && (
                       <div className="w-[120px]">
-                        <Input value={stayCustom} onChange={(e) => setStayCustom(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="1–47" trailing={<span className="pe-2 text-[12px] text-muted-foreground">h</span>} />
+                        <Input value={stayCustom} onChange={(e) => setStayCustom(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder={digits(lang, "1–47")} trailing={<span className="pe-2 text-[12px] text-muted-foreground">{t.h}</span>} />
                       </div>
                     )}
                   </div>
@@ -343,48 +610,44 @@ export function RateCardDialog({
                 <div className="grid gap-2 rounded-xl border border-border px-3.5 py-3">
                   <label className="flex items-center justify-between gap-3 text-[13.5px]">
                     <span>
-                      <span className="font-medium">Pin it</span>
-                      <span className="block text-[12.5px] text-muted-foreground">Your bot needs “Edit messages of others” (or pin rights) in the channel.</span>
+                      <span className="font-medium">{t.pin}</span>
+                      <span className="block text-[12.5px] text-muted-foreground">{t.pinHint}</span>
                     </span>
                     <Switch checked={pinned} onCheckedChange={setPinned} />
                   </label>
                   {pinned && (
                     <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                      for
+                      {t.pinFor}
                       <div className="w-[110px]">
-                        <Input value={pinHours} onChange={(e) => setPinHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px]">h</span>} />
+                        <Input value={pinHours} onChange={(e) => setPinHours(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px]">{t.h}</span>} />
                       </div>
-                      {staysHours ? `of its ${staysHours} hours` : "then unpinned"}
+                      {staysHours ? t.ofItsHours(staysHours) : t.thenUnpinned}
                     </div>
                   )}
-                  {pinned && selected && !selected.canPin && (
-                    <p className="text-[12.5px] leading-snug text-amber-text">
-                      @{selected.botUsername} can’t pin in {selected.title} yet. Give it “Edit messages of others” there, or don’t pin.
-                    </p>
-                  )}
+                  {pinned && selected && !selected.canPin && <p className="text-[12.5px] leading-snug text-amber-text">{t.cantPin(selected.botUsername, selected.title)}</p>}
                   {fields.pinHours && <p className="text-[12.5px] text-rose-text">{fields.pinHours}</p>}
                 </div>
               </Section>
             )}
 
             {kind === "gateSponsorship" && (
-              <Section title="The sponsorship" hint="Their channel joins your gate as a campaign: its own invite link, every join counted, a report page for them.">
-                <Field label="Runs for" error={fields.days ?? fields.joins}>
+              <Section title={t.sponsorship} hint={t.sponsorshipHint}>
+                <Field label={t.runsFor} error={fields.days ?? fields.joins}>
                   <div className="flex flex-wrap items-center gap-2">
                     <Segmented<"days" | "joins">
-                      label="Runs for"
+                      label={t.runsFor}
                       value={by}
                       onChange={(v) => {
                         setBy(v);
                         setAmount(v === "days" ? "7" : "500");
                       }}
                       options={[
-                        { value: "days", label: "Days" },
-                        { value: "joins", label: "Joins" },
+                        { value: "days", label: t.days },
+                        { value: "joins", label: t.joins },
                       ]}
                     />
                     <div className="w-[150px]">
-                      <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">{by}</span>} />
+                      <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" trailing={<span className="pe-2 text-[12px] text-muted-foreground">{t.unit[by]}</span>} />
                     </div>
                   </div>
                 </Field>
@@ -392,77 +655,74 @@ export function RateCardDialog({
             )}
 
             {kind === "broadcast" && (
-              <Section title="The broadcast">
-                <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
-                  Sent at the booked time to everyone who started the bots above and hasn’t blocked them, a few a second, always behind gate replies so
-                  visitors never wait.
-                </p>
+              <Section title={t.broadcast}>
+                <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">{t.broadcastText}</p>
               </Section>
             )}
 
             {kind !== "gateSponsorship" && (
-              <Section title="What they send" hint="The bot asks for these, one step at a time, and checks each.">
-                <NeedRow label="Text" value={textNeed} onChange={setTextNeed} error={fields.textNeed ?? fields.textLimit}>
+              <Section title={t.whatTheySend} hint={t.whatTheySendHint}>
+                <NeedRow label={t.text} value={textNeed} onChange={setTextNeed} error={fields.textNeed ?? fields.textLimit}>
                   <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                    up to
+                    {t.upTo}
                     <div className="w-[120px]">
                       <Input value={textLimit} onChange={(e) => setTextLimit(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className="h-9" />
                     </div>
-                    characters {mediaNeed !== "none" && <span className="text-subtle">(1,024 at most with a picture)</span>}
+                    {t.characters} {mediaNeed !== "none" && <span className="text-subtle">{t.withPicture}</span>}
                   </div>
                 </NeedRow>
-                <NeedRow label="Photo or video" value={mediaNeed} onChange={setMediaNeed} error={fields.mediaNeed}>
+                <NeedRow label={t.photoOrVideo} value={mediaNeed} onChange={setMediaNeed} error={fields.mediaNeed}>
                   <div className="flex gap-5 text-[13px]">
                     <label className="inline-flex items-center gap-2">
-                      <Checkbox checked={allowPhoto} onCheckedChange={(v) => setAllowPhoto(v === true)} /> Photos
+                      <Checkbox checked={allowPhoto} onCheckedChange={(v) => setAllowPhoto(v === true)} /> {t.photos}
                     </label>
                     <label className="inline-flex items-center gap-2">
-                      <Checkbox checked={allowVideo} onCheckedChange={(v) => setAllowVideo(v === true)} /> Videos
+                      <Checkbox checked={allowVideo} onCheckedChange={(v) => setAllowVideo(v === true)} /> {t.videos}
                     </label>
                   </div>
                 </NeedRow>
-                <NeedRow label="A link (shown as a button)" value={linkNeed} onChange={setLinkNeed} />
+                <NeedRow label={t.link} value={linkNeed} onChange={setLinkNeed} />
               </Section>
             )}
 
             <Section
-              title="Your questions"
-              hint="Anything else you need to know before you approve: their channel, a date that matters, a contact."
+              title={t.questions}
+              hint={t.questionsHint}
               aside={
                 questions.length < 8 && (
                   <Button size="sm" variant="ghost" onClick={() => setQuestions((q) => [...q, { id: "", label: "", required: true, long: false }])}>
-                    <Plus /> Add a question
+                    <Plus /> {t.addQuestion}
                   </Button>
                 )
               }
             >
               {questions.length === 0 ? (
-                <p className="text-[13px] text-subtle">None yet.</p>
+                <p className="text-[13px] text-subtle">{t.noneYet}</p>
               ) : (
                 <ol className="grid gap-2">
                   {questions.map((q, i) => (
                     <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-2.5">
-                      <span className="w-5 font-mono text-[11px] text-subtle">{i + 1}.</span>
+                      <span className="w-5 font-mono text-[11px] text-subtle">{digits(lang, i + 1)}.</span>
                       <div className="min-w-[180px] flex-1">
                         <Input
                           value={q.label}
                           onChange={(e) => setQuestions((all) => all.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
                           maxLength={120}
-                          placeholder="Your question"
+                          placeholder={t.yourQuestion}
                           className="h-9"
                         />
                       </div>
                       <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
                         <Checkbox checked={q.required} onCheckedChange={(v) => setQuestions((all) => all.map((x, j) => (j === i ? { ...x, required: v === true } : x)))} />
-                        Required
+                        {t.required}
                       </label>
                       <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
                         <Checkbox checked={q.long} onCheckedChange={(v) => setQuestions((all) => all.map((x, j) => (j === i ? { ...x, long: v === true } : x)))} />
-                        Long answer
+                        {t.longAnswer}
                       </label>
                       <button
                         type="button"
-                        aria-label="Remove the question"
+                        aria-label={t.removeQuestion}
                         onClick={() => setQuestions((all) => all.filter((_, j) => j !== i))}
                         className="focus-ring grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-rose-soft hover:text-rose-text"
                       >
@@ -475,12 +735,12 @@ export function RateCardDialog({
               {fields.questions && <p className="text-[12.5px] text-rose-text">{fields.questions}</p>}
             </Section>
 
-            <Section title="In the shop">
+            <Section title={t.inShop}>
               <label className="flex items-start gap-3 rounded-xl border border-border px-3.5 py-3 text-[13.5px]">
                 <Switch checked={active} onCheckedChange={setActive} className="mt-0.5" />
                 <span>
-                  <span className="font-medium">Listed in the shop</span>
-                  <span className="block text-[12.5px] text-muted-foreground">Off keeps the card, its slots and its bookings, but nobody can order it.</span>
+                  <span className="font-medium">{t.listed}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{t.listedHint}</span>
                 </span>
               </label>
             </Section>
@@ -490,7 +750,7 @@ export function RateCardDialog({
           <aside className="border-t border-border bg-muted/30 px-6 py-6 lg:-my-5 lg:border-t-0 lg:border-s lg:py-6">
             <div className="lg:sticky lg:top-0">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="font-mono text-[11px] tracking-wide text-subtle uppercase">In your bot’s shop</h3>
+                <h3 className="font-mono text-[11px] tracking-wide text-subtle uppercase">{t.inBotShop}</h3>
                 <Badge tone="outline">/ads</Badge>
               </div>
               {previewBot ? (
@@ -503,19 +763,21 @@ export function RateCardDialog({
                   ]}
                 />
               ) : (
-                <p className="text-[13px] text-muted-foreground">Connect a bot to see the preview.</p>
+                <p className="text-[13px] text-muted-foreground">{t.connectBot}</p>
               )}
               <div className="mt-5 grid gap-1.5">
-                <div className="font-mono text-[11px] tracking-wide text-subtle uppercase">They’ll be asked for</div>
+                <div className="font-mono text-[11px] tracking-wide text-subtle uppercase">{t.askedFor}</div>
                 <ul className="grid gap-1.5 text-[13px]">
                   {asks.length === 0 ? (
-                    <li className="text-subtle">Nothing yet.</li>
+                    <li className="text-subtle">{t.nothingYet}</li>
                   ) : (
                     asks.map((a, i) => (
                       <li key={i} className="flex items-start gap-2">
                         <span className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", a.need === "required" ? "bg-foreground" : "bg-border-strong")} />
-                        <span className="min-w-0 flex-1 break-words">{a.label}</span>
-                        <span className="shrink-0 text-[11.5px] text-subtle">{a.need === "required" ? "required" : "optional"}</span>
+                        <span className="min-w-0 flex-1 break-words">
+                          <bdi>{a.label}</bdi>
+                        </span>
+                        <span className="shrink-0 text-[11.5px] text-subtle">{a.need === "required" ? t.needs.required : t.needs.optional}</span>
                       </li>
                     ))
                   )}
@@ -534,21 +796,21 @@ export function RateCardDialog({
               onClick={() =>
                 remove.mutate(undefined, {
                   onSuccess: () => {
-                    toast.success(`${editing.name} deleted`);
+                    toast.success(t.deleted(editing.name));
                     onOpenChange(false);
                   },
                   onError: (e) => toast.error(errorMessage(e)),
                 })
               }
             >
-              <Trash2 /> Delete
+              <Trash2 /> {t.delete}
             </Button>
           )}
           <DialogClose asChild>
-            <Button variant="ghost">Cancel</Button>
+            <Button variant="ghost">{t.cancel}</Button>
           </DialogClose>
           <Button type="submit" form="rate-card" loading={save.isPending}>
-            {editing ? "Save" : "Add the card"}
+            {editing ? t.save : t.addCard}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -5,6 +5,7 @@ import { Reorder, useDragControls } from "motion/react";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLang } from "@/components/i18n/lang-provider";
 import { PageHeader, PageSection } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/api";
-import { cardAsks, cardTerms, kindLabels, kindLines, useAdShopMutation, useRateCards, useSchedule, usdt, type AdKind, type RateCard, type ShopSettings } from "@/lib/ad-shop";
+import { cardAsks, cardTerms, kindLabel, kindLine, useAdShopMutation, useRateCards, useSchedule, usdt, type AdKind, type RateCard, type ShopSettings } from "@/lib/ad-shop";
 import { useBotScope } from "@/lib/bot-scope";
 import { useBots } from "@/lib/bots";
 import { count, plural } from "@/lib/format";
+import { digits, ltr, type Copy } from "@/lib/i18n";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { KindTile } from "./parts";
@@ -28,22 +30,197 @@ import { ShopRulesDialog } from "./shop-rules-dialog";
 /** Hairlines between four stat cells laid out 2×2 on narrow screens and 4 across on wide ones. */
 const statCell = ["border-e border-b xl:border-b-0", "border-b xl:border-e xl:border-b-0", "border-e", ""];
 
+type Strong = (text: string) => React.ReactNode;
+
+const COPY: Copy<{
+  rules: (s: ShopSettings, b: Strong) => React.ReactNode;
+  changeRules: string;
+  open: (name: string) => string;
+  inShop: string;
+  switchedOff: string;
+  isInShop: (name: string) => string;
+  backInShop: (name: string) => string;
+  outOfShop: (name: string) => string;
+  noTimes: string;
+  allTaken: string;
+  freeAhead: (n: string) => React.ReactNode;
+  booked: (n: string) => React.ReactNode;
+  drag: (name: string) => string;
+  off: string;
+  dragHint: string;
+  done: string;
+  starts: Record<AdKind, string>;
+  stats: {
+    inShop: string;
+    switchedOff: (n: number) => string;
+    onSale: string;
+    prices: string;
+    upTo: (price: string) => string;
+    cheapest: string;
+    open30: string;
+    openHint: string;
+    booked30: string;
+    bookedOf: (percent: number, places: number) => string;
+    bookedHint: string;
+  };
+  cardsInShop: (n: number, bot: string | null) => string;
+  title: string;
+  description: string;
+  calendar: string;
+  newCard: string;
+  didntLoad: string;
+  noAnswer: string;
+  tryAgain: string;
+  nothingIn: (bot: string) => string;
+  empty: string;
+  connectFirst: string;
+  startWith: string;
+  arrange: string;
+  another: string;
+}> = {
+  en: {
+    rules: (s, b) => (
+      <>
+        People can book up to {b(plural(s.horizonDays, "day", undefined, "en"))} ahead, at least {b(plural(s.leadHours, "hour", undefined, "en"))} before a
+        slot, and {b(s.maxSlotsPerOrder === null ? "any number of free slots" : plural(s.maxSlotsPerOrder, "slot", undefined, "en"))} in one order. You
+        have {b(plural(s.reviewHours, "hour", undefined, "en"))} to review each.
+      </>
+    ),
+    changeRules: "Change the rules",
+    open: (name) => `Open ${name}`,
+    inShop: "In the shop",
+    switchedOff: "Switched off",
+    isInShop: (name) => `${name} is in the shop`,
+    backInShop: (name) => `${name} is back in the shop`,
+    outOfShop: (name) => `${name} is out of the shop`,
+    noTimes: "No times yet: give it slots in the calendar.",
+    allTaken: "Every slot ahead is taken.",
+    freeAhead: (n) => (
+      <>
+        <span className="font-medium text-foreground tabular">{n}</span> free places ahead
+      </>
+    ),
+    booked: (n) => (
+      <>
+        <span className="font-medium text-foreground tabular">{n}</span> booked
+      </>
+    ),
+    drag: (name) => `Drag ${name} to reorder`,
+    off: "Off",
+    dragHint: "Drag to set the order the bot lists them in.",
+    done: "Done",
+    starts: {
+      channelPost: "Sell posts in your channel",
+      gateSponsorship: "Sell a place in your gate",
+      broadcast: "Sell a message to your users",
+    },
+    stats: {
+      inShop: "In the shop",
+      switchedOff: (n) => `${n} switched off`,
+      onSale: "Rate cards on sale",
+      prices: "Prices",
+      upTo: (price) => `up to ${price}`,
+      cheapest: "The cheapest card",
+      open30: "Open, 30 days",
+      openHint: "Places advertisers can book",
+      booked30: "Booked, 30 days",
+      bookedOf: (percent, places) => `${percent}% of ${plural(places, "place", undefined, "en")}`,
+      bookedHint: "Places held or paid",
+    },
+    cardsInShop: (n, bot) => `${plural(n, "card", undefined, "en")} in the shop${bot ? ` of @${bot}` : ""}`,
+    title: "Rate cards",
+    description: "What advertisers can buy in your bot’s ad shop, at what price, and what they hand over. The calendar says when each one can run.",
+    calendar: "Calendar",
+    newCard: "New rate card",
+    didntLoad: "The rate cards didn’t load",
+    noAnswer: "The server didn’t answer. It may be restarting.",
+    tryAgain: "Try again",
+    nothingIn: (bot) => `Nothing on sale in @${bot}`,
+    empty: "Your ad shop is empty",
+    connectFirst: "Connect a bot first: the ad shop lives inside it.",
+    startWith: "Start with what you already sell by hand. A card says what it is, what it costs and what the advertiser sends; the calendar says when.",
+    arrange: "Change the order",
+    another: "Another rate card",
+  },
+  fa: {
+    rules: (s, b) => (
+      <>
+        رزرو تا {b(`${count(s.horizonDays, "fa")} روز`)} جلوتر ممکن است، دست‌کم {b(`${count(s.leadHours, "fa")} ساعت`)} پیش از هر جایگاه، و{" "}
+        {b(s.maxSlotsPerOrder === null ? "هر تعداد جایگاه آزاد" : `${count(s.maxSlotsPerOrder, "fa")} جایگاه`)} در هر سفارش. برای بررسی هر سفارش{" "}
+        {b(`${count(s.reviewHours, "fa")} ساعت`)} وقت دارید.
+      </>
+    ),
+    changeRules: "تغییر قوانین",
+    open: (name) => `باز کردن ${name}`,
+    inShop: "در فروشگاه",
+    switchedOff: "خاموش",
+    isInShop: (name) => `${name} در فروشگاه است`,
+    backInShop: (name) => `${name} به فروشگاه برگشت`,
+    outOfShop: (name) => `${name} از فروشگاه بیرون رفت`,
+    noTimes: "هنوز زمانی ندارد: در تقویم برایش جایگاه بگذارید.",
+    allTaken: "همهٔ جایگاه‌های پیش رو گرفته شده‌اند.",
+    freeAhead: (n) => (
+      <>
+        <span className="font-medium text-foreground tabular">{n}</span> جای آزاد پیش رو
+      </>
+    ),
+    booked: (n) => (
+      <>
+        <span className="font-medium text-foreground tabular">{n}</span> رزروشده
+      </>
+    ),
+    drag: (name) => `${name} را برای جابه‌جایی بکشید`,
+    off: "خاموش",
+    dragHint: "بکشید تا ترتیبی را که ربات فهرستشان می‌کند تعیین کنید.",
+    done: "تمام",
+    starts: {
+      channelPost: "فروش پست در کانال شما",
+      gateSponsorship: "فروش جایی در قفل عضویت",
+      broadcast: "فروش پیام به کاربران شما",
+    },
+    stats: {
+      inShop: "در فروشگاه",
+      switchedOff: (n) => `${count(n, "fa")} خاموش`,
+      onSale: "تعرفه‌های در حال فروش",
+      prices: "قیمت‌ها",
+      upTo: (price) => `تا ${price}`,
+      cheapest: "ارزان‌ترین تعرفه",
+      open30: "آزاد، ۳۰ روز",
+      openHint: "جاهایی که تبلیغ‌دهنده‌ها می‌توانند رزرو کنند",
+      booked30: "رزروشده، ۳۰ روز",
+      bookedOf: (percent, places) => `${digits("fa", `${percent}%`)} از ${count(places, "fa")} جا`,
+      bookedHint: "جاهای نگه‌داشته یا پرداخت‌شده",
+    },
+    cardsInShop: (n, bot) => `${count(n, "fa")} تعرفه در فروشگاه${bot ? ` ${ltr(`@${bot}`)}` : ""}`,
+    title: "تعرفه‌ها",
+    description: "آنچه تبلیغ‌دهنده‌ها در فروشگاه تبلیغات ربات شما می‌خرند، با چه قیمتی، و چه چیزی تحویل می‌دهند. تقویم می‌گوید هر کدام کی اجرا می‌شود.",
+    calendar: "تقویم",
+    newCard: "تعرفهٔ جدید",
+    didntLoad: "تعرفه‌ها بارگذاری نشدند",
+    noAnswer: "سرور پاسخ نداد. شاید در حال راه‌اندازی دوباره باشد.",
+    tryAgain: "دوباره امتحان کنید",
+    nothingIn: (bot) => `در ${ltr(`@${bot}`)} چیزی برای فروش نیست`,
+    empty: "فروشگاه تبلیغات شما خالی است",
+    connectFirst: "اول یک ربات وصل کنید: فروشگاه تبلیغات درون آن است.",
+    startWith: "با چیزی شروع کنید که همین حالا دستی می‌فروشید. تعرفه می‌گوید چه چیزی است، چقدر می‌ارزد و تبلیغ‌دهنده چه می‌فرستد؛ تقویم می‌گوید کی.",
+    arrange: "تغییر ترتیب",
+    another: "تعرفهٔ دیگر",
+  },
+};
+
+const strong: Strong = (text) => <span className="font-medium text-foreground">{text}</span>;
+
 /** The shop's rules in one sentence, with the way to change them. */
 export function RulesLine({ settings, onEdit, canManage }: { settings: ShopSettings; onEdit: () => void; canManage: boolean }) {
+  const lang = useLang();
+  const t = COPY[lang];
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 px-5 py-3.5 sm:flex-row sm:items-center">
       <Settings2 className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
-      <p className="flex-1 text-[13.5px] leading-relaxed text-muted-foreground">
-        People can book up to <span className="font-medium text-foreground">{plural(settings.horizonDays, "day")}</span> ahead, at least{" "}
-        <span className="font-medium text-foreground">{plural(settings.leadHours, "hour")}</span> before a slot, and{" "}
-        <span className="font-medium text-foreground">
-          {settings.maxSlotsPerOrder === null ? "any number of free slots" : plural(settings.maxSlotsPerOrder, "slot")}
-        </span>{" "}
-        in one order. You have <span className="font-medium text-foreground">{plural(settings.reviewHours, "hour")}</span> to review each.
-      </p>
+      <p className="flex-1 text-[13.5px] leading-relaxed text-muted-foreground">{t.rules(settings, strong)}</p>
       {canManage && (
         <Button size="sm" variant="secondary" onClick={onEdit}>
-          Change the rules
+          {t.changeRules}
         </Button>
       )}
     </div>
@@ -52,9 +229,11 @@ export function RulesLine({ settings, onEdit, canManage }: { settings: ShopSetti
 
 /** One rate card as a pricing card: what it sells, its price, what it asks for, and how much of it is left to sell. */
 function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boolean; onOpen: () => void }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const toggle = useAdShopMutation<boolean, RateCard>((active) => api<RateCard>(`/ad-shop/cards/${card.id}/active`, { method: "PUT", body: { active } }));
-  const terms = cardTerms(card);
-  const asks = cardAsks(card);
+  const terms = cardTerms(card, lang);
+  const asks = cardAsks(card, lang);
   const [whole, cents] = card.price.toFixed(2).split(".");
   return (
     <article
@@ -63,23 +242,23 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
         !card.active && "bg-muted/30",
       )}
     >
-      <button type="button" onClick={onOpen} className="focus-ring absolute inset-0 z-0 rounded-none" aria-label={`Open ${card.name}`} />
+      <button type="button" onClick={onOpen} className="focus-ring absolute inset-0 z-0 rounded-none" aria-label={t.open(card.name)} />
       <div className="pointer-events-none relative flex flex-1 flex-col px-6 pt-6 pb-5 sm:px-7">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <KindTile kind={card.kind} />
-            <span className="font-mono text-[11px] tracking-wide text-subtle uppercase">{kindLabels[card.kind]}</span>
+            <span className="font-mono text-[11px] tracking-wide text-subtle uppercase">{kindLabel(card.kind, lang)}</span>
           </div>
           <span className="pointer-events-auto relative z-10" onClick={(e) => e.stopPropagation()}>
-            <Tooltip content={card.active ? "In the shop" : "Switched off"}>
+            <Tooltip content={card.active ? t.inShop : t.switchedOff}>
               <span>
                 <Switch
                   checked={card.active}
                   disabled={!canManage || toggle.isPending}
-                  aria-label={`${card.name} is in the shop`}
+                  aria-label={t.isInShop(card.name)}
                   onCheckedChange={(active) =>
                     toggle.mutate(active, {
-                      onSuccess: () => toast.success(active ? `${card.name} is back in the shop` : `${card.name} is out of the shop`),
+                      onSuccess: () => toast.success(active ? t.backInShop(card.name) : t.outOfShop(card.name)),
                       onError: (e) => toast.error(errorMessage(e)),
                     })
                   }
@@ -92,12 +271,16 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
         <h3 className={cn("mt-6 font-display text-[25px] leading-[1.08] font-medium text-balance", !card.active && "text-muted-foreground")}>{card.name}</h3>
         <div className="mt-4 flex items-baseline gap-2">
           <span className="font-display tabular text-[46px] leading-none font-medium">
-            {Number(whole).toLocaleString("en-US")}
-            {cents !== "00" && <span className="text-[24px] text-muted-foreground">.{cents}</span>}
+            {count(Number(whole), lang)}
+            {cents !== "00" && <span className="text-[24px] text-muted-foreground">{lang === "fa" ? `٫${digits(lang, cents)}` : `.${cents}`}</span>}
           </span>
           <span className="font-mono text-[12px] text-muted-foreground">USDT</span>
         </div>
-        {card.description && <p className="mt-3 line-clamp-3 text-[13.5px] leading-relaxed text-muted-foreground">{card.description}</p>}
+        {card.description && (
+          <p className="mt-3 line-clamp-3 text-[13.5px] leading-relaxed text-muted-foreground">
+            <bdi>{card.description}</bdi>
+          </p>
+        )}
 
         <ul className="mt-5 grid gap-2 border-t border-dashed border-border pt-5 text-[13.5px]">
           {terms.map((term) => (
@@ -120,31 +303,27 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
                   a.need === "required" ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted-foreground",
                 )}
               >
-                {a.label.length > 34 ? `${a.label.slice(0, 33)}…` : a.label}
+                <bdi>{a.label.length > 34 ? `${a.label.slice(0, 33)}…` : a.label}</bdi>
               </span>
             ))}
-            {asks.length > 5 && <span className="h-6 px-1 text-[11.5px] leading-6 text-subtle">+{asks.length - 5}</span>}
+            {asks.length > 5 && <span className="h-6 px-1 text-[11.5px] leading-6 text-subtle">+{digits(lang, asks.length - 5)}</span>}
           </div>
         )}
 
         <div className="mt-auto pt-6">
           {card.problem ? (
             <p className="flex items-start gap-2 rounded-lg bg-rose-soft px-3 py-2 text-[12.5px] leading-snug text-rose-text">
-              <AlertTriangle className="mt-px size-3.5 shrink-0" /> {card.problem}
+              <AlertTriangle className="mt-px size-3.5 shrink-0" /> <bdi>{card.problem}</bdi>
             </p>
           ) : card.active && card.freeAhead === 0 ? (
             <p className="flex items-start gap-2 rounded-lg bg-amber-soft px-3 py-2 text-[12.5px] leading-snug text-amber-text">
               <CalendarDays className="mt-px size-3.5 shrink-0" />
-              {card.slotsAhead === 0 ? "No times yet: give it slots in the calendar." : "Every slot ahead is taken."}
+              {card.slotsAhead === 0 ? t.noTimes : t.allTaken}
             </p>
           ) : null}
           <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
-            <span>
-              <span className="font-medium text-foreground tabular">{count(card.freeAhead)}</span> free places ahead
-            </span>
-            <span>
-              <span className="font-medium text-foreground tabular">{count(card.booked)}</span> booked
-            </span>
+            <span>{t.freeAhead(count(card.freeAhead, lang))}</span>
+            <span>{t.booked(count(card.booked, lang))}</span>
           </div>
         </div>
       </div>
@@ -154,6 +333,8 @@ function PriceCard({ card, canManage, onOpen }: { card: RateCard; canManage: boo
 
 /** A compact row for arranging the order cards are listed in. */
 function ArrangeRow({ card, onDrop }: { card: RateCard; onDrop: () => void }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const controls = useDragControls();
   return (
     <Reorder.Item
@@ -166,7 +347,7 @@ function ArrangeRow({ card, onDrop }: { card: RateCard; onDrop: () => void }) {
     >
       <button
         type="button"
-        aria-label={`Drag ${card.name} to reorder`}
+        aria-label={t.drag(card.name)}
         onPointerDown={(e) => controls.start(e)}
         className="focus-ring grid h-9 w-6 shrink-0 cursor-grab touch-none place-items-center rounded text-subtle hover:text-foreground active:cursor-grabbing"
       >
@@ -175,15 +356,17 @@ function ArrangeRow({ card, onDrop }: { card: RateCard; onDrop: () => void }) {
       <KindTile kind={card.kind} />
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate text-[14.5px] font-medium", !card.active && "text-muted-foreground")}>{card.name}</span>
-        <span className="block text-[12.5px] text-muted-foreground">{kindLabels[card.kind]}</span>
+        <span className="block text-[12.5px] text-muted-foreground">{kindLabel(card.kind, lang)}</span>
       </span>
-      {!card.active && <Badge tone="neutral">Off</Badge>}
-      <span className="font-display tabular text-[19px]">{usdt(card.price)}</span>
+      {!card.active && <Badge tone="neutral">{t.off}</Badge>}
+      <span className="font-display tabular text-[19px]">{usdt(card.price, lang)}</span>
     </Reorder.Item>
   );
 }
 
 function Arrange({ cards, onDone }: { cards: RateCard[]; onDone: () => void }) {
+  const lang = useLang();
+  const t = COPY[lang];
   const [order, setOrder] = React.useState(cards);
   const save = useAdShopMutation<string[], void>((ids) => api<void>("/ad-shop/card-order", { method: "PUT", body: { ids } }));
   const persist = () => {
@@ -195,9 +378,9 @@ function Arrange({ cards, onDone }: { cards: RateCard[]; onDone: () => void }) {
     <div className="relative border border-border">
       <Corners />
       <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/30 px-5 py-3">
-        <span className="text-[13px] text-muted-foreground">Drag to set the order the bot lists them in.</span>
+        <span className="text-[13px] text-muted-foreground">{t.dragHint}</span>
         <Button size="sm" onClick={onDone}>
-          <Check /> Done
+          <Check /> {t.done}
         </Button>
       </div>
       <Reorder.Group axis="y" values={order} onReorder={setOrder}>
@@ -230,13 +413,11 @@ function Fillers({ count: n }: { count: number }) {
   );
 }
 
-const starts: { kind: AdKind; title: string }[] = [
-  { kind: "channelPost", title: "Sell posts in your channel" },
-  { kind: "gateSponsorship", title: "Sell a place in your gate" },
-  { kind: "broadcast", title: "Sell a message to your users" },
-];
+const startKinds: AdKind[] = ["channelPost", "gateSponsorship", "broadcast"];
 
 export function RateCardsView() {
+  const lang = useLang();
+  const t = COPY[lang];
   const { data: me } = useMe();
   const { botId } = useBotScope();
   const { data: botList } = useBots();
@@ -262,19 +443,19 @@ export function RateCardsView() {
   };
 
   const stats = [
-    { label: "In the shop", value: count(live.length), hint: cards.length > live.length ? `${cards.length - live.length} switched off` : "Rate cards on sale", tone: "green" as const },
+    { label: t.stats.inShop, value: count(live.length, lang), hint: cards.length > live.length ? t.stats.switchedOff(cards.length - live.length) : t.stats.onSale, tone: "green" as const },
     {
-      label: "Prices",
-      value: prices.length ? count(Math.min(...prices)) : "–",
+      label: t.stats.prices,
+      value: prices.length ? count(Math.min(...prices), lang) : "–",
       unit: prices.length ? "USDT" : undefined,
-      hint: prices.length > 1 ? `up to ${usdt(Math.max(...prices))}` : "The cheapest card",
+      hint: prices.length > 1 ? t.stats.upTo(usdt(Math.max(...prices), lang)) : t.stats.cheapest,
       tone: "violet" as const,
     },
-    { label: "Open, 30 days", value: count(schedule?.next30.open ?? 0), hint: "Places advertisers can book", tone: "blue" as const },
+    { label: t.stats.open30, value: count(schedule?.next30.open ?? 0, lang), hint: t.stats.openHint, tone: "blue" as const },
     {
-      label: "Booked, 30 days",
-      value: count(schedule?.next30.booked ?? 0),
-      hint: schedule?.next30.capacity ? `${Math.round((schedule.next30.booked / schedule.next30.capacity) * 100)}% of ${plural(schedule.next30.capacity, "place")}` : "Places held or paid",
+      label: t.stats.booked30,
+      value: count(schedule?.next30.booked ?? 0, lang),
+      hint: schedule?.next30.capacity ? t.stats.bookedOf(Math.round((schedule.next30.booked / schedule.next30.capacity) * 100), schedule.next30.capacity) : t.stats.bookedHint,
       tone: "neutral" as const,
     },
   ];
@@ -282,19 +463,19 @@ export function RateCardsView() {
   return (
     <>
       <PageHeader
-        eyebrow={data ? <Badge tone="outline">{plural(live.length, "card")} in the shop{scoped ? ` of @${scoped.username}` : ""}</Badge> : undefined}
-        title="Rate cards"
-        description="What advertisers can buy in your bot’s ad shop, at what price, and what they hand over. The calendar says when each one can run."
+        eyebrow={data ? <Badge tone="outline">{t.cardsInShop(live.length, scoped?.username ?? null)}</Badge> : undefined}
+        title={t.title}
+        description={t.description}
         actions={
           <>
             <Button asChild variant="secondary">
               <Link href="/ad-shop/calendar">
-                <CalendarDays /> Calendar
+                <CalendarDays /> {t.calendar}
               </Link>
             </Button>
             {canManage && bots.length > 0 && (
               <Button onClick={() => startNew()}>
-                <Plus /> New rate card
+                <Plus /> {t.newCard}
               </Button>
             )}
           </>
@@ -313,7 +494,7 @@ export function RateCardsView() {
                 value={
                   <>
                     {isLoading ? "–" : stat.value}
-                    {stat.unit && <span className="ms-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
+                    {stat.unit && <span className="ms-1.5 inline-block font-sans text-sm font-normal tracking-normal text-muted-foreground">{stat.unit}</span>}
                   </>
                 }
               />
@@ -332,7 +513,7 @@ export function RateCardsView() {
         {isError ? (
           <div className="relative border border-border">
             <Corners />
-            <EmptyState icon={<AlertTriangle />} title="The rate cards didn’t load" description="The server didn’t answer. It may be restarting." action={<Button variant="secondary" onClick={() => refetch()}>Try again</Button>} />
+            <EmptyState icon={<AlertTriangle />} title={t.didntLoad} description={t.noAnswer} action={<Button variant="secondary" onClick={() => refetch()}>{t.tryAgain}</Button>} />
           </div>
         ) : isLoading || !data ? (
           <div className="relative grid grid-cols-1 gap-px border border-border bg-border md:grid-cols-2 2xl:grid-cols-3">
@@ -351,23 +532,19 @@ export function RateCardsView() {
             <Corners />
             <EmptyState
               icon={<Tags />}
-              title={all.length > 0 ? `Nothing on sale in @${scoped?.username}` : "Your ad shop is empty"}
-              description={
-                bots.length === 0
-                  ? "Connect a bot first: the ad shop lives inside it."
-                  : "Start with what you already sell by hand. A card says what it is, what it costs and what the advertiser sends; the calendar says when."
-              }
+              title={all.length > 0 ? t.nothingIn(scoped?.username ?? "") : t.empty}
+              description={bots.length === 0 ? t.connectFirst : t.startWith}
             />
             {canManage && bots.length > 0 && (
               <div className="grid grid-cols-1 gap-px border-t border-border bg-border md:grid-cols-3">
-                {starts.map((s) => (
-                  <button key={s.kind} type="button" onClick={() => startNew(s.kind)} className="focus-ring group flex items-start gap-4 bg-background px-6 py-6 text-start transition-colors hover:bg-muted/40">
-                    <KindTile kind={s.kind} />
+                {startKinds.map((kind) => (
+                  <button key={kind} type="button" onClick={() => startNew(kind)} className="focus-ring group flex items-start gap-4 bg-background px-6 py-6 text-start transition-colors hover:bg-muted/40">
+                    <KindTile kind={kind} />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 text-[14.5px] font-medium">
-                        {s.title} <Plus className="size-3.5 text-muted-foreground transition-transform group-hover:rotate-90" />
+                        {t.starts[kind]} <Plus className="size-3.5 text-muted-foreground transition-transform group-hover:rotate-90" />
                       </span>
-                      <span className="mt-1 block text-[13px] text-muted-foreground">{kindLines[s.kind]}</span>
+                      <span className="mt-1 block text-[13px] text-muted-foreground">{kindLine(kind, lang)}</span>
                     </span>
                   </button>
                 ))}
@@ -381,7 +558,7 @@ export function RateCardsView() {
             {canManage && all.length > 1 && (
               <div className="mb-4 flex justify-end">
                 <Button size="sm" variant="ghost" onClick={() => setArranging(true)}>
-                  <ArrowDownUp /> Change the order
+                  <ArrowDownUp /> {t.arrange}
                 </Button>
               </div>
             )}
@@ -410,7 +587,7 @@ export function RateCardsView() {
                   <span className="grid size-11 place-items-center rounded-full border border-dashed border-border-strong transition-transform group-hover:scale-105">
                     <Plus className="size-5" />
                   </span>
-                  <span className="text-[14px] font-medium">Another rate card</span>
+                  <span className="text-[14px] font-medium">{t.another}</span>
                 </button>
               )}
             </div>

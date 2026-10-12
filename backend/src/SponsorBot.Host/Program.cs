@@ -61,6 +61,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 builder.Services.AddSingleton<IPasswordHasher<PanelUser>, PasswordHasher<PanelUser>>();
+builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(SessionCookie.Configure);
 builder.Services.AddAuthorizationBuilder()
@@ -229,6 +230,22 @@ await using (var scope = app.Services.CreateAsyncScope())
         Environment.ExitCode = await ResetPasswordCommand.RunAsync(scope.ServiceProvider, args, Console.Out);
         return;
     }
+    if (MakeOwnerCommand.IsRequested(args))
+    {
+        Environment.ExitCode = await MakeOwnerCommand.RunAsync(scope.ServiceProvider, args, Console.Out);
+        return;
+    }
+    if (ListUsersCommand.IsRequested(args))
+    {
+        Environment.ExitCode = await ListUsersCommand.RunAsync(scope.ServiceProvider, Console.Out);
+        return;
+    }
+
+    // Started without SETUP_CODE (install.sh always sets one): the code this process made up is the only way in.
+    var setupCode = scope.ServiceProvider.GetRequiredService<SetupCode>();
+    if (role.ServesApi() && setupCode.Generated && !await db.PanelUsers.AnyAsync())
+        app.Logger.LogWarning("No owner yet. The panel's setup asks for this code: {SetupCode} (it changes when the api " +
+            "restarts; set SETUP_CODE in deploy/.env to choose one)", setupCode.Expected);
 }
 
 app.UseLanguage();

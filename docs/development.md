@@ -20,7 +20,7 @@ npm --prefix panel run dev                                # the panel on http://
 ```
 
 Open http://localhost:4700. A new database asks for first-run setup: the workspace name, the time zone and the owner's
-account. The panel forwards `/api` to the host, so the session cookie stays on one origin, as it does behind Caddy in
+account. (A production server asks for its setup code first, `Setup:Code`; development runs without one.) The panel forwards `/api` to the host, so the session cookie stays on one origin, as it does behind Caddy in
 production. The UI kit, every component in both themes, is at http://localhost:4700/ui-kit (development only: the
 release doesn't build it).
 

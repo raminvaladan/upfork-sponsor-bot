@@ -41,7 +41,7 @@ if [ -n "$ZIP" ]; then
   source_dir=$(dirname "$source_dir")
   # Everything is replaced except the settings and the backups (and git, if there is one).
   rsync -a --delete --exclude '/deploy/.env' --exclude '/deploy/backups/' --exclude '/.git/' "$source_dir/" "$ROOT/"
-  chmod +x "$ROOT/install.sh" "$ROOT/update.sh" "$DEPLOY/backup.sh"
+  chmod +x "$ROOT/install.sh" "$ROOT/update.sh" "$ROOT/manage.sh" "$DEPLOY/backup.sh"
 else
   step "Pulling the new version"
   git -C "$ROOT" pull --ff-only

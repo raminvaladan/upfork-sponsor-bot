@@ -331,7 +331,7 @@ function Settings({ content, canManage, timeZone }: { content: ContentRow; canMa
         <h2 className="font-display text-[24px] font-medium">{t.settingsTitle}</h2>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{t.settingsText}</p>
       </div>
-      <fieldset disabled={!canManage} className="divide-y divide-border">
+      <fieldset disabled={!canManage} className="min-w-0 divide-y divide-border">
         <FieldRow label={t.title} description={t.titleHint} error={errors.title}>
           <Input dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </FieldRow>

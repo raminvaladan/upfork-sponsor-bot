@@ -151,7 +151,7 @@ function details(data: string | null) {
 
 function tone(action: string): "rose" | "amber" | "green" | "neutral" {
   if (/delete|remove|ban\b|failed|reset|withdrawn/.test(action)) return "rose";
-  if (/two-step|password|sign-out|signed-out|session/.test(action)) return "amber";
+  if (/two-step|password|sign-out|signed-out|session|owner/.test(action)) return "amber";
   if (/create|add|joined|connect|invite$|complete/.test(action)) return "green";
   return "neutral";
 }

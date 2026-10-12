@@ -35,7 +35,7 @@ public static class ResetPasswordCommand
             return 1;
         }
 
-        var password = string.Join('-', Enumerable.Range(0, 4).Select(_ => RandomNumberGenerator.GetString(Alphabet, 4)));
+        var password = NewPassword();
         user.PasswordHash = hasher.HashPassword(user, password);
         user.SecurityStamp = PanelUser.NewStamp();
         user.FailedSignIns = 0;
@@ -62,9 +62,13 @@ public static class ResetPasswordCommand
         if (twoStepOff) await output.WriteLineAsync("Two-step sign-in is off for them; they can turn it on again in Settings.");
         else if (user.TotpEnabledAt is not null)
             await output.WriteLineAsync("They still need their authenticator app or a recovery code. Add --two-step-off if those are lost too.");
-        await output.WriteLineAsync("They are signed out everywhere. Ask them to change it under Settings → Security.");
+        await output.WriteLineAsync("They are signed out everywhere. Ask them to choose their own under Settings → Password.");
         return 0;
     }
+
+    /// <summary>A one-off password of four groups of four letters and digits that can't be mistaken for each other.</summary>
+    internal static string NewPassword() =>
+        string.Join('-', Enumerable.Range(0, 4).Select(_ => RandomNumberGenerator.GetString(Alphabet, 4)));
 
     /// <summary>True when the process was started to run this command rather than to serve.</summary>
     public static bool IsRequested(string[] args) => args is ["reset-password", ..];

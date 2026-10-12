@@ -21,7 +21,8 @@ export function useField() {
 }
 
 /**
- * A settings row: the label and a line of explanation on the left, the control on the right. Stacks on narrow screens.
+ * A settings row: the label and a line of explanation on the left, the control on the right. The row goes by its own
+ * width, not the screen's, so a row in a narrow card stacks instead of squeezing the control or pushing it out.
  */
 export function FieldRow({
   label,
@@ -40,30 +41,37 @@ export function FieldRow({
   const messageId = `${id}-message`;
   return (
     <FieldContext.Provider value={{ id, describedBy: error ? messageId : undefined, invalid: !!error }}>
-      <div className={cn("grid gap-3 px-6 py-5 sm:px-8 md:grid-cols-[minmax(200px,280px)_1fr] md:gap-10", className)}>
-        <div>
-          <label htmlFor={id} className="text-[14px] font-medium">
-            {label}
-          </label>
-          {description && <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>}
-        </div>
-        <div className="grid max-w-[520px] content-start gap-1.5">
-          {children}
-          <AnimatePresence initial={false}>
-            {error && (
-              <motion.p
-                id={messageId}
-                role="alert"
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16 }}
-                className="text-[12.5px] leading-snug text-rose-text"
-              >
-                {error}
-              </motion.p>
-            )}
-          </AnimatePresence>
+      <div className="@container">
+        <div
+          className={cn(
+            "grid gap-3 px-6 py-5 sm:px-8 @min-[640px]:grid-cols-[minmax(200px,280px)_minmax(0,1fr)] @min-[640px]:gap-10",
+            className,
+          )}
+        >
+          <div>
+            <label htmlFor={id} className="text-[14px] font-medium">
+              {label}
+            </label>
+            {description && <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>}
+          </div>
+          <div className="grid max-w-[520px] min-w-0 content-start gap-1.5">
+            {children}
+            <AnimatePresence initial={false}>
+              {error && (
+                <motion.p
+                  id={messageId}
+                  role="alert"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16 }}
+                  className="text-[12.5px] leading-snug text-rose-text"
+                >
+                  {error}
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </FieldContext.Provider>

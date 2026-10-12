@@ -17,7 +17,7 @@ pages, so the work is split into **9 phases**, one per session, starting with ph
 | 6     | Statistics (its range picker on the page's calendar), users, broadcasts, channel posts | Done 2026-10-11 |
 | 7     | Team, the audit log, the rest of Settings, the UI kit                                  | Done 2026-10-11 |
 | 8     | The server's side: the API's messages in the panel's language; Persian default bot texts (Ramin decides) | Done 2026-10-11 |
-| 9     | Release: Persian screenshots, LISTING.md and README, version 1.1.0, the release ZIP    | Next            |
+| 9     | Release: LISTING.md and README, version 1.1.0, the release ZIP, the guides in Persian  | Done 2026-10-12 |
 
 Each phase: translate its pages, check them in both languages at desktop and phone width (headless Chrome), run
 `tsc`, ESLint and `next build`, commit and push `main`.

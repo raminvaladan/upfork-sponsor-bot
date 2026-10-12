@@ -68,7 +68,7 @@ export function useMe() {
 export function useSetupStatus(enabled = true) {
   return useQuery({
     queryKey: ["setup"],
-    queryFn: ({ signal }) => api<{ needsSetup: boolean }>("/setup", { signal }),
+    queryFn: ({ signal }) => api<{ needsSetup: boolean; needsCode?: boolean }>("/setup", { signal }),
     enabled,
     staleTime: 10_000,
   });

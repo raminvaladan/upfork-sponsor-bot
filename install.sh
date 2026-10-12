@@ -5,7 +5,9 @@
 #
 #   sudo ./install.sh --domain panel.example.com [--proxy socks5://host:port] [--yes]
 #
-# Run it on a server outside Iran: the bots talk to api.telegram.org, which has to be reachable from here.
+# Run it on a server outside Iran: the bots talk to api.telegram.org, which has to be reachable from here. At the end it
+# prints the setup code the panel asks for before anyone can create the owner account (sudo ./manage.sh setup-code
+# shows it again).
 
 set -euo pipefail
 
@@ -139,6 +141,13 @@ if [ -z "$(existing POSTGRES_PASSWORD)" ]; then
   set_env POSTGRES_PASSWORD "$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')"
   echo "  A new database password was made (it stays in deploy/.env)."
 fi
+# The panel's first-run setup asks for this code, so whoever finds the address before you can't claim the panel.
+if [ -z "$(existing SETUP_CODE)" ]; then
+  raw=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom 2>/dev/null | head -c 16 || true)
+  [ "${#raw}" = 16 ] || fail "Couldn't make a setup code."
+  set_env SETUP_CODE "${raw:0:4}-${raw:4:4}-${raw:8:4}-${raw:12:4}"
+  echo "  A setup code was made for the panel's first visit (it stays in deploy/.env)."
+fi
 for pair in BACKUP_AT=03:30 BACKUP_KEEP_DAILY=7 BACKUP_KEEP_WEEKLY=4; do
   key=${pair%%=*}
   [ -n "$(existing "$key")" ] || set_env "$key" "${pair#*=}"
@@ -177,14 +186,31 @@ else
   warn "and ports 80 and 443 are open; see: cd deploy && docker compose logs caddy"
 fi
 
+needs_setup=$(curl -sk -m 20 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/setup" | grep -o '"needsSetup":[a-z]*' || true)
+
 echo
 bold "Sponsor Bot is installed."
-cat <<EOF
+if [ "$needs_setup" = '"needsSetup":false' ]; then
+  cat <<EOF
+
+  Open https://$DOMAIN and sign in. (The workspace was set up already; accounts: sudo ./manage.sh list-users)
+EOF
+else
+  cat <<EOF
 
   Open https://$DOMAIN and set up the workspace and your owner account.
-  Then: connect a bot (its token from @BotFather), add your channels, invite an uploader.
-  The full guide: docs/install.md
+  It asks for this setup code first:
 
+      $(existing SETUP_CODE)
+
+  (sudo ./manage.sh setup-code shows it again.)
+EOF
+fi
+cat <<EOF
+  Then: connect a bot (its token from @BotFather), add your channels, invite an uploader.
+  The full guide: docs/install.md (in Persian: docs/install.fa.md)
+
+  Accounts:   sudo ./manage.sh list-users | make-owner <e-mail> | reset-password <e-mail>
   Settings:   deploy/.env
   Backups:    deploy/backups (every night; restoring: docs/backups.md)
   Logs:       cd deploy && docker compose logs -f api worker

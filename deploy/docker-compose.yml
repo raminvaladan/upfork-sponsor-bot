@@ -18,6 +18,8 @@ x-host: &host
     PublicUrl: https://${DOMAIN}
     # Only if this server can't reach api.telegram.org directly.
     Telegram__Proxy: ${TELEGRAM_PROXY:-}
+    # The code the panel's first-run setup asks for (install.sh makes it). Unused once the owner exists.
+    Setup__Code: ${SETUP_CODE:-}
   volumes:
     # The key ring that encrypts bot tokens and the TronGrid key: api and worker share it. Back it up with the database.
     - keys:/data

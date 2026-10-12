@@ -12,8 +12,38 @@ Overview, Settings → Appearance; 2: bots, the connect dialog, the Messages edi
 campaigns, the sponsor report; 4: rate cards and the calendar, weeks from Saturday; 5: orders, an order's page,
 payments; 6: statistics, users, broadcasts, channel posts, and Gregorian dates in Persian too; 7: team, the audit log,
 the rest of Settings, the UI kit, and Western digits on Persian pages; 8: the API's messages in the panel's language,
-a language per bot with Persian default texts, English for anyone who hasn't picked); phase 9 (the release: Persian
-screenshots, LISTING.md and README, version 1.1.0, the ZIP) is next.
+a language per bot with Persian default texts, English for anyone who hasn't picked); **phase 9 is done too**: the
+release 1.1.0 (see below).
+
+## Release 1.1.0 (2026-10-12): owner access, the guides, the listing
+
+Ramin asked for the listing: the full guide in the ZIP and on the site, and a sure way for a buyer to make themselves
+the owner. What was built:
+
+- **Setup code.** First-run setup used to be open to whoever reached the panel first (new domains show up in
+  certificate logs within minutes). Now `install.sh` writes `SETUP_CODE` into `deploy/.env` and prints it; compose
+  passes it as `Setup__Code`; `SetupCode` (Host/Features/Setup) checks it in constant time, ignoring case, spaces and
+  dashes. `GET /api/setup` says `needsCode`; `POST /api/setup/code` checks it alone (the panel's first step asks for it
+  before the workspace); `POST /api/setup` refuses without it and reveals no other field. A production api started
+  without a code makes one per start and logs it; Development and the tests (environment `Testing`) need none.
+- **Server commands.** `make-owner <e-mail> [--name "…"]` (MakeOwnerCommand: raises a member or creates the account
+  with a printed one-off password, every bot, unlocks; the previous owner becomes an admin; audit `account.owner-set`;
+  holds the setup lock) and `list-users` (ListUsersCommand, owner first), next to `reset-password`. `manage.sh` at the
+  release root wraps them (`docker compose exec -T api …`, or `run --rm` when the api is down) and adds `setup-code`.
+  Team rules keep one owner; the owner can't be changed from the panel, only here.
+- **Guides**: `docs/install.md` rewritten (section 4 "Owner access" with the what-to-do-when table) and
+  `docs/guide.md`, the full user guide (every page, bot commands, the ad shop end to end, roles, limits and defaults,
+  questions); both in Persian too (`install.fa.md`, `guide.fa.md`, wrapped in `<div dir="rtl">`). README points at
+  all four. The site's description (LISTING.md) has "Setup and owner access" and "After you buy".
+- **Content page fix** (Ramin's screenshot): Title and Category ran under the Link card. A `<fieldset>`'s min-content
+  width pushed the form out of its column; `FieldRow` now goes by its own width (`@container`, two columns from 640 px)
+  instead of the screen's, so it stacks in a narrow card. Checked at 1100, 1276, 1440 and 1900 px, English and Persian.
+- **Listing media**: Ramin's screenshots and screen recording in `dist/listing/` (originals in `source/`); the video
+  re-encoded without its silent audio (137 MB → 6.4 MB) with the ffmpeg that ships in Python's `imageio_ffmpeg`.
+- Version 1.1.0 (Directory.Build.props, panel package.json); `dist/sponsor-bot-1.1.0.zip`; 4 new tests
+  (Integration/OwnerAccessTests).
+- Not tried on a real server yet: `install.sh`'s new lines and `manage.sh` (syntax-checked; the commands themselves
+  are covered by the tests).
 
 ## State on 2026-10-10 (the plan is done, and the release installed on a real server)
 
@@ -145,8 +175,8 @@ All 13 phases are built. What's left is outside the plan, and mostly Ramin's:
    UpFork server (plan.md, phase 12: install, setup, worker, backup, restore, update), but there Caddy sat behind
    UpFork's nginx and no bot was connected. A VPS outside Iran where Caddy holds 80 and 443 itself would show the Let's
    Encrypt certificate and Telegram's webhooks; item 1 can run on it.
-3. **Listing it on upfork.dev** with `LISTING.md`, the ZIP, the screenshots and the video in `dist/`; the name and the
-   price are still open.
+3. **Listing it on upfork.dev** with `LISTING.md`, `dist/sponsor-bot-1.1.0.zip` and the media in `dist/listing/`; the
+   name and the price are still open.
 4. The ideas in plan.md's "After the plan".
 
 ## Start the next session here

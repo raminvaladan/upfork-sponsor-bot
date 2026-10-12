@@ -10,3 +10,4 @@ Caddyfile text eol=lf
 docs/plan.md export-ignore
 docs/handoff.md export-ignore
 LISTING.md export-ignore
+docs/languages.md export-ignore

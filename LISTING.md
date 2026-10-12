@@ -8,7 +8,7 @@ What to enter in Admin → New product for Sponsor Bot, and where its files come
 | Kind | Full-stack (`fullstack`) |
 | Title | Sponsor Bot — Telegram Uploader Bot with Forced Channel Join, Ad Shop and Admin Panel |
 | URL name | `telegram-uploader-bot-forced-join` |
-| Summary | A self-hosted Telegram uploader bot: content links that ask visitors to join your sponsor channels first, sponsor campaigns with reports, an ad shop paid in USDT or TRX on TRON, statistics, broadcasts and a team, run from one admin panel in English and Persian. ASP.NET Core, PostgreSQL and Next.js, installed with one script. |
+| Summary | A self-hosted Telegram uploader bot: content links ask visitors to join your sponsor channels first. Sponsor campaigns with reports, an ad shop paid in USDT or TRX on TRON, statistics, broadcasts and a team, in one admin panel in English and Persian. One-script install. (271 characters: the site keeps 280.) |
 | Categories | Your call from the site's list (bots, admin panels, dashboards fit) |
 | Tags | telegram-bot, uploader-bot, forced-join, sponsor-channels, admin-panel, usdt, tron, aspnet-core, nextjs, postgresql |
 | Plan and price | Your call |

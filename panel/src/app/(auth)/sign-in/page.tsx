@@ -32,6 +32,9 @@ const COPY: Copy<{
   password: string;
   remember: string;
   forgot: [string, string];
+  demoTitle: string;
+  demoLead: string;
+  demoUse: string;
 }> = {
   en: {
     stepTitle: "One more step",
@@ -50,6 +53,9 @@ const COPY: Copy<{
     password: "Password",
     remember: "Keep me signed in on this device",
     forgot: ["Forgot your password? Whoever runs the server can set a new one with the", "command."],
+    demoTitle: "This is a live demo",
+    demoLead: "Made-up bots, people and orders on a simulated Telegram. Everyone shares this account, and the data goes back to the start every",
+    demoUse: "Sign in to the demo",
   },
   fa: {
     stepTitle: "یک قدم دیگر",
@@ -68,6 +74,9 @@ const COPY: Copy<{
     password: "رمز عبور",
     remember: "روی این دستگاه وارد بمانم",
     forgot: ["رمزتان را فراموش کرده‌اید؟ هر کسی که سرور را اداره می‌کند می‌تواند با فرمان", "رمز تازه‌ای بگذارد."],
+    demoTitle: "این یک دموی زنده است",
+    demoLead: "ربات‌ها، آدم‌ها و سفارش‌های ساختگی روی یک تلگرام شبیه‌سازی‌شده. همه از همین حساب استفاده می‌کنند و داده‌ها هر",
+    demoUse: "ورود به دمو",
   },
 };
 
@@ -183,7 +192,8 @@ function SignInForm() {
   const client = useQueryClient();
   const me = useMe();
   const status = useSetupStatus();
-  const t = COPY[useLang()];
+  const lang = useLang();
+  const t = COPY[lang];
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -198,6 +208,15 @@ function SignInForm() {
   React.useEffect(() => {
     if (status.data?.needsSetup) router.replace("/setup");
   }, [status.data, router]);
+
+  // A public demo: its shared account, filled in once it's known.
+  const demo = status.data?.demo ?? null;
+  const [filled, setFilled] = React.useState(false);
+  if (demo && !filled) {
+    setFilled(true);
+    setEmail(demo.email);
+    setPassword(demo.password);
+  }
 
   const finish = (next: Me) => {
     client.setQueryData(meKey, next);
@@ -257,6 +276,18 @@ function SignInForm() {
 
       <Banner message={banner} />
 
+      {demo && (
+        <div className="mt-6 rounded-xl border border-amber/30 bg-amber-soft px-4 py-3.5 text-[13.5px] leading-relaxed text-amber-text">
+          <p className="font-semibold">{t.demoTitle}</p>
+          <p className="mt-1">
+            {t.demoLead} {demo.resetMinutes} {lang === "fa" ? "دقیقه به حالت اول برمی‌گردند." : "minutes."}
+          </p>
+          <p className="mt-2 font-mono text-[12.5px]" dir="ltr">
+            {demo.email} · {demo.password}
+          </p>
+        </div>
+      )}
+
       <div className="mt-8 grid gap-5">
         <Field label={t.email} error={fields.email}>
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus />
@@ -271,7 +302,7 @@ function SignInForm() {
       </div>
 
       <Button type="submit" size="lg" className="mt-8 w-full" loading={signIn.isPending}>
-        {t.signIn} <ArrowRight />
+        {demo ? t.demoUse : t.signIn} <ArrowRight />
       </Button>
       <p className="mt-6 text-[12.5px] leading-relaxed text-subtle">
         {t.forgot[0]} <code className="font-mono text-[11.5px] text-muted-foreground">reset-password</code> {t.forgot[1]}

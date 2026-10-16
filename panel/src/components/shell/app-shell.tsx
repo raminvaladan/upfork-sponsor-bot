@@ -11,7 +11,7 @@ import { Sheet } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
 import { BotScopeProvider } from "@/lib/bot-scope";
-import { useMe } from "@/lib/session";
+import { useMe, useSetupStatus } from "@/lib/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -46,6 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const me = useMe();
+  const demo = useSetupStatus().data?.demo ?? null;
   const fa = useLang() === "fa";
   const [menuOpen, setMenuOpen] = React.useState(false);
 
@@ -90,6 +91,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <div className="flex min-w-0 flex-col">
+        {demo && (
+          <p className="border-b border-amber/30 bg-amber-soft px-4 py-2 text-center text-[12.5px] text-amber-text">
+            {fa
+              ? `دموی زنده: داده‌های ساختگی روی تلگرام شبیه‌سازی‌شده؛ هر ${demo.resetMinutes} دقیقه به حالت اول برمی‌گردد.`
+              : `Live demo: made-up data on a simulated Telegram. It goes back to the start every ${demo.resetMinutes} minutes.`}
+          </p>
+        )}
         <Topbar onOpenMenu={() => setMenuOpen(true)} />
         <main id="main" className="flex-1 overflow-x-clip">
           <div className="mx-auto min-h-full w-full max-w-[1480px] min-[1760px]:border-x min-[1760px]:border-border">

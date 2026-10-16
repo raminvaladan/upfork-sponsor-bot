@@ -110,16 +110,21 @@ if (config.GetValue("Http:TrustProxy", false))
     });
 }
 
-// Telegram: the real Bot API (optionally through a proxy), or the in-process fake for development.
+// A public demo (Demo:Enabled) runs the fake Telegram in production, offers a shared account and closes a few things.
+var demo = config.GetSection("Demo").Get<DemoOptions>() ?? new DemoOptions();
+builder.Services.AddSingleton(demo);
+
+// Telegram: the real Bot API (optionally through a proxy), or the in-process fake for development and demos.
 var telegram = config.GetSection("Telegram").Get<TelegramOptions>() ?? new TelegramOptions();
-if (telegram.UseFake && builder.Environment.IsProduction())
-    throw new InvalidOperationException("Telegram:UseFake is for development only.");
+if (telegram.UseFake && builder.Environment.IsProduction() && !demo.Enabled)
+    throw new InvalidOperationException("Telegram:UseFake is for development and demos only.");
 builder.Services.AddSingleton(telegram);
 builder.Services.AddSingleton(_ =>
 {
     var fake = new FakeTelegram
     {
         AcceptAnyToken = true, SimulateTraffic = telegram.FakeTraffic, Latency = TimeSpan.FromMilliseconds(telegram.FakeLatencyMs),
+        TrafficEverySeconds = (telegram.FakeTrafficMinSeconds, Math.Max(telegram.FakeTrafficMinSeconds + 1, telegram.FakeTrafficMaxSeconds)),
     };
     fake.AddPublicChannels(telegram.FakeChannels);
     return fake;
@@ -217,12 +222,20 @@ await using (var scope = app.Services.CreateAsyncScope())
 
     if (telegram.UseFake)
     {
-        // Development: the fake Telegram starts empty each time. Tell it the channels the database knows, or checking
-        // them by id would find nothing and mark every one gone (and pause the campaigns in them).
+        // Development and demos: the fake Telegram starts empty each time. Tell it the channels the database knows, or
+        // checking them by id would find nothing and mark every one gone (and pause the campaigns in them), and the bots,
+        // or it would rename them.
         var fake = scope.ServiceProvider.GetRequiredService<FakeTelegram>();
         foreach (var channel in await db.Channels.Where(c => c.Username != null)
-                     .Select(c => new { c.ChatId, c.Username, c.Title }).ToListAsync())
-            fake.AddKnownChannel(channel.ChatId, channel.Username!, channel.Title);
+                     .Select(c => new { c.ChatId, c.Username, c.Title, c.MemberCount }).ToListAsync())
+            fake.AddKnownChannel(channel.ChatId, channel.Username!, channel.Title, channel.MemberCount);
+        var secrets = scope.ServiceProvider.GetRequiredService<BotSecrets>();
+        foreach (var bot in await db.Bots.Select(b => new { b.TokenProtected, b.Username, b.Name, Photo = db.BotPhotos.Any(p => p.BotId == b.Id) })
+                     .ToListAsync())
+        {
+            try { fake.AddKnownBot(secrets.Unprotect(bot.TokenProtected), bot.Username, bot.Name, bot.Photo); }
+            catch (System.Security.Cryptography.CryptographicException) { } // another key ring's token: the fake makes it up
+        }
     }
 
     if (ResetPasswordCommand.IsRequested(args))
@@ -267,6 +280,7 @@ app.UseExceptionHandler(errors => errors.Run(async http =>
 }));
 
 app.UseSecurityHeaders();
+if (demo.Enabled) app.UseDemoGuard();
 app.UseAuthentication();
 app.UseBotScope();
 app.UseAuthorization();

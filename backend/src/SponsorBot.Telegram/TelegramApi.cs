@@ -19,6 +19,11 @@ public sealed class TelegramOptions
     /// <summary>With UseFake: invent visitors who start the bots, so the panel has something to show.</summary>
     public bool FakeTraffic { get; set; }
 
+    /// <summary>With FakeTraffic: the wait between made-up visitors to each bot, in seconds (a public demo slows it down).</summary>
+    public int FakeTrafficMinSeconds { get; set; } = 4;
+
+    public int FakeTrafficMaxSeconds { get; set; } = 12;
+
     /// <summary>With UseFake: how long each call takes, in milliseconds (load tests).</summary>
     public int FakeLatencyMs { get; set; }
 

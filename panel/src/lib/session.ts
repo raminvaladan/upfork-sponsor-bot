@@ -65,10 +65,17 @@ export function useMe() {
   });
 }
 
+/** A public demo's shared account, and how often its data goes back to the start (the API's Demo settings). */
+export interface DemoInfo {
+  email: string;
+  password: string;
+  resetMinutes: number;
+}
+
 export function useSetupStatus(enabled = true) {
   return useQuery({
     queryKey: ["setup"],
-    queryFn: ({ signal }) => api<{ needsSetup: boolean; needsCode?: boolean }>("/setup", { signal }),
+    queryFn: ({ signal }) => api<{ needsSetup: boolean; needsCode?: boolean; demo?: DemoInfo | null }>("/setup", { signal }),
     enabled,
     staleTime: 10_000,
   });

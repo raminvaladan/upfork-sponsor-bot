@@ -26,9 +26,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.GetEnvironmentVariable("SPONSORBOT_TEST_ADMIN_DB")
         ?? "Host=localhost;Port=5434;Username=postgres;Password=postgres;Database=postgres";
 
-    private readonly string _database = $"sponsorbot_test_{Guid.NewGuid():N}";
+    private readonly string _database;
+    private readonly bool _keep;
 
-    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero));
+    public ApiFactory() : this(null, null, keep: false)
+    {
+    }
+
+    /// <summary>
+    /// A host on a database of this name, its clock starting at <paramref name="start"/>; with <paramref name="keep"/>
+    /// the database outlives it (the public demo's data, DemoSeed).
+    /// </summary>
+    public ApiFactory(string? database, DateTimeOffset? start, bool keep)
+    {
+        _database = database ?? $"sponsorbot_test_{Guid.NewGuid():N}";
+        _keep = keep;
+        Clock = new FakeTimeProvider(start ?? new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero));
+    }
+
+    public FakeTimeProvider Clock { get; }
 
     /// <summary>The Telegram this host talks to. Register bots on it, queue updates, read what was sent.</summary>
     public FakeTelegram Telegram { get; } = new();
@@ -83,6 +99,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await using var connection = new NpgsqlConnection(AdminConnection);
         await connection.OpenAsync();
+        if (_keep)
+        {
+            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)", connection);
+            await drop.ExecuteNonQueryAsync();
+        }
         await using var command = new NpgsqlCommand($"CREATE DATABASE \"{_database}\"", connection);
         await command.ExecuteNonQueryAsync();
     }
@@ -91,6 +112,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await DisposeAsync();
         NpgsqlConnection.ClearAllPools();
+        if (_keep) return;
         await using var connection = new NpgsqlConnection(AdminConnection);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)", connection);

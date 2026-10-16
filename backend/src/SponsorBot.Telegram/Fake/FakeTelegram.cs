@@ -43,12 +43,26 @@ public sealed class FakeTelegram : HttpMessageHandler
     /// A public channel the app already knows, under the id it knows it by (development: the database outlives the fake,
     /// and channels added before ids came from names have other ids). Every bot is a full admin there.
     /// </summary>
-    public void AddKnownChannel(long id, string username, string title)
+    public void AddKnownChannel(long id, string username, string title, int? members = null)
     {
         if (_chats.ContainsKey(id)) return;
-        var chat = AddChat(id, title, username.TrimStart('@'), members: 800 + (int)(Math.Abs(id) % 89_000));
+        var chat = AddChat(id, title, username.TrimStart('@'), members: members ?? 800 + (int)(Math.Abs(id) % 89_000));
         chat.AnyBotIsAdmin = true;
     }
+
+    /// <summary>
+    /// A bot the app already knows (a demo's database outlives the fake), under its own token, username and name, so
+    /// getMe answers what the panel shows instead of a made-up "Demo bot".
+    /// </summary>
+    public void AddKnownBot(string token, string username, string name, bool withPhoto = false)
+    {
+        var colon = token.IndexOf(':');
+        if (colon <= 0 || !long.TryParse(token[..colon], out var id)) return;
+        _bots.TryAdd(token, new FakeBot(id, username, name) { HasPhoto = withPhoto });
+    }
+
+    /// <summary>With <see cref="SimulateTraffic"/>: the wait between made-up visitors to each bot, in seconds.</summary>
+    public (int Min, int Max) TrafficEverySeconds { get; set; } = (4, 12);
 
     /// <summary>How many calls and sent messages each bot keeps for reading back; older ones are dropped.</summary>
     public int Remember { get; set; } = 20_000;
@@ -258,7 +272,7 @@ public sealed class FakeTelegram : HttpMessageHandler
         var offset = payload["offset"]?.GetValue<long>() ?? 0;
         if (SimulateTraffic && bot.Pending.IsEmpty && DateTimeOffset.UtcNow >= bot.NextSimulatedVisit)
         {
-            bot.NextSimulatedVisit = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 12));
+            bot.NextSimulatedVisit = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(TrafficEverySeconds.Min, TrafficEverySeconds.Max));
             var person = Visitors[Random.Shared.Next(Visitors.Length)];
             var userId = Random.Shared.NextInt64(100_000_000, 900_000_000);
             var update = Updates.Start(userId, person.First, person.Last, person.Username,

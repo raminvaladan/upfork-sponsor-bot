@@ -27,10 +27,16 @@ public static class SetupEndpoints
     {
         var setup = api.MapGroup("/setup").AllowAnonymous();
 
-        setup.MapGet("/", async (SponsorBotDbContext db, SetupCode code, CancellationToken ct) =>
+        // A public demo also says so here, with the shared account the sign-in page offers.
+        setup.MapGet("/", async (SponsorBotDbContext db, SetupCode code, DemoOptions demo, CancellationToken ct) =>
         {
             var needsSetup = !await db.PanelUsers.AnyAsync(ct);
-            return Results.Ok(new { needsSetup, needsCode = needsSetup && code.Required });
+            return Results.Ok(new
+            {
+                needsSetup,
+                needsCode = needsSetup && code.Required,
+                demo = demo.Enabled ? new { demo.Email, demo.Password, demo.ResetMinutes } : null,
+            });
         });
 
         // The first step checks the code on its own, so a wrong one is caught before the rest is typed.

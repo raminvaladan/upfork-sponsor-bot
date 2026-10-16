@@ -48,6 +48,25 @@ dotnet run --project backend/src/SponsorBot.Host
 Webhooks need the panel's public HTTPS address (`PublicUrl`, set from `DOMAIN` in production). Without it, bots run
 on long polling, which works anywhere.
 
+## A public demo
+
+`Demo:Enabled` turns a server into a public demo (UpFork runs one at sponsorbot-demo.upfork.dev): the fake Telegram runs
+in production (`Telegram:UseFake`, with `Telegram:FakeTraffic` slowed by `FakeTrafficMinSeconds`/`MaxSeconds`), the
+sign-in page offers the shared account (`Demo:Email`, `Demo:Password`) and a banner says the data goes back to the start
+every `Demo:ResetMinutes`. Everyone shares that account, so the demo closes what would lock others out or keep their
+files: the account's own settings, the team and its invites, first-run setup, the backup download and uploads
+(`DemoGuard`). Resetting the data is the server's job (a copy of a seed database, its dates moved up to today).
+
+The seed is a month of a made-up workspace that the app builds itself: `DemoSeed` in the tests drives the API, the fake
+Telegram and the fake TRON with a clock that walks the month (bots, channels, uploads, visitors through the gate,
+sponsors, ad orders and payments, a broadcast, a team), so every chart and list agrees. It runs only when asked:
+
+```powershell
+$env:SPONSORBOT_DEMO_SEED = "sponsorbot_demo_seed"    # the database to write, kept afterwards
+$env:SPONSORBOT_DEMO_KEYS = "C:/path/to/demo/keys"     # the key ring the demo host will use for the bots' tokens
+dotnet test backend/tests/SponsorBot.Tests --filter DemoSeed
+```
+
 ## What runs in the background
 
 The worker role runs these loops; tests switch each off and tick it by hand.

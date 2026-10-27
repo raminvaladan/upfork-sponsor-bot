@@ -69,4 +69,4 @@ bot server has to run somewhere `api.telegram.org` is reachable, which rules out
 
 `install.sh` installs, `update.sh` updates to a new release, `manage.sh` handles owner access and accounts.
 
-Sold on [upfork.dev](https://upfork.dev).
+Free on [upfork.dev](https://upfork.dev), under the MIT license: see [`LICENSE`](LICENSE).

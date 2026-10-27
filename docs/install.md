@@ -1,7 +1,7 @@
 # Installing Sponsor Bot
 
 From a fresh server to a bot that gates your content behind your channels, in about half an hour. This guide covers
-the server, the first sign-in, **owner access** (how you, the buyer, become and stay the panel's owner), connecting bots
+the server, the first sign-in, **owner access** (how you become and stay the panel's owner), connecting bots
 and channels, payments, updates, backups and troubleshooting. How to use the panel day to day is in
 [guide.md](guide.md). (In Persian: [install.fa.md](install.fa.md) and [guide.fa.md](guide.fa.md).)
 
@@ -73,7 +73,7 @@ Then, in **Settings → Two-step sign-in**, turn on codes from an authenticator 
 ## 4. Owner access
 
 The panel has exactly **one owner**, the account that controls everything, including the team and its admins. As the
-buyer, that account is yours, and the server gives you the last word over it: whoever can run commands on the server
+person who installs it, that account is yours, and the server gives you the last word over it: whoever can run commands on the server
 can always take the owner role back, create a new owner or reset a password. None of this needs e-mail.
 
 **Why setup asks for a code.** A new panel is open to whoever reaches its address first. Certificate logs make new

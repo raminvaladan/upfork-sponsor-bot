@@ -1,8 +1,8 @@
 # Sponsor Bot: the plan
 
 First written 2026-10-09, rewritten the same day after Ramin added the ad shop, chose English for the whole project and
-supplied the design direction. This is a Telegram "uploader" bot with a web admin panel, sold on upfork.dev as a
-full-stack project. The buyer installs it on their own server and pastes their own bot tokens and TronGrid key into the
+supplied the design direction. This is a Telegram "uploader" bot with a web admin panel, listed on upfork.dev (free, MIT) as a
+full-stack project. Whoever installs it does so on their own server and pastes their own bot tokens and TronGrid key into the
 panel. We test with our own and ship with none. The build runs in **13 phases, one per session**.
 
 ## Where it stands
@@ -54,7 +54,7 @@ sold two ways:
   owners can run their bots in any language. *Changed 2026-10-11:* the panel is becoming bilingual, English and
   Persian (right to left), each person choosing theirs; the code and the docs stay English. See
   [languages.md](languages.md).
-- **The buyer brings the secrets**: bot tokens and the TronGrid API key go in through the panel. Nothing secret ships.
+- **Whoever installs it brings the secrets**: bot tokens and the TronGrid API key go in through the panel. Nothing secret ships.
 - **Multi-bot**: one install runs any number of bots from one panel.
 - **Full ads desk**, plus the self-service **ad shop** paid in USDT on TRON.
 - **How many times one advertiser can book in one order is up to the owner**: from one slot up to every free slot.
@@ -127,7 +127,7 @@ Panel (Next.js) ──/api─┘                                       ├──
     without any shared counter;
   - the membership cache lives in each worker's memory.
 
-  That leaves one moving part fewer for buyers to install and keep running. If phase 12's load test ever shows a need,
+  That leaves one moving part fewer for anyone to install and keep running. If phase 12's load test ever shows a need,
   the queue sits behind an interface, so Redis can be added then.
 - **Long polling** is the fallback for installs without a domain, and it is what development uses. It is chosen per bot
   and feeds the same inbox.
@@ -967,10 +967,10 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
   channel admin with the right rights, uploading, TRON payments with a TronGrid key, the team, updates, backups,
   scaling and what to do when something's wrong. Caddy was already in place (phase 1), with the headers of phase 11.
 - **The release**: `bash scripts/release.sh` makes `dist/sponsor-bot-1.0.0.zip` from the repository (365 files,
-  under 1 MB: no build output, the buyer's server builds it), without the plan, the handoff and the listing
+  under 1 MB: no build output, the installer's server builds it), without the plan, the handoff and the listing
   (`.gitattributes` export-ignore), with LF line endings, and refuses to finish if one of our bot tokens, the TronGrid
   key, the dev owner's password or anything shaped like a token is in it, or if it's over 95 MB. The UI kit page is
-  `page.dev.tsx`, built only in development. The version is 1.0.0. `docs/development.md` was rewritten for buyers (our
+  `page.dev.tsx`, built only in development. The version is 1.0.0. `docs/development.md` was rewritten for whoever installs it (our
   own notes moved to the handoff), and the README says what the product does and how to install it.
 - **Screenshots and a video** (in `dist/`, not committed): 32 screenshots of the demo database (15 pages light and
   dark at 1440×900, two phone shots) and a 40-second tour, `sponsor-bot-tour.mp4` (1440×900, 1.9 MB), both made with
@@ -980,7 +980,7 @@ kept in `C:\Ramin\upfork-sponsor-bot\secrets\`, outside the repo.
 - **Docker, on a real server**: the release was installed on the UpFork server (Ubuntu 24.04, 6 cores, in France)
   for a temporary `sponsorbot-test.upfork.dev` behind Cloudflare, then removed. UpFork's nginx holds port 443 there, so
   Caddy served plain HTTP on 127.0.0.1 behind it (a compose override named in `.env`'s `COMPOSE_FILE`), Docker ran
-  capped at 3 cores and 6 GB, and the installer's ufw step was only written down; the rest was the buyer's steps.
+  capped at 3 cores and 6 GB, and the installer's ufw step was only written down; the rest was the installer's steps.
   `install.sh` installed Docker, built the images and started everything in 3 minutes. Through Cloudflare: the health
   check, the sign-in page and its headers; first-run setup; the worker reporting in; a backup, also in Settings →
   Backups; [backups.md](backups.md)'s restore after every volume was deleted (the session from before came back signed

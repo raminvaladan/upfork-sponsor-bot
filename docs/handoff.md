@@ -17,7 +17,7 @@ release 1.1.0 (see below).
 
 ## Release 1.1.0 (2026-10-12): owner access, the guides, the listing
 
-Ramin asked for the listing: the full guide in the ZIP and on the site, and a sure way for a buyer to make themselves
+Ramin asked for the listing: the full guide in the ZIP and on the site, and a sure way for whoever installs it to make themselves
 the owner. What was built:
 
 - **Setup code.** First-run setup used to be open to whoever reached the panel first (new domains show up in
@@ -204,7 +204,7 @@ Open a session in `C:\Ramin\upfork-sponsor-bot\upfork-sponsor-bot` and say which
 - **Rate limits** are per user or address: 600 API calls a minute by default (`RateLimits:ApiPerMinute`). Telegram's
   webhooks (`/tg/...`) aren't limited, so the load test isn't affected; a panel left open polls a few endpoints every
   5 to 30 seconds, far below it.
-- **Upgrading an install from before phase 11** signs everyone out once (old cookies have no session row). (No buyer
+- **Upgrading an install from before phase 11** signs everyone out once (old cookies have no session row). (Nobody
   has an install from before 1.0.0, so the guide doesn't mention it.)
 
 ### What phase 11 needed to know (kept for reference)
@@ -360,7 +360,7 @@ Things that work as built but that a later phase, or a decision, may change:
 The main dev database holds only the two real test bots in polling mode and Ramin's own /start; keep fake traffic out
 of it (use the demo launch config for screenshots).
 
-### The demo database (moved here from development.md, which now ships to buyers)
+### The demo database (moved here from development.md, which now ships in the ZIP)
 
 - `sponsorbot-api-demo` (and `sponsorbot-api-check` on :5480, with `sponsorbot-panel-check`, a built panel on :4710)
   run the host with the fake Telegram on `sponsorbot_demo`, so screenshots and click-throughs never add made-up
